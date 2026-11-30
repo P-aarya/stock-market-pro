@@ -1,10 +1,11 @@
 """
-Two sections of the stock popup:
+Three parts of the stock popup, all from the SEC's free EDGAR site (Yahoo refuses these requests from cloud servers):
 
   * Insider deals: every share transaction by the company's own people (executives, directors, owners of more than
-    10%): buys, sells, share awards, option exercises, gifts and others.
-    From Yahoo, which takes them from the SEC's Form 4 filings (insiders must file within 2 business days of a trade).
-  * Filings: annual reports, shareholder meeting notices and company announcements, from the SEC's free EDGAR site.
+    10%): buys, sells, share awards, option exercises, gifts and others, read from their Form 4 filings (insiders must
+    file within 2 business days of a trade).
+  * Earnings per share: the company's reported EPS for each quarter, from its 10-Q and 10-K filings (XBRL data).
+  * Filings: annual reports, shareholder meeting notices and company announcements.
 
 The SEC asks every program that reads EDGAR to say who it is in the User-Agent header and to make no more than 10
 requests a second (https://www.sec.gov/os/accessing-edgar-data). Everything here is cached, so a popup normally makes
@@ -17,6 +18,8 @@ import os
 import re
 import threading
 import time
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
@@ -26,6 +29,10 @@ INSIDER_TTL = 3600            # insider deals: kept for an hour per stock
 FILINGS_TTL = 6 * 3600        # a company's filing list: kept for 6 hours
 MAP_TTL = 24 * 3600           # the SEC's ticker → company number list: kept for a day
 INSIDER_DAYS = 365            # insider deals from the last 12 months (the page can narrow it to 3 or 6)
+FORM4_MAX = 60                # at most this many of a company's latest Form 4 filings are read per stock
+FORM4_WORKERS = 4
+EPS_TTL = 12 * 3600           # a company's EPS history: kept for 12 hours (it changes four times a year)
+SEC_GAP = 0.125               # at least this many seconds between two SEC requests from this server (8 a second; the SEC allows 10)
 ANNUAL_COUNT, MEETING_COUNT = 5, 5
 ANNOUNCE_DAYS, ANNOUNCE_COUNT = 365, 15
 TIMEOUT = 20
@@ -34,11 +41,9 @@ _lock = threading.Lock()
 _insiders = {}                # ticker -> (time, result)
 _filings = {}                 # cik -> (time, submissions json)
 _map = {"at": 0.0, "data": {}}
-
-
-def _yf():
-    import yfinance as yf
-    return yf
+_form4 = {}                   # accession number -> the transactions in that Form 4 (a filing never changes)
+_eps = {}                     # cik -> (time, result)
+_sec_pace = {"next": 0.0}
 
 
 def _cache_get(cache, key, ttl, now):
@@ -58,9 +63,6 @@ def _cache_put(cache, key, value, now, most=500):
 
 # ══ Insider deals ══
 
-_PRICE_RE = re.compile(r"price\s+\$?([\d,]+(?:\.\d+)?)(?:\s*-\s*\$?([\d,]+(?:\.\d+)?))?", re.I)
-
-
 def _num(v):
     try:
         f = float(v)
@@ -69,99 +71,270 @@ def _num(v):
     return None if math.isnan(f) or math.isinf(f) else f
 
 
-KIND_LABELS = {"buy": "Bought", "sell": "Sold", "award": "Award / grant", "option": "Option exercise", "gift": "Gift", "other": "Other"}
-
-
-def _kind(text, transaction):
-    """What kind of insider transaction this is, from Yahoo's description:
-    buy, sell, award (shares given as pay), option (options exercised or converted), gift, or other."""
-    words = f" {text or ''} {transaction or ''} ".lower()
-    if "sale" in words or " sell" in words or " sold" in words:
-        return "sell"
-    if "purchase" in words or " buy" in words or " bought" in words:
-        return "buy"
-    if "award" in words or "grant" in words:
-        return "award"
-    if "exercise" in words or "conversion" in words or "option" in words:
-        return "option"
-    if "gift" in words:
-        return "gift"
-    return "other"
-
-
-def _price_from_text(text):
-    """'Sale at price 226.40 - 228.00 per share.' → 227.2 (the middle of a range)."""
-    m = _PRICE_RE.search(text or "")
-    if not m:
-        return None
-    lo = _num(m.group(1).replace(",", ""))
-    hi = _num(m.group(2).replace(",", "")) if m.group(2) else None
-    if lo is None:
-        return None
-    return (lo + hi) / 2 if hi is not None else lo
-
-
 def _nice_name(name):
-    """Yahoo gives 'COOK TIMOTHY D'; show 'Cook Timothy D'."""
+    """The SEC gives 'COOK TIMOTHY D'; show 'Cook Timothy D'."""
     name = " ".join(str(name or "").split())
     if name.isupper():
         name = " ".join(w.capitalize() if len(w) > 1 else w for w in name.split())
     return name
 
 
-def parse_insider_rows(df, now=None):
-    """Turn Yahoo's insider table into transactions from the last INSIDER_DAYS days, newest first: buys, sells, share
-    awards, option exercises, gifts and anything else, each with its kind."""
-    now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) if now is None else now
-    cutoff = now - dt.timedelta(days=INSIDER_DAYS)
-    deals = []
-    if df is None or getattr(df, "empty", True):
-        return deals
-    for _, row in df.iterrows():
-        when = row.get("Start Date")
-        try:
-            when = when.to_pydatetime() if hasattr(when, "to_pydatetime") else dt.datetime.fromisoformat(str(when)[:19])
-        except (TypeError, ValueError):
+# The Form 4 transaction codes (SEC): what kind of transaction each is, and the label the page shows.
+CODE_KINDS = {
+    "P": ("buy", "Bought"), "S": ("sell", "Sold"),
+    "A": ("award", "Award / grant"),
+    "M": ("option", "Option exercise"), "X": ("option", "Option exercise"), "O": ("option", "Option exercise"),
+    "C": ("option", "Conversion"),
+    "G": ("gift", "Gift"),
+    "F": ("other", "Shares kept for tax"), "D": ("other", "Returned to the company"), "I": ("other", "Plan trade"),
+    "J": ("other", "Other"), "K": ("other", "Swap"), "L": ("other", "Small purchase"), "W": ("other", "Inheritance"),
+    "Z": ("other", "Trust deposit or withdrawal"), "U": ("other", "Tender of shares"), "E": ("other", "Expired"),
+    "H": ("other", "Expired"), "V": ("other", "Reported early"),
+}
+
+
+def _local(tag):
+    return tag.rsplit("}", 1)[-1]
+
+
+def _find(el, *path):
+    """The element at this path below `el`, ignoring any XML namespace, or None."""
+    for name in path:
+        if el is None:
+            return None
+        el = next((c for c in el if _local(c.tag) == name), None)
+    return el
+
+
+def _text_at(el, *path):
+    """Text at the path; for SEC 'value' wrappers, the text of the <value> child."""
+    el = _find(el, *path)
+    if el is None:
+        return ""
+    inner = _find(el, "value")
+    return " ".join(((inner if inner is not None else el).text or "").split())
+
+
+def _yes(v):
+    return str(v or "").strip().lower() in ("1", "true")
+
+
+def _role(rel):
+    """'Chief Executive Officer', 'Director', '10% owner', or several of them."""
+    if rel is None:
+        return "Insider"
+    parts = []
+    if _yes(_text_at(rel, "isOfficer")):
+        parts.append(_text_at(rel, "officerTitle") or "Officer")
+    if _yes(_text_at(rel, "isDirector")):
+        parts.append("Director")
+    if _yes(_text_at(rel, "isTenPercentOwner")):
+        parts.append("10% owner")
+    if _yes(_text_at(rel, "isOther")):
+        parts.append(_text_at(rel, "otherText") or "Other")
+    return ", ".join(parts) or "Insider"
+
+
+def parse_form4(xml_bytes):
+    """One Form 4 (the SEC's XML) -> its share transactions: [{date, name, role, type, label, shares, price, value}].
+    Only the 'non-derivative' table is read: actual shares bought, sold, received or given. Options and rights held are
+    left out, so an option exercise appears once (as the shares it produced), not twice."""
+    root = ET.fromstring(xml_bytes)
+    owners = [o for o in root if _local(o.tag) == "reportingOwner"]
+    names = [_nice_name(_text_at(o, "reportingOwnerId", "rptOwnerName")) for o in owners]
+    names = [n for n in names if n]
+    name = names[0] + (f" and {len(names) - 1} other{'s' if len(names) > 2 else ''}" if len(names) > 1 else "") if names else "Insider"
+    role = _role(_find(owners[0], "reportingOwnerRelationship")) if owners else "Insider"
+    table = _find(root, "nonDerivativeTable")
+    out = []
+    for tx in (table if table is not None else []):
+        if _local(tx.tag) != "nonDerivativeTransaction":
             continue
-        if when.tzinfo is not None:
-            when = when.replace(tzinfo=None)
-        if when < cutoff or when > now + dt.timedelta(days=2):
+        date = _text_at(tx, "transactionDate")[:10]
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
             continue
-        text = str(row.get("Text") or "")
-        kind = _kind(text, row.get("Transaction"))
-        shares = _num(row.get("Shares"))
+        code = _text_at(tx, "transactionCoding", "transactionCode").upper()[:1]
+        shares = _num(_text_at(tx, "transactionAmounts", "transactionShares"))
         if not shares or shares <= 0:
             continue
-        value = _num(row.get("Value"))
-        price = value / shares if value and value > 0 else _price_from_text(text)
-        if not price or price <= 0:                       # awards and gifts are "at price 0.00": no price, no value
-            price = None
-        if (not value or value <= 0) and price:
-            value = price * shares
-        deals.append({"date": when.strftime("%Y-%m-%d"), "name": _nice_name(row.get("Insider")),
-                      "role": " ".join(str(row.get("Position") or "").split()) or "Insider",
-                      "type": kind, "label": KIND_LABELS[kind], "shares": int(round(shares)),
-                      "price": round(price, 2) if price else None, "value": round(value, 2) if value else None})
-    deals.sort(key=lambda d: d["date"], reverse=True)
+        kind, label = CODE_KINDS.get(code, ("other", "Other"))
+        price = _num(_text_at(tx, "transactionAmounts", "transactionPricePerShare"))
+        price = price if price and price > 0 else None        # awards and gifts have no price (or a footnote instead)
+        out.append({"date": date, "name": name, "role": role, "type": kind, "label": label, "code": code,
+                    "shares": int(round(shares)), "price": round(price, 4) if price else None,
+                    "value": round(price * shares, 2) if price else None})
+    return out
+
+
+def _form4_document(cik, accession, primary):
+    """The Form 4's raw XML address. EDGAR lists it as 'xslF345X05/name.xml' (a formatted page); the XML itself is
+    'name.xml' in the same filing folder."""
+    doc = primary.split("/", 1)[1] if primary.lower().startswith("xsl") and "/" in primary else primary
+    return _doc_url(cik, accession, doc) if doc.lower().endswith(".xml") else None
+
+
+def recent_form4s(sub, days=INSIDER_DAYS, now=None):
+    """[(accession, primary document, filing date)] for the Form 4s filed in the last `days` days, newest first."""
+    today = (dt.datetime.now(dt.timezone.utc) if now is None else now).date()
+    rec = ((sub or {}).get("filings") or {}).get("recent") or {}
+    out = []
+    for i, form in enumerate(rec.get("form") or []):
+        if form != "4":                                            # amendments (4/A) repeat earlier filings: left out
+            continue
+        try:
+            acc, doc, filed = rec["accessionNumber"][i], rec["primaryDocument"][i], rec["filingDate"][i]
+            age = (today - dt.date.fromisoformat(filed)).days
+        except (KeyError, IndexError, ValueError, TypeError):
+            continue
+        if acc and doc and 0 <= age <= days + 3:
+            out.append((acc, doc, filed))
+    out.sort(key=lambda x: x[2], reverse=True)
+    return out
+
+
+def _read_form4(cik, acc, doc):
+    with _lock:
+        if acc in _form4:
+            return _form4[acc]
+    url = _form4_document(cik, acc, doc)
+    if not url:
+        return []
+    r = _sec_get(url)
+    r.raise_for_status()
+    deals = parse_form4(r.content)
+    with _lock:
+        if len(_form4) > 20000:
+            _form4.clear()
+        _form4[acc] = deals
     return deals
 
 
 def insider_deals(ticker, now=None):
-    """{"ticker", "deals": [...], "days": 365} for the stock popup. Kept for an hour."""
+    """{"ticker", "deals": [...], "days": 365, maybe "note" or "error"} for the stock popup, from the SEC. Kept for an hour."""
     key = str(ticker or "").upper().strip()[:20]
     stamp = time.time() if now is None else now
     hit = _cache_get(_insiders, key, INSIDER_TTL, stamp)
     if hit is not None:
         return hit
+    base = {"ticker": key, "deals": [], "days": INSIDER_DAYS}
     try:
-        df = _yf().Ticker(key).insider_transactions
-        deals = parse_insider_rows(df)
-        result = {"ticker": key, "deals": deals, "days": INSIDER_DAYS}
-    except Exception as e:                                         # noqa: BLE001 - shown as "couldn't load"
-        log.warning("Insider deals for %s failed: %s", key, e)
-        return {"ticker": key, "deals": [], "days": INSIDER_DAYS, "error": "Insider deals couldn't be loaded just now."}
-    _cache_put(_insiders, key, result, stamp)
+        found = _lookup(key, stamp)
+        if not found:
+            result = {**base, "note": "No insider filings for this stock: only companies that report to the US SEC have them."}
+            _cache_put(_insiders, key, result, stamp)
+            return result
+        cik = found[0]
+        filings = recent_form4s(_submissions(cik, stamp, ttl=INSIDER_TTL))
+    except Exception as e:                                         # noqa: BLE001
+        log.warning("Insider filings for %s failed: %s", key, e)
+        return {**base, "error": "Insider deals couldn't be loaded from the SEC just now. Please try again in a few minutes."}
+    shown, failed, deals = filings[:FORM4_MAX], 0, []
+    if shown:
+        with ThreadPoolExecutor(max_workers=FORM4_WORKERS) as pool:
+            jobs = [pool.submit(_read_form4, cik, acc, doc) for acc, doc, _filed in shown]
+            for job in jobs:
+                try:
+                    deals.extend(job.result())
+                except Exception as e:                             # noqa: BLE001 - one unreadable filing doesn't stop the rest
+                    failed += 1
+                    log.warning("A Form 4 for %s couldn't be read: %s", key, e)
+    if shown and failed == len(shown):
+        return {**base, "error": "Insider deals couldn't be loaded from the SEC just now. Please try again in a few minutes."}
+    today = dt.datetime.fromtimestamp(stamp, dt.timezone.utc).date()
+    cutoff, latest = (today - dt.timedelta(days=INSIDER_DAYS)).isoformat(), (today + dt.timedelta(days=2)).isoformat()
+    deals = [d for d in deals if cutoff <= d["date"] <= latest]
+    deals.sort(key=lambda d: d["date"], reverse=True)
+    result = {**base, "deals": deals}
+    notes = []
+    if len(filings) > FORM4_MAX:
+        notes.append(f"Showing the latest {FORM4_MAX} of {len(filings)} insider filings from the last 12 months.")
+    if failed:
+        notes.append(f"{failed} filing{'s' if failed > 1 else ''} couldn't be read just now.")
+    if notes:
+        result["note"] = " ".join(notes)
+    if not failed:
+        _cache_put(_insiders, key, result, stamp)
     return result
+
+
+# ══ Earnings per share (the company's own reported figures) ══
+
+EPS_TAGS = ("EarningsPerShareDiluted", "EarningsPerShareBasic")
+
+
+def _day(v):
+    try:
+        return dt.date.fromisoformat(str(v)[:10])
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_eps(facts):
+    """The SEC's EPS facts (one company, US dollars) -> quarters, newest first:
+    [{"start", "end", "eps", "derived", "yoy_pct"}].
+
+    A quarter is a fact covering about 3 months. Companies report the same quarter again in later filings, so the most
+    recently filed figure is used. Most companies don't report their fourth quarter on its own (it is inside the
+    yearly figure), so when the year and its first three quarters are known, the fourth is worked out as the year minus
+    those three ("derived": True; it can differ from the company's own announcement by a cent)."""
+    quarters, years = {}, {}
+    for f in facts or []:
+        start, end, val = _day(f.get("start")), _day(f.get("end")), _num(f.get("val"))
+        if not start or not end or val is None:
+            continue
+        days, filed = (end - start).days, str(f.get("filed") or "")
+        target = quarters if 80 <= days <= 100 else years if 350 <= days <= 380 else None
+        if target is None:
+            continue                                               # half-years and nine-month totals
+        if end not in target or filed > target[end][0]:
+            target[end] = (filed, val, start)
+    out = {end: {"start": start, "end": end, "eps": round(val, 2), "derived": False} for end, (_f, val, start) in quarters.items()}
+    for end, (_f, total, start) in years.items():
+        if any(abs((e - end).days) <= 7 for e in out):             # the fourth quarter was reported on its own
+            continue
+        inside = sorted((q for q in out.values() if not q["derived"] and q["start"] >= start - dt.timedelta(days=7)
+                         and q["end"] < end - dt.timedelta(days=45)), key=lambda q: q["end"])
+        if len(inside) != 3:
+            continue
+        out[end] = {"start": inside[-1]["end"] + dt.timedelta(days=1), "end": end,
+                    "eps": round(total - sum(q["eps"] for q in inside), 2), "derived": True}
+    rows = sorted(out.values(), key=lambda q: q["end"], reverse=True)
+    for q in rows:
+        before = next((p for p in rows if 345 <= (q["end"] - p["end"]).days <= 385), None)
+        q["yoy_pct"] = (round((q["eps"] - before["eps"]) / abs(before["eps"]) * 100, 1)
+                        if before and before["eps"] not in (0, None) else None)
+    return [{**q, "start": q["start"].isoformat(), "end": q["end"].isoformat()} for q in rows]
+
+
+def eps_history(ticker, now=None, count=8):
+    """{"ticker", "found", "quarters": [...newest first, at most `count`], maybe "error"}. Kept for 12 hours per company.
+    found is False for stocks the SEC doesn't have (or that don't report EPS in US dollars)."""
+    key = str(ticker or "").upper().strip()[:20]
+    stamp = time.time() if now is None else now
+    try:
+        found = _lookup(key, stamp)
+        if not found:
+            return {"ticker": key, "found": False, "quarters": []}
+        cik = found[0]
+        hit = _cache_get(_eps, cik, EPS_TTL, stamp)
+        if hit is None:
+            facts = None
+            for tag in EPS_TAGS:
+                r = _sec_get(f"https://data.sec.gov/api/xbrl/companyconcept/CIK{cik:010d}/us-gaap/{tag}.json")
+                if r.status_code == 404:
+                    continue
+                r.raise_for_status()
+                facts = ((r.json() or {}).get("units") or {}).get("USD/shares")
+                if facts:
+                    break
+            hit = parse_eps(facts) if facts else None
+            _cache_put(_eps, cik, hit, stamp, most=1000)
+    except Exception as e:                                         # noqa: BLE001
+        log.warning("EPS history for %s failed: %s", key, e)
+        return {"ticker": key, "found": None, "quarters": [], "error": "Earnings per share couldn't be loaded from the SEC just now."}
+    if hit is None:
+        return {"ticker": key, "found": False, "quarters": []}
+    return {"ticker": key, "found": True, "quarters": hit[:count]}
 
 
 # ══ SEC filings ══
@@ -175,6 +348,11 @@ def sec_user_agent():
 
 
 def _sec_get(url, stream=False):
+    with _lock:                                                    # keep every caller together under the SEC's limit
+        wait = _sec_pace["next"] - time.monotonic()
+        _sec_pace["next"] = max(_sec_pace["next"], time.monotonic()) + SEC_GAP
+    if wait > 0:
+        time.sleep(wait)
     return requests.get(url, headers={"User-Agent": sec_user_agent(), "Accept-Encoding": "gzip, deflate"},
                         timeout=TIMEOUT, stream=stream)
 
@@ -202,8 +380,8 @@ def _lookup(ticker, now):
     return data.get(t) or data.get(t.replace(".", "-")) or data.get(t.replace("-", "."))
 
 
-def _submissions(cik, now):
-    hit = _cache_get(_filings, cik, FILINGS_TTL, now)
+def _submissions(cik, now, ttl=FILINGS_TTL):
+    hit = _cache_get(_filings, cik, ttl, now)
     if hit is not None:
         return hit
     r = _sec_get(f"https://data.sec.gov/submissions/CIK{cik:010d}.json")

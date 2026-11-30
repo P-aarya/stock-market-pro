@@ -1325,19 +1325,17 @@ def get_quarterly(ticker: str):
                 })
             except: continue
 
-        # Add EPS from earnings history
+        # EPS for each quarter from the company's SEC filings (Yahoo's earnings history refuses the server). Matched
+        # to the quarter by its end date; estimates and surprise stay empty (no free source works from the server).
         try:
-            eh = t.earnings_history
-            if eh is not None and not eh.empty:
-                for i, (_, row) in enumerate(eh.iterrows()):
-                    if i < len(results):
-                        ea = row.get('epsActual') or row.get('EPS Actual')
-                        ee = row.get('epsEstimate') or row.get('EPS Estimate')
-                        results[i]['eps_actual'] = float(ea) if ea and str(ea)!='nan' else None
-                        results[i]['eps_estimate'] = float(ee) if ee and str(ee)!='nan' else None
-                        if results[i]['eps_actual'] and results[i]['eps_estimate'] and results[i]['eps_estimate'] != 0:
-                            results[i]['surprise_pct'] = round((results[i]['eps_actual'] - results[i]['eps_estimate']) / abs(results[i]['eps_estimate']) * 100, 1)
-        except: pass
+            sec = company_info.eps_history(ticker, count=12).get("quarters") or []
+            for r in results:
+                end = datetime.strptime(r["date"], "%Y-%m-%d") if r.get("date") else None
+                match = next((q for q in sec if end and abs((datetime.strptime(q["end"], "%Y-%m-%d") - end).days) <= 10), None)
+                if match:
+                    r["eps_actual"], r["eps_derived"] = match["eps"], match["derived"]
+        except Exception as e:
+            print(f"Quarterly EPS from the SEC for {ticker} failed: {e}")
 
         # YoY revenue growth
         for i in range(len(results)):
@@ -2175,23 +2173,35 @@ def get_stock_earnings(ticker: str):
 
 
 def _stock_earnings(ticker: str):
+    """The Earnings tab. Yahoo refuses these requests from the server (Nov 2026), so nothing here asks Yahoo live:
+      * next earnings date, EPS estimate and EPS actual (last 12 months): from stocks_earnings, which the Monday earnings
+        job fills for every stock (fetch_earnings.py);
+      * earnings per share for each recent quarter: from the company's own SEC filings (company_info.eps_history).
+    Analysts' estimates for each past quarter (beat or miss) have no free source that works from the server."""
+    from datetime import date
+    t = ticker.upper().strip()[:20]
+    out = {"ticker": t, "next_earnings_date": None, "date_passed": False, "eps_estimate": None, "eps_actual": None,
+           "updated": None, "history": [], "eps_history": [], "eps_found": None}
     try:
-        stock = yf.Ticker(ticker.upper())
-        info  = stock.info
-        hist_data=[]
-        try:
-            eh = stock.earnings_history
-            if eh is not None and not eh.empty:
-                for _, row in eh.iterrows():
-                    ea=float(row.get("epsActual",0) or 0)
-                    ee=float(row.get("epsEstimate",0) or 0)
-                    surprise=round(((ea-ee)/abs(ee))*100,2) if ee!=0 else None
-                    hist_data.append({"date":str(row.name)[:10],"eps_estimate":round(ee,4),"eps_actual":round(ea,4),"beat":ea>ee,"surprise_pct":surprise})
-        except: pass
-        next_ts=info.get("earningsTimestamp") or info.get("earningsCallTimestampStart")
-        next_date=datetime.fromtimestamp(next_ts).strftime("%Y-%m-%d") if next_ts else None
-        return {"ticker":ticker.upper(),"next_earnings_date":next_date,"eps_estimate":info.get("forwardEps"),"eps_actual":info.get("trailingEps"),"history":hist_data}
-    except: return {"ticker":ticker.upper(),"next_earnings_date":None,"history":[]}
+        rows = query("SELECT next_earnings_date, eps_estimate, eps_actual, last_updated FROM stocks_earnings WHERE ticker = %s", [t])
+    except Exception as e:
+        print(f"Earnings for {t} from the database failed: {e}")
+        rows = []
+    if rows:
+        r = rows[0]
+        try:                                                   # query() gives dates as text
+            when = date.fromisoformat(str(r.get("next_earnings_date") or "")[:10])
+        except ValueError:
+            when = None
+        out.update(next_earnings_date=when.isoformat() if when else None,
+                   date_passed=bool(when and when < date.today()),
+                   eps_estimate=r.get("eps_estimate"), eps_actual=r.get("eps_actual"),
+                   updated=str(r.get("last_updated"))[:10] if r.get("last_updated") else None)
+    eps = company_info.eps_history(t)
+    out.update(eps_history=eps.get("quarters") or [], eps_found=eps.get("found"))
+    if eps.get("error"):
+        out["eps_error"] = eps["error"]
+    return out
 
 # ======================================================
 # NEWS

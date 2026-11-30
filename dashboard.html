@@ -4695,29 +4695,19 @@ async function openStock(ticker){
       Analyst ratings = real Wall Street consensus (Yahoo Finance). Technical signal = calculated from live RSI, MACD and moving averages. Combined view for informed analysis. Past performance does not guarantee future results. Not financial advice.
     </div>`;
 
-  // Earnings
+  // Earnings: the date and EPS come from our own database (filled every Monday); each quarter's EPS from the SEC.
   document.getElementById('fs-earn').innerHTML=`
     <div class="card" style="margin-bottom:12px">
-      <div class="chdr"><div class="ctitle">Next Earnings Date</div></div>
-      <div style="font-size:24px;font-weight:900;color:var(--yellow);font-family:var(--mono);margin-bottom:12px">${earn?.next_earnings_date||'Not available from Yahoo Finance free tier'}</div>
+      <div class="chdr"><div class="ctitle">Next Earnings Date</div>${earn?.updated?`<span class="earn-upd">Updated ${escapeHtml(fmtDay(earn.updated))}</span>`:''}</div>
+      ${earnDateHtml(earn)}
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
-        ${mi('EPS Estimate',earn?.eps_estimate?'$'+f2(earn.eps_estimate):'--')}
-        ${mi('EPS Actual (TTM)',earn?.eps_actual?'$'+f2(earn.eps_actual):'--')}
+        ${mi('EPS Estimate',earn?.eps_estimate!=null?'$'+f2(earn.eps_estimate):'--')}
+        ${mi('EPS Actual (TTM)',earn?.eps_actual!=null?'$'+f2(earn.eps_actual):'--')}
         ${mi('Analyst Target',fp(d.target_price),'g')}
       </div>
     </div>
     <div class="earnpair">
-    ${earn?.history?.length?`
-    <div class="card">
-      <div class="chdr"><div class="ctitle">Earnings History — Beat vs Miss</div></div>
-      <div class="tw"><table>
-        <thead><tr><th>Date</th><th>EPS Estimate</th><th>EPS Actual</th><th>Result</th><th>Surprise %</th></tr></thead>
-        <tbody>${earn.history.map(e=>{
-          const beat=e.eps_actual>e.eps_estimate;
-          return`<tr><td class="num y">${e.date}</td><td class="num">${e.eps_estimate?'$'+f2(e.eps_estimate):'--'}</td><td class="num ${beat?'g':'r'}">${e.eps_actual?'$'+f2(e.eps_actual):'--'}</td><td><span class="badge ${beat?'bg':'br'}">${beat?'Beat':'Miss'}</span></td><td class="num ${beat?'g':'r'}">${e.surprise_pct!=null?(e.surprise_pct>=0?'+':'')+f2(e.surprise_pct)+'%':'--'}</td></tr>`;
-        }).join('')}</tbody>
-      </table></div>
-    </div>`:'<div class="card"><div class="chdr"><div class="ctitle">Earnings History — Beat vs Miss</div></div><div class="empty">No earnings history available from Yahoo Finance for this stock.</div></div>'}
+    ${earnHistoryHtml(earn)}
     ${hist?.length?`
     <div class="card">
       <div class="chdr"><div class="ctitle">5-Year Financial Summary</div></div>
@@ -7441,6 +7431,11 @@ function loadPortfolioTickers() {
 <!-- ═══════════ BOUNTY — AI CHATBOT ═══════════ -->
 <style>
 /* World News Cards — Compact */
+/* Earnings tab and insider notes */
+.earn-dwrap{margin-bottom:12px}.earn-date{font-size:24px;font-weight:900;color:var(--yellow);font-family:var(--mono)}
+.earn-sub{font-size:12.5px;color:var(--t3);margin-top:4px}
+.earn-upd{font-size:11px;color:var(--t3);font-weight:600}
+.earn-note,.ins-note{font-size:11.5px;color:var(--t3);margin-top:10px;line-height:1.5}
 /* ═══ Your personal finance ═══ */
 #page-finance{max-width:1240px;margin:0 auto}
 .fin-head{margin:4px 0 14px}.fin-h{font-size:22px;font-weight:800;margin:0 0 4px;color:var(--t1)}
@@ -8547,6 +8542,31 @@ if(can('raise_ticket')){                                              // the Hel
 }
 
 // ─── QUARTERLY RESULTS ─────────────────────────────────────
+/** Earnings tab: the next results date, or the last one with "next not announced yet" when it has passed. */
+function earnDateHtml(earn){
+  const box=(t,sub)=>`<div class="earn-dwrap"><div class="earn-date">${t}</div>${sub?`<div class="earn-sub">${sub}</div>`:''}</div>`;
+  if(!earn||!earn.next_earnings_date)return box('Not announced yet','The company hasn’t given its next results date yet.');
+  if(earn.date_passed)return box('Not announced yet',`Last results: ${escapeHtml(fmtDay(earn.next_earnings_date))}`);
+  return box(escapeHtml(fmtDay(earn.next_earnings_date)),'');
+}
+/** Earnings tab: Yahoo's beat-vs-miss table when it is there, otherwise each quarter's EPS from the company's SEC filings. */
+function earnHistoryHtml(earn){
+  if(earn?.history?.length)return `<div class="card"><div class="chdr"><div class="ctitle">Earnings History — Beat vs Miss</div></div><div class="tw"><table>
+      <thead><tr><th>Date</th><th>EPS Estimate</th><th>EPS Actual</th><th>Result</th><th>Surprise %</th></tr></thead>
+      <tbody>${earn.history.map(e=>{const beat=e.eps_actual>e.eps_estimate;
+        return `<tr><td class="num y">${escapeHtml(e.date)}</td><td class="num">${e.eps_estimate?'$'+f2(e.eps_estimate):'--'}</td><td class="num ${beat?'g':'r'}">${e.eps_actual?'$'+f2(e.eps_actual):'--'}</td><td><span class="badge ${beat?'bb':'bs'}">${beat?'BEAT':'MISS'}</span></td><td class="num ${gc(e.surprise_pct)}">${e.surprise_pct!=null?(e.surprise_pct>=0?'+':'')+f2(e.surprise_pct)+'%':'--'}</td></tr>`;}).join('')}</tbody></table></div></div>`;
+  const card=body=>`<div class="card"><div class="chdr"><div class="ctitle">Earnings per Share — Recent Quarters</div></div>${body}</div>`;
+  const q=earn?.eps_history||[];
+  if(!q.length){
+    const why=earn?.eps_error?escapeHtml(earn.eps_error):earn?.eps_found===false?'No earnings per share for this stock: only companies that report to the US SEC (in US dollars) have it here.':'No earnings per share found for this stock.';
+    return card(`<div class="empty">${why}</div>`);
+  }
+  const derived=q.some(x=>x.derived);
+  return card(`<div class="tw"><table><thead><tr><th>Quarter ended</th><th>EPS (diluted)</th><th>vs a year earlier</th></tr></thead><tbody>${q.map(x=>
+      `<tr><td class="num y">${escapeHtml(fmtDay(x.end))}</td><td class="num ${x.eps>=0?'':'r'}">${x.derived?'≈ ':''}${x.eps<0?'-':''}$${f2(Math.abs(x.eps))}</td><td class="num ${gc(x.yoy_pct)}">${x.yoy_pct!=null?(x.yoy_pct>=0?'+':'')+f2(x.yoy_pct,1)+'%':'--'}</td></tr>`).join('')}</tbody></table></div>
+    <div class="earn-note">From the company's own SEC filings.${derived?' ≈ = worked out from the company’s yearly figure, because this quarter isn’t reported on its own (it can differ by a cent).':''} Analysts' estimates for past quarters (beat or miss) aren't available from our free sources.</div>`);
+}
+
 async function loadQuarterly(){
   if(!curTick) return;
   const el = document.getElementById('fs-quarterly');
@@ -8560,6 +8580,10 @@ async function loadQuarterly(){
     }
     const fmt = v => v!=null?(Math.abs(v)>=1e9?'$'+(v/1e9).toFixed(2)+'B':Math.abs(v)>=1e6?'$'+(v/1e6).toFixed(2)+'M':v.toFixed(2)):'--';
     const pct = v => v!=null?(v>=0?'+':'')+v.toFixed(1)+'%':'--';
+    const eps = v => v!=null?(v<0?'-':'')+'$'+Math.abs(v).toFixed(2):'--';
+    // Estimates and surprise only come from Yahoo, which refuses the server: their columns show only when there is something in them
+    const est = data.some(q=>q.eps_estimate!=null||q.surprise_pct!=null);
+    const derived = data.some(q=>q.eps_derived&&q.eps_actual!=null);
     el.innerHTML = `
       <div class="tw"><table>
         <thead><tr>
@@ -8567,8 +8591,7 @@ async function loadQuarterly(){
           <th>Revenue</th>
           <th>Net Income</th>
           <th>EPS Actual</th>
-          <th>EPS Estimate</th>
-          <th>Surprise %</th>
+          ${est?'<th>EPS Estimate</th><th>Surprise %</th>':''}
           <th>YoY Growth</th>
         </tr></thead>
         <tbody>
@@ -8579,14 +8602,15 @@ async function loadQuarterly(){
               <td style="font-weight:700;color:var(--cyan);">${q.quarter||'--'}</td>
               <td class="mono">${fmt(q.revenue)}</td>
               <td class="mono ${q.net_income>=0?'g':'r'}">${fmt(q.net_income)}</td>
-              <td class="mono">${q.eps_actual!=null?'$'+q.eps_actual.toFixed(2):'--'}</td>
-              <td class="mono" style="color:var(--t3);">${q.eps_estimate!=null?'$'+q.eps_estimate.toFixed(2):'--'}</td>
-              <td class="${surprise>=0?'g':'r'}" style="font-weight:700;">${pct(surprise)}</td>
+              <td class="mono">${q.eps_actual!=null&&q.eps_derived?'≈ ':''}${eps(q.eps_actual)}</td>
+              ${est?`<td class="mono" style="color:var(--t3);">${eps(q.eps_estimate)}</td>
+              <td class="${surprise>=0?'g':'r'}" style="font-weight:700;">${pct(surprise)}</td>`:''}
               <td class="${yoy>=0?'g':'r'}">${pct(yoy)}</td>
             </tr>`;
           }).join('')}
         </tbody>
-      </table></div>`;
+      </table></div>
+      ${data.some(q=>q.eps_actual!=null)?`<div class="earn-note">EPS from the company's own SEC filings.${derived?' ≈ = worked out from the company’s yearly figure, because this quarter isn’t reported on its own.':''} YoY growth compares revenue with the same quarter a year earlier.</div>`:''}`;
   } catch(e){
     el.innerHTML = '<div style="color:var(--t3);padding:20px;text-align:center;">Error loading quarterly data.</div>';
   }
@@ -9273,13 +9297,14 @@ function fmtDay(iso){
 async function loadInsiders(force){
   const t = curTick; if(!t) return;
   if(!force && INS.ticker === t) { renderInsiders(); return; }
-  INS = { ticker: t, deals: [], months: INS.months || 12, kind: INS.kind || 'all', error: '', loading: true };
+  INS = { ticker: t, deals: [], months: INS.months || 12, kind: INS.kind || 'all', error: '', note: '', loading: true };
   renderInsiders();
   const d = await api('/api/stocks/' + encodeURIComponent(t) + '/insiders');
   if(curTick !== t) return;
   INS.loading = false;
   INS.deals = (d && Array.isArray(d.deals)) ? d.deals : [];
   INS.error = !d ? 'Insider deals couldn\'t be loaded just now.' : (d.error || '');
+  INS.note = d && d.note ? d.note : '';
   renderInsiders();
 }
 function setInsMonths(m){
@@ -9323,6 +9348,8 @@ function renderInsiders(){
   insiderToday();
   if(INS.loading){ sum.innerHTML = ''; body.innerHTML = '<div class="load"><div class="spin"></div>Loading insider deals...</div>'; return; }
   if(INS.error && !INS.deals.length){ sum.innerHTML = ''; body.innerHTML = `<div class="empty">${escapeHtml(INS.error)}</div>`; return; }
+  if(INS.note && !INS.deals.length){ sum.innerHTML = ''; body.innerHTML = `<div class="empty">${escapeHtml(INS.note)}</div>`; return; }
+  const noteHtml = INS.note ? `<div class="ins-note">${escapeHtml(INS.note)}</div>` : '';
   const cut = new Date(); cut.setDate(cut.getDate() - insDays(INS.months));
   const inPeriod = INS.deals.filter(x => x.date >= insDay(cut));
   const label = INS.months === 12 ? 'Last 12 months' : `Last ${INS.months} months`;
@@ -9333,7 +9360,7 @@ function renderInsiders(){
   const rows = kind === 'all' ? inPeriod : kind === 'other' ? no : inPeriod.filter(x => x.type === kind);
   if(!rows.length){
     const what = { all: 'insider transactions', buy: 'insider buying', sell: 'insider selling', other: 'awards, option exercises or other insider transactions' }[kind];
-    body.innerHTML = `<div class="empty">No ${what} in the last ${INS.months} months.</div>`;
+    body.innerHTML = `<div class="empty">No ${what} in the last ${INS.months} months.</div>` + noteHtml;
     return;
   }
   const cls = x => x.type === 'buy' ? 'g' : x.type === 'sell' ? 'r' : 'o';
@@ -9341,7 +9368,7 @@ function renderInsiders(){
     rows.map(x => `<tr><td>${escapeHtml(fmtDay(x.date))}</td><td class="ins-n">${escapeHtml(x.name)}</td><td class="ins-r">${escapeHtml(x.role)}</td>
       <td><span class="${cls(x)}">${escapeHtml(x.label || (x.type === 'buy' ? 'Bought' : x.type === 'sell' ? 'Sold' : 'Other'))}</span></td>
       <td class="num">${fmtShares(x.shares)}</td><td class="num">${x.price != null ? fp(x.price) : '--'}</td><td class="num">${fmtMoney(x.value)}</td></tr>`).join('')
-  }</tbody></table></div>`;
+  }</tbody></table></div>` + noteHtml;
 }
 
 // ── SEC filings (stock popup tab) ──
