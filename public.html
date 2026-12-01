@@ -2,232 +2,105 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#08080e">
-<meta name="color-scheme" content="dark">
-<link rel="icon" type="image/png" href="/icon-192.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07070d">
+<meta name="description" content="Aymetrix brings live US stock prices, AI price predictions and your whole portfolio together in one place.">
+<link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<title>Live Stock Prices · Aymetrix</title>
+<title>Aymetrix · Stocks, predictions and your money</title>
+<!-- The page anyone sees at "/" before signing in: the name, what Aymetrix does, its features and its plans. The plan cards
+     are filled in by the server from tiers.py (api._public_response), so the names, prices and points always match the plans. -->
 <style>
-:root{--bg:#050508;--bg2:#0c0c16;--bg3:#10101e;--line:#1c1c30;--line2:#2e2e50;--text:#fff;--text2:#c0cce0;--muted:#8a9ab0;
-  --blue:#4f8ef7;--cyan:#00d4ff;--green:#00e676;--red:#ff4444;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace}
+:root{--bg:#07070d;--card:#0d0d16;--line:#1c1c30;--line2:#2e2e50;--text:#fff;--text2:#c0cce0;--muted:#8a9ab0;
+  --blue:#4f8ef7;--cyan:#00d4ff;--green:#00e676}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
   padding:0 0 env(safe-area-inset-bottom)}
-/* the picture behind the page: a fixed layer, so it stays put while the prices scroll over it */
-body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--bg) url(/bg-public.svg) center/cover no-repeat}
-a{color:var(--cyan);text-decoration:none}
-.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;padding:12px max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left));
-  background:rgba(8,8,14,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:11px;margin-right:auto;min-width:0}
-.brand img{width:36px;height:36px;border-radius:9px;flex:none}
-.brand b{display:block;font-size:19px;letter-spacing:-.4px;line-height:1.1}.brand b span{color:var(--cyan)}
-.brand small{display:block;color:var(--muted);font-size:10px;letter-spacing:2px;text-transform:uppercase;font-weight:600}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 16px;border-radius:9px;font-weight:800;font-size:14px;
-  border:1px solid var(--line2);color:var(--text);background:transparent;white-space:nowrap}
-.btn:hover{border-color:var(--blue);text-decoration:none}
+a{color:var(--cyan)}
+.bar{display:flex;justify-content:flex-end;gap:8px;padding:16px max(20px,env(safe-area-inset-right)) 0 max(20px,env(safe-area-inset-left))}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 18px;border-radius:9px;font-weight:800;font-size:14px;
+  border:1px solid var(--line2);color:var(--text);background:transparent;white-space:nowrap;text-decoration:none}
+.btn:hover{border-color:var(--blue)}
+.btn:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}.btn.primary:hover{background:#3d7de0}
-main{max-width:1040px;margin:0 auto;padding:22px max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left))}
-h1{margin:0 0 4px;font-size:24px;letter-spacing:-.4px}
-.lead{margin:0 0 16px;color:var(--muted);font-size:14px}
-.plan{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 18px;padding:14px 16px;border:1px solid var(--line2);
-  border-radius:12px;background:linear-gradient(180deg,rgba(16,16,30,.92),rgba(12,12,22,.92));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-.plan p{margin:0;color:var(--text2);font-size:14px;flex:1 1 320px}.plan p b{color:var(--text)}
-.plan .btn{flex:none}
-.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-.tools label{position:absolute;left:-9999px}
-input,select{font:inherit;font-size:16px;color:var(--text);background:var(--bg3);border:1px solid var(--line);border-radius:9px;padding:10px 12px;min-height:42px}
-input{flex:1 1 220px;min-width:0}
-input:focus,select:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
-select{flex:0 1 220px;min-width:0}
-.meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 8px;color:var(--muted);font-size:12px}
-/* the price table is long, so it is nearly opaque with no blur behind it (a blur over hundreds of rows makes scrolling heavy on a phone) */
-.wrap{border:1px solid var(--line);border-radius:12px;background:rgba(12,12,22,.95);overflow:hidden}
-.scroll{overflow-x:auto}
-table{width:100%;border-collapse:collapse;min-width:420px}
-th,td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
-th{position:sticky;top:0;background:#0a0a14;color:var(--muted);font-size:11px;letter-spacing:1px;text-transform:uppercase;font-weight:700;padding:0}
-th button{all:unset;box-sizing:border-box;display:block;width:100%;padding:11px 14px;cursor:pointer;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit}
-th button:hover{color:var(--text)}
-th[aria-sort="ascending"] button::after{content:" \25B2"}th[aria-sort="descending"] button::after{content:" \25BC"}
-th.r,td.r{text-align:right}
-tbody tr:hover{background:rgba(79,142,247,.06)}
-tbody tr:last-child td{border-bottom:0}
-.sym{font-family:var(--mono);font-weight:800;color:var(--cyan)}
-.num{font-family:var(--mono);font-weight:600}
-.name{max-width:300px;overflow:hidden;text-overflow:ellipsis;color:var(--text2)}
-.up{color:var(--green)}.down{color:var(--red)}.flat{color:var(--muted)}
-.lock{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;color:var(--muted)}
-.lock:hover{color:var(--cyan);background:rgba(0,212,255,.08)}
-td.more,th.more{width:1%;padding-left:6px;padding-right:10px;text-align:center}
-.sr{position:absolute;left:-9999px}
-.state{padding:34px 16px;text-align:center;color:var(--muted)}
-.state button{margin-top:12px;min-height:40px;padding:0 16px;border-radius:9px;border:1px solid var(--line2);background:var(--bg3);color:var(--text);font:inherit;font-weight:700;cursor:pointer}
-.spin{width:22px;height:22px;margin:0 auto 10px;border:3px solid var(--line2);border-top-color:var(--blue);border-radius:50%;animation:s .8s linear infinite}
-@keyframes s{to{transform:rotate(360deg)}}
-.foot{margin-top:18px;color:var(--muted);font-size:12px}
-.subname{display:none}
-/* text that sits straight on the picture (not inside a panel) gets a thin dark halo, so a chart line passing behind it never swallows a letter */
-h1,.lead,.meta,.foot{text-shadow:0 0 2px var(--bg),0 0 2px var(--bg),0 0 6px var(--bg),0 0 10px var(--bg)}
-@media(max-width:640px){
-  h1{font-size:21px}.btn{padding:0 12px;min-height:38px;font-size:13px}.brand small{display:none}
-  /* on a phone the company name moves under the ticker, so price and change always fit without sideways scrolling */
-  .sec,.name,th[data-key=name],td.more,th.more{display:none}
-  table{min-width:0}
-  th,td{padding:10px 8px}th button{padding:11px 8px}
-  .subname{display:block;max-width:38vw;overflow:hidden;text-overflow:ellipsis;font:500 11px/1.3 Inter,system-ui,sans-serif;color:var(--muted)}
+main{max-width:1040px;margin:0 auto;padding:12px max(20px,env(safe-area-inset-right)) 40px max(20px,env(safe-area-inset-left))}
+/* the name: the logo with "Aymetrix" and, centred under the word, "by AYEIM Ventures" */
+.hero{text-align:center;max-width:720px;margin:0 auto 46px}
+.brand{display:inline-flex;align-items:center;gap:16px;margin:8px 0 22px}
+.brand img{width:68px;height:68px;border-radius:16px;flex:none}
+.name{display:flex;flex-direction:column;align-items:center}
+.name h1{margin:0;font-size:60px;font-weight:900;letter-spacing:-1.8px;line-height:1}
+.name small{margin-top:8px;color:var(--muted);font-size:12px;letter-spacing:3px;text-transform:uppercase;font-weight:700}
+.tag{margin:0 0 6px;font-size:16px;font-weight:800;color:var(--cyan)}
+.lead{margin:0;color:var(--text2);font-size:15px}
+h2{margin:0 0 12px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:800}
+.feat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 36px;padding:0;list-style:none}
+.feat li{display:flex;gap:13px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.feat .ico{flex:none;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:rgba(79,142,247,.14);color:var(--blue)}
+.feat svg{width:21px;height:21px}
+.feat b{display:block;font-size:14.5px;margin-bottom:2px}
+.feat span{color:var(--muted);font-size:13px;line-height:1.45}
+.plans{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none}
+.plans li{display:flex;flex-direction:column;gap:6px;padding:14px 12px;border:1px solid var(--line);border-radius:11px;background:var(--card)}
+.plans .pn{font-weight:800;font-size:13.5px}
+.plans .pp{font-size:21px;font-weight:900;letter-spacing:-.4px}.plans .pp small{font-size:11px;color:var(--muted);font-weight:600;letter-spacing:0}
+.plans .pi{font-size:11px;color:var(--muted)}
+.plans ul{margin:0;padding:0;list-style:none;display:grid;gap:4px}
+.plans ul li{display:block;padding:0 0 0 14px;border:0;border-radius:0;background:none;position:relative;font-size:12px;color:var(--text2);line-height:1.35}
+.plans ul li::before{content:"✓";position:absolute;left:0;color:var(--green);font-weight:800}
+.foot{margin:32px 0 0;text-align:center;color:var(--muted);font-size:12px}
+@media(max-width:960px){.plans{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){
+  .feat{grid-template-columns:1fr}
+  .plans{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bar{padding-top:12px}
+  .btn{padding:0 13px;font-size:13px}
+  .brand{gap:12px;margin-bottom:18px}.brand img{width:50px;height:50px;border-radius:12px}
+  .name h1{font-size:44px;letter-spacing:-1.2px}.name small{font-size:10.5px;letter-spacing:2.5px;margin-top:6px}
+  .hero{margin-bottom:36px}
 }
-@media(max-width:380px){.btn.ghost{display:none}}
+@media(max-width:360px){.name h1{font-size:38px}.brand img{width:44px;height:44px}}
 </style>
 </head>
 <body>
 <header class="bar">
-  <div class="brand"><img src="/icon-192.png" alt=""><div><b>Aymetrix</b><small>by AYEIM Ventures</small></div></div>
-  <a class="btn ghost" href="/login">Sign in</a>
+  <a class="btn" href="/login">Sign in</a>
   <a class="btn primary" href="/register">Create account</a>
 </header>
-
 <main>
-  <h1>Live stock prices</h1>
-  <p class="lead">The <!--STOCK_LIMIT--> largest stocks we track, with today's price and change.</p>
-
-  <section class="plan" aria-label="Plans">
-    <p><b>Create a free account.</b> It opens the Home tab. The <!--PLAN_NAME--> plan, $<!--PLAN_PRICE--> a month, adds <!--PLAN_PERKS-->.</p>
-    <a class="btn primary" href="/register">Create an account</a>
+  <section class="hero">
+    <div class="brand">
+      <img src="/icon-192.png" alt="">
+      <div class="name"><h1>Aymetrix</h1><small>by AYEIM Ventures</small></div>
+    </div>
+    <p class="tag">Your markets, your money, one place.</p>
+    <p class="lead">Aymetrix brings live US stock prices, AI price predictions and your whole portfolio together. Follow the market, research any stock and plan your money, without switching between apps.</p>
   </section>
 
-  <div class="tools">
-    <label for="q">Search by ticker or company</label>
-    <input id="q" type="search" placeholder="Search by ticker or company" autocomplete="off" autocapitalize="none" spellcheck="false">
-    <label for="sector">Filter by sector</label>
-    <select id="sector"><option value="">All sectors</option></select>
-  </div>
-  <div class="meta"><span id="count" aria-live="polite"></span><span id="updated"></span></div>
+  <h2 id="features">What you get</h2>
+  <ul class="feat" aria-labelledby="features">
+    <li><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-6"/></svg></span>
+      <div><b>Live prices &amp; charts</b><span>Thousands of US stocks and commodities, with clear charts.</span></div></li>
+    <li><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span>
+      <div><b>AI price predictions</b><span>Price forecasts for every stock, and the top picks to watch.</span></div></li>
+    <li><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/></svg></span>
+      <div><b>Portfolio tracking</b><span>Record your trades and see your profit, loss and mix at a glance.</span></div></li>
+    <li><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h13a1 1 0 0 1 1 1v14a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2z"/><path d="M18 9h2a1 1 0 0 1 1 1v9a2 2 0 0 1-2 2"/><path d="M8 8h6"/><path d="M8 12h6"/><path d="M8 16h4"/></svg></span>
+      <div><b>Market news</b><span>The top stories moving the markets, and news on the stocks you follow.</span></div></li>
+    <li><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg></span>
+      <div><b>AI assistant</b><span>Ask any question and get a clear, detailed answer.</span></div></li>
+    <li><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8"/><path d="M8 11h.01"/><path d="M12 11h.01"/><path d="M16 11h.01"/><path d="M8 15h.01"/><path d="M12 15h.01"/><path d="M16 15h.01"/><path d="M8 19h8"/></svg></span>
+      <div><b>Personal finance</b><span>Budget, goals, a wishlist and calculators for loans and returns.</span></div></li>
+  </ul>
 
-  <div class="wrap">
-    <div class="scroll">
-      <table>
-        <thead><tr>
-          <th scope="col" data-key="ticker"><button type="button">Ticker</button></th>
-          <th scope="col" data-key="name"><button type="button">Company</button></th>
-          <th scope="col" data-key="sector" class="sec"><button type="button">Sector</button></th>
-          <th scope="col" data-key="price" class="r"><button type="button">Price</button></th>
-          <th scope="col" data-key="change" class="r"><button type="button">Change</button></th>
-          <th scope="col" class="more"><span class="sr">Details</span></th>
-        </tr></thead>
-        <tbody id="rows"></tbody>
-      </table>
-    </div>
-    <div id="state" class="state" role="status"><div class="spin"></div>Loading prices&hellip;</div>
-  </div>
+  <h2 id="plans">Plans</h2>
+  <ul class="plans" aria-labelledby="plans">
+<!--PLAN_CARDS-->
+  </ul>
 
-  <p class="foot">Prices are refreshed regularly and may be delayed. For information only. Not investment advice. Data from Yahoo Finance.</p>
+  <p class="foot">For information only. Not investment advice.</p>
 </main>
-
-<script>
-(function () {
-  'use strict';
-  var REFRESH_MS = 60000;                  // how many stocks there are is the server's decision (it sends at most ten); the page shows what it is sent
-  var state = { rows: [], q: '', sector: '', key: 'rank', dir: 1, updated: null, loaded: false };
-  var $ = function (id) { return document.getElementById(id); };
-
-  function fmtPrice(n) { return n == null ? '—' : '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-  function fmtChange(n) {
-    if (n == null) return { text: '—', cls: 'flat' };
-    var v = Number(n), arrow = v > 0 ? '▲ +' : v < 0 ? '▼ ' : '';
-    return { text: arrow + v.toFixed(2) + '%', cls: v > 0 ? 'up' : v < 0 ? 'down' : 'flat' };
-  }
-  function setState(html, retry) {
-    var el = $('state');
-    el.textContent = '';
-    if (!html) { el.hidden = true; return; }
-    el.hidden = false;
-    if (html === 'loading') { var s = document.createElement('div'); s.className = 'spin'; el.appendChild(s); el.appendChild(document.createTextNode('Loading prices…')); return; }
-    el.appendChild(document.createTextNode(html));
-    if (retry) { el.appendChild(document.createElement('br')); var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Try again'; b.onclick = load; el.appendChild(b); }
-  }
-
-  /** Rows that match the search and sector, in the chosen order. */
-  function view() {
-    var q = state.q.trim().toLowerCase(), out = state.rows.filter(function (r) {
-      return (!state.sector || r.sector === state.sector) && (!q || r.ticker.toLowerCase().indexOf(q) >= 0 || r.name.toLowerCase().indexOf(q) >= 0);
-    });
-    if (state.key !== 'rank') {
-      var k = state.key, text = k === 'ticker' || k === 'name' || k === 'sector';
-      out = out.slice().sort(function (a, b) {
-        var x = a[k], y = b[k];
-        if (x == null && y == null) return 0;
-        if (x == null) return 1;                            // a missing value always goes last
-        if (y == null) return -1;
-        return (text ? String(x).localeCompare(String(y)) : x - y) * state.dir;
-      });
-    }
-    return out;
-  }
-
-  function render() {
-    var all = view(), body = $('rows'), frag = document.createDocumentFragment();
-    all.forEach(function (r) {
-      var tr = document.createElement('tr'), chg = fmtChange(r.change);
-      [['sym', r.ticker], ['name', r.name], ['sec', r.sector || '—'], ['num r', fmtPrice(r.price)], ['num r ' + chg.cls, chg.text]].forEach(function (c) {
-        var td = document.createElement('td'); td.className = c[0]; td.textContent = c[1]; tr.appendChild(td);
-      });
-      var sub = document.createElement('small'); sub.className = 'subname'; sub.textContent = r.name; tr.firstChild.appendChild(sub);    // shown on phones only
-      var more = document.createElement('td'); more.className = 'more';
-      var a = document.createElement('a'); a.className = 'lock'; a.href = '/register';
-      a.title = 'Create an account to open ' + r.ticker; a.setAttribute('aria-label', 'Create an account to open ' + r.ticker);
-      a.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
-      more.appendChild(a); tr.appendChild(more); frag.appendChild(tr);
-    });
-    body.textContent = ''; body.appendChild(frag);
-    if (!all.length) setState(state.loaded ? 'No stocks match your search.' : 'loading'); else setState('');
-    var total = state.rows.length;
-    $('count').textContent = !state.loaded ? '' : all.length === total ? total + (total === 1 ? ' stock' : ' stocks') : 'Showing ' + all.length + ' of ' + total + ' stocks';
-    Array.prototype.forEach.call(document.querySelectorAll('th[data-key]'), function (th) {
-      th.setAttribute('aria-sort', th.dataset.key === state.key ? (state.dir > 0 ? 'ascending' : 'descending') : 'none');
-    });
-  }
-
-  function load() {
-    if (!state.loaded) setState('loading');
-    return fetch('/api/public/stocks', { headers: { Accept: 'application/json' } }).then(function (res) {
-      if (res.status === 429) throw new Error('You’re refreshing quickly. Please wait a minute.');
-      if (!res.ok) throw new Error('The prices are unavailable right now.');
-      return res.json();
-    }).then(function (d) {
-      var f = d.fields, ix = function (n) { return f.indexOf(n); };
-      state.rows = (d.stocks || []).map(function (r, i) {
-        return { rank: i, ticker: String(r[ix('ticker')] || ''), name: String(r[ix('company_name')] || ''), sector: r[ix('sector')] || '',
-                 price: r[ix('current_price')], change: r[ix('price_change_pct')] };
-      });
-      state.loaded = true; state.updated = d.updated ? new Date(d.updated * 1000) : new Date();
-      var sectors = {}; state.rows.forEach(function (r) { if (r.sector) sectors[r.sector] = 1; });
-      var sel = $('sector'), keep = sel.value; sel.length = 1;
-      Object.keys(sectors).sort().forEach(function (s) { var o = document.createElement('option'); o.value = o.textContent = s; sel.appendChild(o); });
-      sel.value = sectors[keep] ? keep : ''; state.sector = sel.value;
-      $('updated').textContent = 'Updated ' + state.updated.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-      if (!state.rows.length) { state.loaded = true; setState('No prices to show yet. Please check back soon.', true); $('rows').textContent = ''; $('count').textContent = ''; return; }
-      render();
-    }).catch(function (e) {
-      if (state.loaded) { $('updated').textContent = 'Couldn’t refresh — showing the last prices'; return; }
-      setState(e && e.message ? e.message : 'The prices are unavailable right now.', true);
-    });
-  }
-
-  $('q').addEventListener('input', function () { state.q = this.value; render(); });
-  $('sector').addEventListener('change', function () { state.sector = this.value; render(); });
-  Array.prototype.forEach.call(document.querySelectorAll('th[data-key]'), function (th) {
-    th.querySelector('button').addEventListener('click', function () {
-      var k = th.dataset.key;
-      if (state.key === k) state.dir = -state.dir; else { state.key = k; state.dir = (k === 'price' || k === 'change') ? -1 : 1; }
-      render();
-    });
-  });
-  setInterval(function () { if (!document.hidden) load(); }, REFRESH_MS);
-  load();
-})();
-</script>
 </body>
 </html>

@@ -88,7 +88,7 @@ _APP_ASSETS = {
     "/bg-login.svg": ("bg-login.svg", "image/svg+xml"),
     "/bg-register.svg": ("bg-register.svg", "image/svg+xml"),
     "/bg-settings.svg": ("bg-settings.svg", "image/svg+xml"),             # the picture behind the Settings page (artwork, nothing private)
-    "/bg-public.svg": ("bg-public.svg", "image/svg+xml"),                 # the picture behind the public price list, which loads before anyone signs in
+    "/bg-public.svg": ("bg-public.svg", "image/svg+xml"),                 # the picture behind the old public price list (the start page no longer uses it)
 }
 _OPEN_PATHS = {"/login", "/register", "/restore", "/logout", "/forgot-password", "/reset-password", "/confirm-email", "/health", "/api/auth/status", "/favicon.ico"} | set(_APP_ASSETS)
 # The Free tier is a visitor with no account (tiers.py). They may load "/", which shows them only the public page (the price
@@ -516,18 +516,26 @@ def _locked_features(request: Request) -> dict:
     return out
 
 
+def _plan_cards_html():
+    """The start page's plan cards, one <li> per plan, from tiers.py: name, price a month, the plan it builds on and short points."""
+    out = []
+    for p in tiers.plan_cards():
+        price = "$0" if not p["price"] else f"${p['price']:.2f}"
+        builds = f'<div class="pi">Everything in {_escape_html(p["includes"])}, plus</div>' if p["includes"] else ""
+        points = "".join(f"<li>{_escape_html(pt)}</li>" for pt in p["points"])
+        out.append(f'    <li><div class="pn">{_escape_html(p["name"])}</div><div class="pp">{price}<small>/mo</small></div>{builds}<ul>{points}</ul></li>')
+    return "\n".join(out)
+
+
 def _public_response():
-    """What someone who isn't signed in sees at "/": the public price list (public.html). It has no Portfolio tab: there is nothing to show before a sign-in."""
+    """What someone who isn't signed in sees at "/": the start page (public.html), with the name, what Aymetrix does, its
+    features and every plan. The plan cards are filled in here from tiers.py, so they always match the real plans."""
     path = os.path.join(_BASE_DIR, "public.html")
     if not os.path.exists(path):
         return RedirectResponse("/login", status_code=302)
     with open(path, encoding="utf-8") as f:
         page = f.read()
-    plan = tiers.first_paid_plan()                           # the plan the page invites people to move up to (an account itself is free)
-    perks = [tiers.FEATURES[f].lower() for f in plan.adds]
-    perk_text = ", ".join(perks[:-1]) + " and " + perks[-1] if len(perks) > 1 else perks[0]
-    page = (page.replace("<!--PLAN_NAME-->", _escape_html(plan.name)).replace("<!--PLAN_PRICE-->", f"{plan.price:.2f}")
-                .replace("<!--PLAN_PERKS-->", _escape_html(perk_text)).replace("<!--STOCK_LIMIT-->", str(tiers.PUBLIC_STOCK_LIMIT)))
+    page = page.replace("<!--PLAN_CARDS-->", _plan_cards_html())
     return HTMLResponse(page, headers={"Cache-Control": "private, no-cache"})
 
 

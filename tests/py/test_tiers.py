@@ -380,18 +380,32 @@ class Visitors(AccountsTestCase, unittest.TestCase):
     def test_the_front_page_is_the_public_page_not_the_dashboard(self):
         r = self.c.get("/")
         self.assertEqual(r.status_code, 200)
-        self.assertIn("/api/public/stocks", r.text)
+        self.assertIn("<h1>Aymetrix</h1>", r.text)
         self.assertIn('href="/login"', r.text); self.assertIn('href="/register"', r.text)
         for dashboard_only in ("id=\"page-market\"", "/api/portfolio", "/agent/recommend", "id=\"bounty-btn\""):
             self.assertNotIn(dashboard_only, r.text)
         self.assertIn("no-cache", r.headers["cache-control"])
-        self.assertIn("Basic plan, $9.99 a month", r.text); self.assertNotIn("<!--PLAN", r.text)       # filled in from tiers.py
+        self.assertNotIn("<!--PLAN", r.text)                                                        # the plan cards were filled in
 
-    def test_the_public_page_offers_a_free_account_and_names_what_the_first_paid_plan_adds_from_the_plan_table(self):
+    def test_the_start_page_shows_every_plan_from_the_plan_table(self):
+        mock.patch.dict(tiers.TIERS, REAL, clear=True).start()                  # the real plans only (no test stand-in)
         text = self.c.get("/").text
-        self.assertIn("<b>Create a free account.</b> It opens the Home tab.", text)
-        self.assertIn("The Basic plan, $9.99 a month, adds market tab, portfolio management and raising tickets.", text)        # read from tiers.py, not typed in
-        self.assertNotIn("<!--PLAN", text); self.assertNotIn("You're viewing the free plan", text)                     # a visitor is not "on" a plan
+        cards = re.findall(r'<li><div class="pn">([^<]+)</div><div class="pp">([^<]+)<small>/mo</small></div>(.*?)</ul></li>', text)
+        self.assertEqual([(n, p) for n, p, _ in cards], [("Free", "$0"), ("Basic", "$9.99"), ("AI Stock Finder", "$19.99"),
+                                                         ("AI Interaction", "$29.99"), ("Deluxe", "$39.99"), ("Premier", "$49.99")])
+        self.assertNotIn("Everything in", cards[0][2])                                              # Free builds on nothing
+        self.assertIn('<div class="pi">Everything in Free, plus</div>', cards[1][2])
+        for (name, _p, body), card in zip(cards, tiers.plan_cards()):
+            self.assertEqual(re.findall(r"<li>([^<]+)</li>", body), [pt.replace("&", "&amp;") for pt in card["points"]], name)
+        self.assertNotIn("<!--PLAN", text); self.assertNotIn("You're viewing the free plan", text)   # a visitor is not "on" a plan
+
+    def test_the_plan_cards_follow_the_plan_table(self):
+        with mock.patch.dict(tiers.TIERS, {2: tiers.Tier(2, "Basic", 12.5, tiers.TIERS[2].adds)}):
+            self.assertIn('<div class="pn">Basic</div><div class="pp">$12.50<small>/mo</small></div>', self.c.get("/").text)
+
+    def test_every_feature_has_a_short_point_for_the_plan_cards(self):
+        self.assertEqual(set(tiers.PLAN_POINTS), set(tiers.FEATURES))
+        self.assertNotIn("Bounty", " ".join(pt for pts in tiers.PLAN_POINTS.values() for pt in pts))
 
     def test_the_public_page_has_no_portfolio_tab_because_nobody_is_signed_in_to_have_one(self):
         text = self.c.get("/").text
@@ -399,7 +413,7 @@ class Visitors(AccountsTestCase, unittest.TestCase):
                      "Total invested", "Adding holdings and transactions", "No holdings to show"):
             self.assertNotIn(gone, text, gone)
         self.assertIsNone(re.search(r">\s*Portfolio\s*<", text))                       # no tab, heading or link called Portfolio
-        self.assertIn("Live stock prices", text); self.assertIn('id="rows"', text)        # what the page is for is still there
+        self.assertIn("What you get", text); self.assertIn('class="plans"', text)        # what the page is for is there
         self.assertIn('href="/login"', text); self.assertIn('href="/register"', text)
 
     def test_a_free_account_that_is_signed_in_still_has_its_read_only_portfolio_in_the_dashboard(self):
@@ -450,15 +464,17 @@ class Visitors(AccountsTestCase, unittest.TestCase):
         self.assertEqual(len(rows), 25)                                                                  # the signed-in search still sees every stock
         self.assertEqual(len(tiers.public_stock_rows(iter(rows))), 10)
 
-    def test_the_public_page_says_ten_from_the_same_number_and_has_no_show_more_button(self):
+    def test_the_start_page_has_no_stock_table_or_search(self):
         text = self.c.get("/").text
-        self.assertIn("The 10 largest stocks we track", text)
-        self.assertNotIn("Every stock we track", text)
-        for gone in ("Show more", 'id="more"', "moreRow", "state.shown", "PAGE"):
+        for gone in ("/api/public/stocks", 'id="rows"', "<table", 'type="search"', "Live stock prices", "Show more", "<script"):
             self.assertNotIn(gone, text, gone)
-        self.assertNotIn("<!--", text)                                                                   # every placeholder was filled in
-        with mock.patch.object(tiers, "PUBLIC_STOCK_LIMIT", 7):
-            self.assertIn("The 7 largest stocks we track", self.c.get("/").text)                          # the page follows the one number
+        self.assertNotIn("<!--PLAN", text)
+
+    def test_the_start_page_features_say_ai_assistant_not_bounty(self):
+        text = self.c.get("/").text
+        feats = re.findall(r"<b>([^<]+)</b><span>", text)
+        self.assertEqual(feats, ["Live prices &amp; charts", "AI price predictions", "Portfolio tracking", "Market news", "AI assistant", "Personal finance"])
+        self.assertNotIn("Bounty", text)
 
     def test_the_real_stock_directory_is_not_capped_by_the_public_limit(self):
         # only the signed-out list is limited: the search box and Home tab of an account use the whole directory, so the cap must not

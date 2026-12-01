@@ -148,6 +148,32 @@ DESCRIPTIONS = {
 }
 
 
+# The short points each plan card shows on the start page (public.html): what a feature means to someone deciding to sign up.
+PLAN_POINTS = {
+    "initial_screen":   ("Home dashboard & stock pages", "News & calendars"),
+    "portfolio_view":   ("View your portfolio",),
+    "market":           ("Full stock table & filters",),
+    "portfolio_mgt":    ("Add your own trades",),
+    "raise_ticket":     ("Help Desk",),
+    "stock_prediction": ("AI price predictions",),
+    "ai_stock_finder":  ("AI stock finder",),
+    "peer_comparison":  ("Compare with peers",),
+    "ai_interaction":   ("AI assistant",),
+    "learn":            ("Learn: videos & podcasts",),
+    "commodities":      ("Commodities",),
+    "personal_finance": ("Personal finance",),
+    "pre_ipo":          ("IPOs",),
+    "insider_dealings": ("Insider deals",),
+    "filings":          ("SEC filings",),
+}
+
+
+def plan_cards() -> list:
+    """Every plan, cheapest first, as the start page shows it: name, price, the plan it builds on and short points."""
+    return [{"name": p["name"], "price": p["price"], "includes": p["includes"],
+             "points": [pt for f in p["adds"] for pt in PLAN_POINTS.get(f["key"], (f["label"],))]} for p in catalog()]
+
+
 def feature_info(feature) -> dict:
     return {"key": feature, "label": FEATURES.get(feature, feature), "description": DESCRIPTIONS.get(feature, "")}
 

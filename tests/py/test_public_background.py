@@ -1,5 +1,5 @@
-"""The stock-themed picture behind the public price list, the page anyone sees at "/" before signing in: it is a safe, light image of its own,
-it loads without a session, the page draws it as a fixed layer behind everything, and the panels and text in front of it stay readable."""
+"""The stock-themed picture made for the old public price list: it is a safe, light image of its own and loads without a session. The start
+page anyone sees at "/" before signing in now has a plain, clean background instead (and a centred name, features and plan cards)."""
 import os
 import re
 import unittest
@@ -68,11 +68,11 @@ class HowItIsServed(AccountsTestCase, unittest.TestCase):
         self.assertEqual(c.get("/api/profile").status_code, 401)           # being able to fetch the picture opens nothing else
         self.assertEqual(c.get("/settings").status_code, 302)
 
-    def test_the_public_page_carries_the_picture_and_still_fills_in_the_plan_text(self):
+    def test_the_start_page_has_a_plain_background_and_fills_in_the_plans(self):
         r = TestClient(api.app, follow_redirects=False).get("/")
         self.assertEqual(r.status_code, 200)
-        self.assertIn("url(/bg-public.svg)", r.text)
-        self.assertIn("/api/public/stocks", r.text); self.assertNotIn("<!--PLAN", r.text)
+        self.assertNotIn("bg-public", r.text)
+        self.assertNotIn("<!--PLAN", r.text)
         self.assertIn("no-cache", r.headers["cache-control"])
 
     def test_the_dashboard_a_signed_in_person_gets_at_the_same_address_does_not_use_it(self):
@@ -81,44 +81,36 @@ class HowItIsServed(AccountsTestCase, unittest.TestCase):
         self.assertNotIn("bg-public", page.text)
 
 
-class ThePageStaysReadable(unittest.TestCase):
+class TheStartPage(unittest.TestCase):
     css = read(_path.ROOT, "public.html").split("</style>")[0]
+    page = read(_path.ROOT, "public.html")
 
     def rule(self, selector):
         found = re.search(r"(?:^|\n)" + re.escape(selector) + r"\{([^}]*)\}", self.css)
         self.assertIsNotNone(found, selector)
         return found.group(1)
 
-    def alphas(self, selector):
-        values = [float(a) for a in re.findall(r"rgba\(\d+,\d+,\d+,([0-9.]+)\)", self.rule(selector))]
-        self.assertTrue(values, selector)
-        return values
+    def test_the_background_is_plain(self):
+        self.assertNotIn("url(", self.css)
+        self.assertNotIn("body::before", self.css)                                # no picture layer behind the page
+        self.assertIn("background:var(--bg)", self.rule("body"))
 
-    def test_the_price_table_and_the_sign_up_panel_are_nearly_opaque(self):
-        for selector in (".wrap", ".plan"):
-            self.assertGreaterEqual(min(self.alphas(selector)), 0.9, selector)
+    def test_the_name_is_big_and_by_ayeim_ventures_is_centred_under_it(self):
+        self.assertIn('<div class="name"><h1>Aymetrix</h1><small>by AYEIM Ventures</small></div>', self.page)
+        self.assertIn("align-items:center", self.rule(".name"))                  # the small line is centred under the word, not the logo too
+        self.assertIn("font-size:60px", self.rule(".name h1"))
 
-    def test_the_header_stays_nearly_solid(self):
-        self.assertGreaterEqual(min(self.alphas(".bar")), 0.9)
+    def test_features_three_a_row_and_plans_six_a_row_on_a_computer(self):
+        self.assertIn("grid-template-columns:repeat(3,minmax(0,1fr))", self.rule(".feat"))
+        self.assertIn("grid-template-columns:repeat(6,minmax(0,1fr))", self.rule(".plans"))
 
-    def test_the_long_price_table_has_no_blur_behind_it(self):
-        # a blur over hundreds of rows makes scrolling heavy on a phone; at this opacity it would show nothing anyway
-        self.assertNotIn("backdrop-filter", self.rule(".wrap"))
+    def test_sign_in_and_create_account_are_top_right(self):
+        bar = re.search(r'<header class="bar">(.*?)</header>', self.page, re.S).group(1)
+        self.assertEqual(re.findall(r'href="([^"]+)"', bar), ["/login", "/register"])
+        self.assertIn("justify-content:flex-end", self.rule(".bar"))
 
-    def test_the_picture_is_a_fixed_layer_behind_everything_that_fills_the_screen(self):
-        layer = self.rule("body::before")
-        for needed in ('content:""', "position:fixed", "inset:0", "z-index:-1", "url(/bg-public.svg)", "center/cover no-repeat"):
-            self.assertIn(needed, layer)
-
-    def test_text_that_sits_straight_on_the_picture_has_a_dark_halo(self):
-        # a chart line passing behind a letter would swallow it; measured in a browser, the halo is what keeps every letter above 4.5:1
-        halo = self.rule("h1,.lead,.meta,.foot")
-        self.assertGreaterEqual(halo.count("var(--bg)"), 2)
-        self.assertIn("text-shadow", halo)
-
-    def test_nothing_else_is_fixed_in_place(self):
-        fixed = re.findall(r"([^{}\n]+)\{[^}]*position:fixed", self.css)
-        self.assertEqual([s.strip() for s in fixed], ["body::before"])
+    def test_nothing_is_fixed_in_place(self):
+        self.assertNotIn("position:fixed", self.css)
 
 
 if __name__ == "__main__":
