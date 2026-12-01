@@ -89,6 +89,7 @@ _APP_ASSETS = {
     "/bg-register.svg": ("bg-register.svg", "image/svg+xml"),
     "/bg-settings.svg": ("bg-settings.svg", "image/svg+xml"),             # the picture behind the Settings page (artwork, nothing private)
     "/bg-public.svg": ("bg-public.svg", "image/svg+xml"),                 # the picture behind the old public price list (the start page no longer uses it)
+    "/fonts/montserrat-800.woff2": ("montserrat-800.woff2", "font/woff2"),  # the start page's "Aymetrix" name (Montserrat, SIL Open Font License)
 }
 _OPEN_PATHS = {"/login", "/register", "/restore", "/logout", "/forgot-password", "/reset-password", "/confirm-email", "/health", "/api/auth/status", "/favicon.ico"} | set(_APP_ASSETS)
 # The Free tier is a visitor with no account (tiers.py). They may load "/", which shows them only the public page (the price

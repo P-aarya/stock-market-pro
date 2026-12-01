@@ -49,8 +49,8 @@ class Tier:
 TIERS = {
     1: Tier(1, "Free",            0.00,  ("initial_screen", "portfolio_view")),
     2: Tier(2, "Basic",           9.99,  ("market", "portfolio_mgt", "raise_ticket")),
-    3: Tier(3, "AI Stock Finder", 19.99, ("stock_prediction", "ai_stock_finder", "peer_comparison")),
-    4: Tier(4, "AI Interaction",  29.99, ("ai_interaction", "learn")),
+    3: Tier(3, "Pro",             19.99, ("stock_prediction", "ai_stock_finder", "peer_comparison")),
+    4: Tier(4, "Pro Plus",        29.99, ("ai_interaction", "learn")),
     5: Tier(5, "Deluxe",          39.99, ("commodities", "personal_finance")),
     6: Tier(6, "Premier",         49.99, ("pre_ipo", "insider_dealings", "filings")),
 }

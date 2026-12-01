@@ -9,7 +9,7 @@ Account administration. Run it from the project folder with the virtual environm
     python manage_users.py block EMAIL              stop an account signing in
     python manage_users.py claim-legacy EMAIL       give the portfolio, transactions and price alerts saved before accounts existed to EMAIL
     python manage_users.py set-password EMAIL       set someone's password (people can also use "Forgot password?" on the sign-in page)
-    python manage_users.py set-plan EMAIL PLAN      move an account to a plan: 1 or Free, 2 or Basic, 3 or "AI Stock Finder", 4, 5 or Deluxe, 6 or Premier
+    python manage_users.py set-plan EMAIL PLAN      move an account to a plan: 1 or Free, 2 or Basic, 3 or Pro, 4 or "Pro Plus", 5 or Deluxe, 6 or Premier
     python manage_users.py sync-portfolio [--check] one-off: every holding gets a transaction behind it, then holdings are rebuilt from transactions
     python manage_users.py purge-deleted            permanently remove accounts that people deleted more than 30 days ago (the app also does this by itself)
     python manage_users.py list-users [--pending]

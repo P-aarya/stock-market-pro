@@ -86,7 +86,7 @@ class WhatAPreviewShows(PreviewTestCase, unittest.TestCase):
         self.assertEqual(r.status_code, 403)
         body = r.json()
         self.assertEqual(body["code"], "upgrade_required")
-        self.assertIn("isn't included in the Free plan", body["message"]); self.assertEqual(body["required_name"], "AI Interaction")
+        self.assertIn("isn't included in the Free plan", body["message"]); self.assertEqual(body["required_name"], "Pro Plus")
 
     def test_a_route_nobody_has_classified_is_refused_to_a_previewing_administrator_like_to_anyone_else(self):
         with mock.patch.object(tiers, "feature_for", return_value=tiers.UNCLASSIFIED):
@@ -233,13 +233,13 @@ class StartingAndStopping(PreviewTestCase, unittest.TestCase):
     def test_choosing_a_plan_sets_a_private_cookie_that_lasts_only_as_long_as_the_browser_stays_open(self):
         client = self.admin()
         r = client.post("/api/admin/preview", json={"plan": 3}, headers=FETCH)
-        self.assertEqual((r.status_code, r.json()), (200, {"status": "success", "current": {"level": 3, "name": "AI Stock Finder", "price": 19.99}}))
+        self.assertEqual((r.status_code, r.json()), (200, {"status": "success", "current": {"level": 3, "name": "Pro", "price": 19.99}}))
         cookie = r.headers["set-cookie"].lower()
         self.assertIn(f"{api.PREVIEW_COOKIE}=", cookie)
         self.assertIn("httponly", cookie); self.assertIn("samesite=lax", cookie)
         self.assertNotIn("max-age", cookie); self.assertNotIn("expires", cookie)            # a session cookie
         self.assertEqual(auth.read_preview_token(client.cookies.get(api.PREVIEW_COOKIE), 1), 3)
-        self.assertEqual(client.get("/api/auth/status").json()["plan"]["name"], "AI Stock Finder")      # takes effect on the very next request
+        self.assertEqual(client.get("/api/auth/status").json()["plan"]["name"], "Pro")      # takes effect on the very next request
 
     def test_the_cookie_is_marked_secure_over_https(self):
         r = self.admin().post("/api/admin/preview", json={"plan": 3}, headers={**FETCH, "x-forwarded-proto": "https"})

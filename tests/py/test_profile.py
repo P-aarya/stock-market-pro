@@ -27,11 +27,11 @@ class Catalog(unittest.TestCase):
 
     def test_every_plan_is_listed_cheapest_first_with_its_name_and_price(self):
         self.assertEqual([(p["level"], p["name"], p["price"]) for p in self.plans],
-                         [(1, "Free", 0.0), (2, "Basic", 9.99), (3, "AI Stock Finder", 19.99), (4, "AI Interaction", 29.99), (5, "Deluxe", 39.99), (6, "Premier", 49.99)])
+                         [(1, "Free", 0.0), (2, "Basic", 9.99), (3, "Pro", 19.99), (4, "Pro Plus", 29.99), (5, "Deluxe", 39.99), (6, "Premier", 49.99)])
         self.assertEqual([p["account"] for p in self.plans], [True] * 6)                        # every plan, Free included, can have an account
 
     def test_each_plan_says_which_plan_it_builds_on(self):
-        self.assertEqual([p["includes"] for p in self.plans], [None, "Free", "Basic", "AI Stock Finder", "AI Interaction", "Deluxe"])
+        self.assertEqual([p["includes"] for p in self.plans], [None, "Free", "Basic", "Pro", "Pro Plus", "Deluxe"])
 
     def test_each_plan_lists_what_it_adds_and_the_total_matches_the_plan_table(self):
         adds = {p["level"]: [f["key"] for f in p["adds"]] for p in self.plans}
@@ -124,7 +124,7 @@ class ProfileEndpoint(AccountsTestCase, unittest.TestCase):
         c, r = self.profile(1, 2)
         self.assertEqual(r.json()["plan"]["name"], "Basic")
         auth.store.users[1]["tier"] = 4
-        self.assertEqual(c.get("/api/profile").json()["plan"]["name"], "AI Interaction")
+        self.assertEqual(c.get("/api/profile").json()["plan"]["name"], "Pro Plus")
 
     def test_visitors_and_unapproved_accounts_get_nothing(self):
         from fastapi.testclient import TestClient

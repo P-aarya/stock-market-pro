@@ -90,10 +90,33 @@ class TheStartPage(unittest.TestCase):
         self.assertIsNotNone(found, selector)
         return found.group(1)
 
-    def test_the_background_is_plain(self):
-        self.assertNotIn("url(", self.css)
+    def test_the_background_is_plain_with_a_soft_glow_behind_the_name(self):
+        body = self.rule("body")
+        self.assertNotIn("url(", body)                                            # no picture, only the dark colour and one glow
         self.assertNotIn("body::before", self.css)                                # no picture layer behind the page
-        self.assertIn("background:var(--bg)", self.rule("body"))
+        self.assertIn("radial-gradient(", body)
+        self.assertTrue(body.split("background:")[1].split(";")[0].endswith(",var(--bg)"))
+
+    def test_the_name_is_solid_silver_in_montserrat_and_the_by_line_is_white(self):
+        h1 = self.rule(".name h1")
+        self.assertIn('font-family:"Montserrat"', h1)
+        self.assertIn("color:#d4dbe6", h1)
+        self.assertNotIn("gradient", h1); self.assertNotIn("shadow", h1)         # a plain colour, no shadow or fade
+        self.assertIn("color:#fff", self.rule(".name small"))
+        self.assertIn("src:url(/fonts/montserrat-800.woff2)", self.css)
+        self.assertIn("/fonts/montserrat-800.woff2", api._APP_ASSETS)            # served, and opens before signing in
+        self.assertIn("/fonts/montserrat-800.woff2", api._OPEN_PATHS)
+        self.assertTrue(os.path.exists(os.path.join(_path.ROOT, "static", "montserrat-800.woff2")))
+
+    def test_card_titles_are_light_blue_and_section_headings_stay_grey(self):
+        self.assertIn("--title:#93c5fd", self.rule(":root"))
+        self.assertIn("color:var(--title)", self.rule(".feat b"))
+        self.assertIn("color:var(--title)", self.rule(".plans .pn"))
+        self.assertIn("color:var(--muted)", self.rule("h2"))
+
+    def test_the_introduction(self):
+        self.assertIn("Explore every sector, keep up with news on your stocks and global markets, and follow upcoming IPOs "
+                      "and digital assets, all without switching between apps.", self.page)
 
     def test_the_name_is_big_and_by_ayeim_ventures_is_centred_under_it(self):
         self.assertIn('<div class="name"><h1>Aymetrix</h1><small>by AYEIM Ventures</small></div>', self.page)

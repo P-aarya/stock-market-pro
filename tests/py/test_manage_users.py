@@ -246,10 +246,10 @@ class CommandLine(unittest.TestCase):
         rows = [{"a": 1, "b": "a@x.co", "s": "approved", "m": 0, "t": 3, "c": datetime(2026, 1, 2), "d": None, "x": None},
                 {"a": 2, "b": "b@x.co", "s": "approved", "m": 0, "t": 4, "c": datetime(2026, 1, 5), "d": None, "x": None}]
         out, _ = self.run_cli("list-users", conn=FakeConn(lambda sql, p: rows if "FROM users" in sql else []))
-        self.assertIn("AI Stock Finder", out); self.assertIn("AI Interaction", out)
+        self.assertIn("Pro", out); self.assertIn("Pro Plus", out)
 
     def test_set_plan_moves_one_account_to_the_plan_named_or_numbered(self):
-        for typed, level, name in ((["3"], 3, "AI Stock Finder"), (["Deluxe"], 5, "Deluxe"), (["ai", "stock", "finder"], 3, "AI Stock Finder"), (["premier"], 6, "Premier"),
+        for typed, level, name in ((["3"], 3, "Pro"), (["Deluxe"], 5, "Deluxe"), (["pro", "plus"], 4, "Pro Plus"), (["Pro"], 3, "Pro"), (["premier"], 6, "Premier"),
                                    (["1"], 1, "Free"), (["free"], 1, "Free")):
             out, conn = self.run_cli("set-plan", "Me@Example.com", *typed)
             (sql, params), = conn.statements("UPDATE users SET tier")

@@ -12,7 +12,7 @@ const MGT = FEATURE('portfolio_mgt', 'Portfolio management', 'Add and edit your 
 const PLANS = [
   { level: 1, name: 'Free', price: 0, account: false, includes: null, adds: [FEATURE('initial_screen', 'Initial screen', 'Live prices'), FEATURE('portfolio_view', 'Portfolio visibility', 'A read-only look')] },
   { level: 2, name: 'Basic', price: 9.99, account: true, includes: 'Free', adds: [INITIAL, MGT] },
-  { level: 3, name: 'AI Stock Finder', price: 19.99, account: true, includes: 'Basic', adds: [FEATURE('stock_prediction', 'Stock prediction', 'AI predictions'), FEATURE('ai_stock_finder', 'AI stock finder', 'Ask the AI')] },
+  { level: 3, name: 'Pro', price: 19.99, account: true, includes: 'Basic', adds: [FEATURE('stock_prediction', 'Stock prediction', 'AI predictions'), FEATURE('ai_stock_finder', 'AI stock finder', 'Ask the AI')] },
   { level: 6, name: 'Premier', price: 49.99, account: true, includes: 'Deluxe', adds: [FEATURE('pre_ipo', 'Pre-IPO deals', 'The IPOs page')] },
 ];
 const data = (over = {}) => ({ status: 'success', email: 'abheek@example.com', joined_at: Date.UTC(2026, 10, 5, 12) / 1000, admin: false,
@@ -98,7 +98,7 @@ function profile({ fetchImpl, signedOut = () => false } = {}) {
     const card = level => open.slice(open.indexOf(`data-plan="${level}"`), open.indexOf('</article>', open.indexOf(`data-plan="${level}"`)));
     assert(card(1).includes('Included in your plan') && !card(1).includes('Upgrade to'));
     assert(card(2).includes('Your plan') && /class="plan-card current" data-plan="2"/.test(open) && !card(2).includes('Upgrade to'));
-    assert(card(3).includes('Upgrade to AI Stock Finder') && card(6).includes('Upgrade to Premier'));
+    assert(card(3).includes('Upgrade to Pro') && card(6).includes('Upgrade to Premier'));
     assert(!/class="plan-card current" data-plan="(1|3|6)"/.test(open));
     const admin = profile().ctx.profileHtml(data({ admin: true, plan: { level: null, name: 'Administrator', price: null } }), true);
     assert(!admin.includes('Upgrade to') && !admin.includes('Your plan</span>') && !admin.includes('plan-card current'), 'an administrator is nobody\'s customer');
@@ -108,7 +108,7 @@ function profile({ fetchImpl, signedOut = () => false } = {}) {
     const ctx = profile().ctx;
     const withMail = ctx.profileHtml(data({ upgrade_contact: 'help@aymetrix.com' }), true);
     const href = decodeURIComponent(withMail.match(/href="(mailto:[^"]+)"/)[1].replace(/&amp;/g, '&'));
-    assert(href.startsWith('mailto:help@aymetrix.com?subject=Upgrade to the AI Stock Finder plan&body=') && href.includes('move my account (abheek@example.com) to the AI Stock Finder plan ($19.99 a month)'), href);
+    assert(href.startsWith('mailto:help@aymetrix.com?subject=Upgrade to the Pro plan&body=') && href.includes('move my account (abheek@example.com) to the Pro plan ($19.99 a month)'), href);
     assert(withMail.includes('opens an email to help@aymetrix.com') && !withMail.includes('onclick="profileHowToUpgrade'));
     const without = ctx.profileHtml(data(), true);
     assert(!without.includes('mailto:') && without.includes('onclick="profileHowToUpgrade(3)"') && without.includes('ask them to move your account'));
@@ -119,7 +119,7 @@ function profile({ fetchImpl, signedOut = () => false } = {}) {
     const p = profile(); p.ctx.profileData = null; p.run('profileData = ' + JSON.stringify(data()));
     p.page.el('prof-howto');
     p.run("profileHowToUpgrade(3)");
-    assert.strictEqual(p.page.registry['prof-howto'].textContent, 'To switch to AI Stock Finder ($19.99 a month), ask an administrator to move abheek@example.com to that plan.');
+    assert.strictEqual(p.page.registry['prof-howto'].textContent, 'To switch to Pro ($19.99 a month), ask an administrator to move abheek@example.com to that plan.');
     p.page.registry['prof-howto'].textContent = ''; p.run('profileHowToUpgrade(99)');
     assert.strictEqual(p.page.registry['prof-howto'].textContent, '', 'an unknown plan changes nothing');
   });

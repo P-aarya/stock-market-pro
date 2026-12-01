@@ -41,7 +41,7 @@ F3 = F2 | {"stock_prediction", "ai_stock_finder", "peer_comparison"}
 F4 = F3 | {"ai_interaction", "learn"}
 F5 = F4 | {"commodities", "personal_finance"}        # personal finance: the owner put it on Deluxe and up (2026-11-27)
 F6 = F5 | {"pre_ipo", "insider_dealings", "filings"}
-TABLE = {1: ("Free", 0.00, F1), 2: ("Basic", 9.99, F2), 3: ("AI Stock Finder", 19.99, F3), 4: ("AI Interaction", 29.99, F4), 5: ("Deluxe", 39.99, F5), 6: ("Premier", 49.99, F6)}
+TABLE = {1: ("Free", 0.00, F1), 2: ("Basic", 9.99, F2), 3: ("Pro", 19.99, F3), 4: ("Pro Plus", 29.99, F4), 5: ("Deluxe", 39.99, F5), 6: ("Premier", 49.99, F6)}
 
 # one route per feature, used to check a plan reaches (or is refused) each
 SAMPLE = {
@@ -89,8 +89,8 @@ class RealPlans(unittest.TestCase):
         added = {n: set(t.adds) for n, t in tiers.TIERS.items()}
         self.assertEqual(added[1], {"initial_screen", "portfolio_view"})                                     # Free: the Home tab (and a read-only portfolio)
         self.assertEqual(added[2], {"market", "portfolio_mgt", "raise_ticket"})                              # Basic: market, portfolio management, raising tickets
-        self.assertEqual(added[3], {"stock_prediction", "ai_stock_finder", "peer_comparison"})               # AI Stock Finder: prediction, peer comparison
-        self.assertEqual(added[4], {"ai_interaction", "learn"})                                              # AI Interaction: the Learn tab
+        self.assertEqual(added[3], {"stock_prediction", "ai_stock_finder", "peer_comparison"})               # Pro: prediction, peer comparison
+        self.assertEqual(added[4], {"ai_interaction", "learn"})                                              # Pro Plus: the Learn tab
         self.assertEqual(added[5], {"commodities", "personal_finance"})                                      # Deluxe: commodities, personal finance
         self.assertEqual(added[6], {"pre_ipo", "insider_dealings", "filings"})                               # Premier: IPO details, insider dealings, filings
         for level in range(2, 7):
@@ -114,8 +114,8 @@ class RealPlans(unittest.TestCase):
 
     def test_what_a_refused_person_is_told(self):
         for feature, plan, price in (("market", "Basic", 9.99), ("portfolio_mgt", "Basic", 9.99), ("raise_ticket", "Basic", 9.99),
-                                     ("stock_prediction", "AI Stock Finder", 19.99), ("ai_stock_finder", "AI Stock Finder", 19.99), ("peer_comparison", "AI Stock Finder", 19.99),
-                                     ("ai_interaction", "AI Interaction", 29.99), ("learn", "AI Interaction", 29.99), ("commodities", "Deluxe", 39.99), ("personal_finance", "Deluxe", 39.99),
+                                     ("stock_prediction", "Pro", 19.99), ("ai_stock_finder", "Pro", 19.99), ("peer_comparison", "Pro", 19.99),
+                                     ("ai_interaction", "Pro Plus", 29.99), ("learn", "Pro Plus", 29.99), ("commodities", "Deluxe", 39.99), ("personal_finance", "Deluxe", 39.99),
                                      ("pre_ipo", "Premier", 49.99), ("insider_dealings", "Premier", 49.99), ("filings", "Premier", 49.99),
                                      ("initial_screen", "Free", 0.0), ("portfolio_view", "Free", 0.0)):
             info = tiers.upgrade_info(feature)
@@ -169,13 +169,13 @@ class EveryRouteIsClassified(unittest.TestCase):
             ("DELETE", "/api/transactions/3"): "portfolio_mgt", ("POST", "/api/transactions/add"): "portfolio_mgt",
             ("GET", "/api/support/tickets"): "raise_ticket", ("GET", "/api/support/tickets/7"): "raise_ticket", ("POST", "/api/support/tickets"): "raise_ticket",
             ("POST", "/api/support/tickets/7/messages"): "raise_ticket", ("GET", "/api/support/updates"): "raise_ticket", ("POST", "/api/support/updates/seen"): "raise_ticket",
-            # AI Stock Finder: prediction, the AI finder, peer comparison
+            # Pro: prediction, the AI finder, peer comparison
             ("GET", "/api/ai-predictions"): "stock_prediction", ("GET", "/api/ai-predictions/AAPL"): "stock_prediction", ("GET", "/api/predictions/top"): "stock_prediction",
             ("GET", "/api/predictions/accuracy"): "stock_prediction", ("GET", "/api/market/signals"): "stock_prediction",
             ("POST", "/api/screener"): "ai_stock_finder", ("POST", "/agent/recommend"): "ai_stock_finder", ("POST", "/agent/explain-stock"): "ai_stock_finder",
             ("GET", "/api/peers/AAPL"): "peer_comparison", ("GET", "/api/compare"): "peer_comparison", ("GET", "/api/compare/prices"): "peer_comparison",
             ("GET", "/api/compare/verdict"): "peer_comparison",
-            # AI Interaction: Bounty, the portfolio review, the Learn tab
+            # Pro Plus: Bounty, the portfolio review, the Learn tab
             ("POST", "/agent/recommend/stream"): "ai_interaction", ("POST", "/agent/portfolio-review"): "ai_interaction", ("GET", "/api/learn"): "learn",
             # Deluxe, Premier
             ("GET", "/api/market/commodities"): "commodities", ("GET", "/api/market/macro"): "commodities", ("POST", "/api/stocks/batch_commodity"): "commodities",
@@ -276,7 +276,7 @@ class WhatEachPlanReaches(AccountsTestCase, unittest.TestCase):
         self.assertEqual((body["status"], body["code"], body["feature"], body["required_name"]), ("error", "upgrade_required", "pre_ipo", "Premier"))
         self.assertIn("IPO details isn't included in the Basic plan", body["message"]); self.assertIn("Premier", body["message"])
         for user, level, path, feature, plan in ((5, 5, "/api/stocks/AAPL/filings", "filings", "Premier"), (6, 5, "/api/stocks/AAPL/insiders", "insider_dealings", "Premier"),
-                                                  (7, 2, "/api/learn", "learn", "AI Interaction"), (8, 2, "/api/peers/AAPL", "peer_comparison", "AI Stock Finder"),
+                                                  (7, 2, "/api/learn", "learn", "Pro Plus"), (8, 2, "/api/peers/AAPL", "peer_comparison", "Pro"),
                                                   (9, 1, "/api/market/currencies", "market", "Basic"), (10, 1, "/api/support/tickets", "raise_ticket", "Basic"),
                                                   (11, 2, "/api/market/commodities", "commodities", "Deluxe")):
             r = self.client(user, level).get(path)
@@ -297,7 +297,7 @@ class WhatEachPlanReaches(AccountsTestCase, unittest.TestCase):
         for body in (talk, reply):
             r = finder_only.post("/agent/recommend", json=body)
             self.assertEqual(r.status_code, 403, body)
-            self.assertEqual((r.json()["code"], r.json()["feature"], r.json()["required_name"]), ("upgrade_required", "ai_interaction", "AI Interaction"))
+            self.assertEqual((r.json()["code"], r.json()["feature"], r.json()["required_name"]), ("upgrade_required", "ai_interaction", "Pro Plus"))
             self.assertNotEqual(with_chat.post("/agent/recommend", json=body).status_code, 403, body)
         self.assertEqual(finder_only.post("/agent/recommend/stream", json=talk).status_code, 403)
         for level in (1, 2):                                                                                       # Free and Basic: no finder at all
@@ -336,14 +336,14 @@ class WhatEachPlanReaches(AccountsTestCase, unittest.TestCase):
 
     def test_the_page_is_told_the_plan_and_the_features(self):
         html = self.client(tier=3).get("/").text
-        self.assertIn('<meta name="smp-plan" content="AI Stock Finder">', html)
+        self.assertIn('<meta name="smp-plan" content="Pro">', html)
         features = html.split('<meta name="smp-features" content="')[1].split('"')[0].split(",")
         self.assertEqual(set(features), TABLE[3][2])
         locks = json.loads(html_lib.unescape(html.split('<meta name="smp-locks" content="')[1].split('">')[0]))
         self.assertEqual(set(locks), {"ai_interaction", "learn", "commodities", "personal_finance", "pre_ipo", "insider_dealings", "filings"})      # exactly what is padlocked
         self.assertEqual(locks["personal_finance"], {"label": "Personal finance", "plan": "Deluxe"})
         self.assertEqual(locks["pre_ipo"], {"label": "IPO details", "plan": "Premier"})
-        self.assertEqual(locks["learn"], {"label": "Learn tab", "plan": "AI Interaction"})
+        self.assertEqual(locks["learn"], {"label": "Learn tab", "plan": "Pro Plus"})
         self.assertEqual(locks["commodities"], {"label": "Commodities", "plan": "Deluxe"})
         free = self.client(4, 1).get("/").text
         self.assertEqual(set(json.loads(html_lib.unescape(free.split('<meta name="smp-locks" content="')[1].split('">')[0]))), set(tiers.FEATURES) - F1)
@@ -391,8 +391,8 @@ class Visitors(AccountsTestCase, unittest.TestCase):
         mock.patch.dict(tiers.TIERS, REAL, clear=True).start()                  # the real plans only (no test stand-in)
         text = self.c.get("/").text
         cards = re.findall(r'<li><div class="pn">([^<]+)</div><div class="pp">([^<]+)<small>/mo</small></div>(.*?)</ul></li>', text)
-        self.assertEqual([(n, p) for n, p, _ in cards], [("Free", "$0"), ("Basic", "$9.99"), ("AI Stock Finder", "$19.99"),
-                                                         ("AI Interaction", "$29.99"), ("Deluxe", "$39.99"), ("Premier", "$49.99")])
+        self.assertEqual([(n, p) for n, p, _ in cards], [("Free", "$0"), ("Basic", "$9.99"), ("Pro", "$19.99"),
+                                                         ("Pro Plus", "$29.99"), ("Deluxe", "$39.99"), ("Premier", "$49.99")])
         self.assertNotIn("Everything in", cards[0][2])                                              # Free builds on nothing
         self.assertIn('<div class="pi">Everything in Free, plus</div>', cards[1][2])
         for (name, _p, body), card in zip(cards, tiers.plan_cards()):

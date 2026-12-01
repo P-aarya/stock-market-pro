@@ -6,8 +6,8 @@ const { html, between, suite, ok, vm } = require('./harness');
 const { t, done } = suite('View plan (dashboard.html and admin.html)');
 
 const PLANS = [
-  { level: 1, name: 'Free', price: 0 }, { level: 2, name: 'Basic', price: 9.99 }, { level: 3, name: 'AI Stock Finder', price: 19.99 },
-  { level: 4, name: 'AI Interaction', price: 29.99 }, { level: 5, name: 'Deluxe', price: 39.99 }, { level: 6, name: 'Premier', price: 49.99 },
+  { level: 1, name: 'Free', price: 0 }, { level: 2, name: 'Basic', price: 9.99 }, { level: 3, name: 'Pro', price: 19.99 },
+  { level: 4, name: 'Pro Plus', price: 29.99 }, { level: 5, name: 'Deluxe', price: 39.99 }, { level: 6, name: 'Premier', price: 49.99 },
 ];
 
 /** A bare-bones element that registers the ids written into its innerHTML and keeps the listeners it is given. */
@@ -179,7 +179,7 @@ const tick = () => new Promise(r => setImmediate(r));
   await t('the View plan section lists every plan, and with no preview on it offers the first, hides Stop and says you see everything', async () => {
     const a = adminPage(); await a.api.loadPreview();
     const options = [...a.els['pv-plan'].innerHTML.matchAll(/<option value="(\d+)"( selected)?>([^<]*)<\/option>/g)];
-    assert.deepStrictEqual(options.map(m => m[3]), ['Free', 'Basic · $9.99 a month', 'AI Stock Finder · $19.99 a month', 'AI Interaction · $29.99 a month', 'Deluxe · $39.99 a month', 'Premier · $49.99 a month']);
+    assert.deepStrictEqual(options.map(m => m[3]), ['Free', 'Basic · $9.99 a month', 'Pro · $19.99 a month', 'Pro Plus · $29.99 a month', 'Deluxe · $39.99 a month', 'Premier · $49.99 a month']);
     assert.deepStrictEqual(options.filter(m => m[2]).map(m => m[1]), ['1']);
     assert.strictEqual(a.els['pv-stop'].hidden, true);
     assert(/administrator/.test(a.els['pv-state'].textContent), a.els['pv-state'].textContent);
@@ -189,7 +189,7 @@ const tick = () => new Promise(r => setImmediate(r));
     const a = adminPage({ current: PLANS[2] }); await a.api.loadPreview();
     assert.deepStrictEqual([...a.els['pv-plan'].innerHTML.matchAll(/<option value="(\d+)" selected/g)].map(m => m[1]), ['3']);
     assert.strictEqual(a.els['pv-stop'].hidden, false);
-    assert(/AI Stock Finder plan/.test(a.els['pv-state'].textContent), a.els['pv-state'].textContent);
+    assert(/Pro plan/.test(a.els['pv-state'].textContent), a.els['pv-state'].textContent);
   });
 
   await t('the list says what the chosen plan includes, from the server\'s own labels, and follows the choice', async () => {
