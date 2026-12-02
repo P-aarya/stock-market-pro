@@ -386,11 +386,14 @@ function actionsFor(u){
   return b('approved', 'go', 'Unblock') + email;
 }
 
-/** The plan an account is on, in words: "Basic plan · $9.99/month". Administrators aren't on a plan; they can use everything. */
+/** The plan an account is on, in words: "Basic plan · $9.99/month". Administrators aren't on a plan; they can use everything.
+    An account that pays through Stripe says so, and so does one whose payment failed or that has said it will cancel. */
 function planOf(u){
   if(u.is_admin) return 'Administrator · full access';
   const p = state.plans[String(u.tier)];
-  return p ? `${p.name} plan · $${Number(p.price).toFixed(2)}/month` : '';
+  if(!p) return '';
+  const s = u.subscription, note = !s ? '' : s.status === 'past_due' ? ' · payment failed' : !s.granted ? '' : s.cancel_at_period_end ? ' · pays by card, ending' : ' · pays by card';
+  return `${p.name} plan · $${Number(p.price).toFixed(2)}/month${note}`;
 }
 
 function rowHtml(u){

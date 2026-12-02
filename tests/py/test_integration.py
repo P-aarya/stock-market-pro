@@ -131,6 +131,7 @@ PUT /api/admin/learn/{item_id}
 """.split("\n")       # her second round: Settings, Help Desk, forgot password, Admin Center, Learn, insider filings, recently viewed
 ONLY_TIERS = ["GET /api/public/stocks", "GET /api/profile", "POST /api/profile/delete", "POST /restore",
               "GET /api/admin/preview", "POST /api/admin/preview"]   # the Free tier's price list, the signed-in profile page, deleting / restoring an account, and an administrator viewing the app as a plan
+ONLY_BILLING = ["POST /api/billing/checkout", "POST /api/billing/portal", "POST /api/billing/webhook"]      # paying for a plan through Stripe (billing.py)
 SHARED_ROUTES = 51      # routes both of you had (market data, stocks, news, login ...), plus one Aarya added after the merge
 
 
@@ -146,7 +147,7 @@ class NothingIsLost(unittest.TestCase):
     def test_every_endpoint_either_of_you_built_is_there_exactly_once(self):
         actual = self.routes()
         self.assertEqual(len(actual), len(set(actual)), f"registered twice (the second would never run): {sorted({r for r in actual if actual.count(r) > 1})}")
-        want = {r for r in ONLY_ABHEEK + ONLY_AARYA + ONLY_AARYA_LATER + ONLY_TIERS if r}
+        want = {r for r in ONLY_ABHEEK + ONLY_AARYA + ONLY_AARYA_LATER + ONLY_TIERS + ONLY_BILLING if r}
         self.assertFalse(want - set(actual), f"missing: {sorted(want - set(actual))}")
         self.assertEqual(len(set(actual)), SHARED_ROUTES + len(want), "the number of endpoints changed: something was added or lost")
 

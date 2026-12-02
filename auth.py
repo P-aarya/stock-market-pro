@@ -333,6 +333,27 @@ EXTRA_TABLES = {
   updated_at INT NOT NULL,
   PRIMARY KEY (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+    "subscriptions": """CREATE TABLE IF NOT EXISTS subscriptions (
+  user_id INT NOT NULL,
+  stripe_customer_id VARCHAR(64) NOT NULL,
+  stripe_subscription_id VARCHAR(64) NULL DEFAULT NULL,
+  status VARCHAR(24) NULL DEFAULT NULL,
+  tier TINYINT NULL DEFAULT NULL,
+  base_tier TINYINT NULL DEFAULT NULL,
+  granted TINYINT NOT NULL DEFAULT 0,
+  current_period_end INT NULL DEFAULT NULL,
+  cancel_at_period_end TINYINT NOT NULL DEFAULT 0,
+  updated_at INT NOT NULL,
+  PRIMARY KEY (user_id),
+  UNIQUE KEY uq_subscriptions_customer (stripe_customer_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+    "stripe_events": """CREATE TABLE IF NOT EXISTS stripe_events (
+  event_id VARCHAR(80) NOT NULL,
+  kind VARCHAR(60) NOT NULL,
+  received_at INT NOT NULL,
+  PRIMARY KEY (event_id),
+  KEY idx_stripe_events_at (received_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
     "email_changes": """CREATE TABLE IF NOT EXISTS email_changes (
   id INT NOT NULL AUTO_INCREMENT,
   user_id INT NOT NULL,
@@ -624,6 +645,95 @@ class MySQLStore:
             conn.commit()
         return self._run(work)
 
+    # ── paid plans (billing.py): a person's Stripe customer and subscription, and the Stripe messages already handled ──
+
+    SUBSCRIPTION_FIELDS = ("stripe_customer_id", "stripe_subscription_id", "status", "tier", "base_tier", "granted", "current_period_end",
+                           "cancel_at_period_end")
+
+    @staticmethod
+    def _subscription(row):
+        if row is None:
+            return None
+        out = dict(row)
+        for key in ("user_id", "tier", "base_tier", "current_period_end"):
+            out[key] = int(out[key]) if out.get(key) is not None else None
+        out["granted"], out["cancel_at_period_end"] = bool(out.get("granted")), bool(out.get("cancel_at_period_end"))
+        return out
+
+    def get_subscription(self, user_id):
+        if not self._extras():
+            return None
+
+        def work(conn):
+            cur = conn.cursor(dictionary=True)
+            cur.execute("SELECT * FROM subscriptions WHERE user_id = %s", (user_id,))
+            return cur.fetchone()
+        return self._subscription(self._run(work))
+
+    def find_subscription_by_customer(self, customer_id):
+        if not self._extras():
+            return None
+
+        def work(conn):
+            cur = conn.cursor(dictionary=True)
+            cur.execute("SELECT * FROM subscriptions WHERE stripe_customer_id = %s", (customer_id,))
+            return cur.fetchone()
+        return self._subscription(self._run(work))
+
+    def save_subscription(self, user_id, fields, now):
+        """Insert or update some of SUBSCRIPTION_FIELDS (the customer id must be given the first time)."""
+        if not self._extras():
+            raise AuthError("Payments can't be saved just now. Please try again in a minute.", 503)
+        cols = [c for c in self.SUBSCRIPTION_FIELDS if c in fields]
+
+        def work(conn):
+            cur = conn.cursor()
+            sets = ", ".join(f"{c} = VALUES({c})" for c in cols) + ", updated_at = VALUES(updated_at)"
+            cur.execute(f"INSERT INTO subscriptions (user_id, {', '.join(cols)}, updated_at) VALUES (%s, {', '.join(['%s'] * len(cols))}, %s) "
+                        f"ON DUPLICATE KEY UPDATE {sets}", (user_id, *[fields[c] for c in cols], now))
+            conn.commit()
+        return self._run(work)
+
+    def subscription_states(self):
+        """{account id: {"status", "granted", "cancel_at_period_end"}} for the administrators' list. Empty if payments were never used."""
+        if not self._extras():
+            return {}
+
+        def work(conn):
+            cur = conn.cursor(dictionary=True)
+            cur.execute("SELECT user_id, status, granted, cancel_at_period_end FROM subscriptions")
+            return {int(r["user_id"]): {"status": r["status"], "granted": bool(r["granted"]), "cancel_at_period_end": bool(r["cancel_at_period_end"])}
+                    for r in cur.fetchall()}
+        return self._run(work)
+
+    def set_tier(self, user_id, level):
+        def work(conn):
+            cur = conn.cursor()
+            cur.execute("UPDATE users SET tier = %s WHERE id = %s", (int(level), user_id))
+            conn.commit()
+        return self._run(work)
+
+    def claim_event(self, event_id, kind, now):
+        """True the first time this Stripe event is seen (so it is acted on once), False when it was handled before."""
+        if not self._extras():
+            raise AuthError("Payments can't be recorded just now.", 503)
+
+        def work(conn):
+            cur = conn.cursor()
+            cur.execute("DELETE FROM stripe_events WHERE received_at < %s", (int(now) - 30 * 86400,))
+            cur.execute("INSERT IGNORE INTO stripe_events (event_id, kind, received_at) VALUES (%s, %s, %s)", (event_id, kind, int(now)))
+            claimed = cur.rowcount == 1
+            conn.commit()
+            return claimed
+        return self._run(work)
+
+    def release_event(self, event_id):
+        def work(conn):
+            cur = conn.cursor()
+            cur.execute("DELETE FROM stripe_events WHERE event_id = %s", (event_id,))
+            conn.commit()
+        return self._run(work)
+
     def set_email(self, user_id, email):
         import mysql.connector
 
@@ -888,7 +998,7 @@ def _clear_expired_deleted_account(row):
         pass
 
 
-def delete_own_account(user_id, password):
+def delete_own_account(user_id, password, before_delete=None):
     """Delete the signed-in person's account after they confirm with their password. Returns {"deleted_at", "remove_at"}.
     Raises WrongPassword, or AuthError with a message to show them. Nothing is erased yet: the account is locked and kept
     for DELETION_GRACE_DAYS days so it can be restored."""
@@ -900,6 +1010,8 @@ def delete_own_account(user_id, password):
         raise WrongPassword("That password isn't right.", 403)
     if user["is_admin"] and store.other_admins(user_id) == 0:
         raise AuthError("You are the only administrator. Make someone else an administrator first (python manage_users.py make-admin EMAIL), or nobody could manage access.", 409)
+    if before_delete is not None:                       # e.g. stopping a paid subscription: if that fails, nothing is deleted
+        before_delete()
     when = int(now())
     if not store.mark_deleted(user_id, when):
         raise AuthError("This account can't be deleted right now. Please refresh the page and try again.", 409)
@@ -942,6 +1054,11 @@ def purge_expired(at=None):
 def list_users():
     """Every account, newest first, plus how many are in each status."""
     users = store.list_users()
+    try:                                                                  # who pays through Stripe, for the administrators' list (never needed for it to load)
+        subs = store.subscription_states()
+    except Exception:                                                     # noqa: BLE001
+        subs = {}
+    users = [{**u, "subscription": subs.get(u["id"])} for u in users]
     counts = {s: sum(1 for u in users if u["status"] == s) for s in STATUSES}
     return {"users": users, "counts": {**counts, "total": len(users)}}
 
@@ -999,6 +1116,10 @@ def set_admin_rights(admin_id, user_id, make_admin, password):
 EVENT_KINDS = {
     "registered": "Created an account",
     "terms_accepted": "Accepted the terms and conditions",
+    "subscription_started": "Subscribed to a paid plan",
+    "subscription_changed": "Changed their paid plan",
+    "subscription_ended": "Paid plan ended",
+    "payment_failed": "A subscription payment failed",
     "approved": "Approved",
     "blocked": "Blocked",
     "admin_granted": "Made an administrator",

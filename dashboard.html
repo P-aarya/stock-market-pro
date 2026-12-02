@@ -596,6 +596,8 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
 .plan-cta{margin-top:auto;width:100%}
 .prof-howto{margin-top:12px;font-size:13px;font-weight:600;color:var(--t2);line-height:1.5}
 .prof-howto:empty{display:none}
+.prof-sub.warn{color:var(--yellow)}
+.prof-banner{margin-bottom:14px;border-left-color:var(--green);font-size:13px}
 @media(max-width:900px){.plans-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:700px){.prof-grid,.plans-grid,.prof-incl .plan-perks{grid-template-columns:1fr}}
 </style>
@@ -1988,7 +1990,8 @@ if(PREVIEW.name)addPreviewBar();
 
 // ── Profile page ──
 // Who the person is, when they joined, their plan and what it includes; the Upgrade button opens every plan with its perks.
-// There is no online payment yet: asking for a plan opens an email to UPGRADE_CONTACT_EMAIL, or says who to ask.
+// Where paying online is set up (a Stripe key on the server), Upgrade goes to Stripe's payment page and Manage subscription to Stripe's customer
+// portal. Where it isn't, asking for a plan opens an email to UPGRADE_CONTACT_EMAIL, or says who to ask.
 let profileData=null,profilePlansOpen=false,profileScroll=false;
 const profileDate=s=>s?new Date(s*1000).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—';
 const profilePrice=p=>p?'$'+p.toFixed(2):'Free';
@@ -2004,7 +2007,9 @@ function profilePlanCard(d,p){
   const rel=d.admin?'none':p.level===d.plan.level?'current':p.level<d.plan.level?'below':'above';
   const tag=rel==='current'?'<span class="plan-tag">Your plan</span>':rel==='below'?'<span class="plan-tag dim">Included in your plan</span>':'';
   let cta='';
-  if(rel==='above'){
+  if(rel==='above'&&d.billing&&d.billing.enabled){
+    cta=`<button type="button" class="prof-btn primary plan-cta" onclick="profileBuy(${p.level})">Upgrade to ${escapeHtml(p.name)}</button>`;
+  }else if(rel==='above'){
     const href=profileUpgradeHref(d,p);
     cta=href?`<a class="prof-btn primary plan-cta" href="${escapeHtml(href)}" title="Opens an email asking for this plan">Upgrade to ${escapeHtml(p.name)}</a>`
             :`<button type="button" class="prof-btn primary plan-cta" onclick="profileHowToUpgrade(${p.level})">Upgrade to ${escapeHtml(p.name)}</button>`;
@@ -2022,19 +2027,24 @@ function profileHtml(d,open){
   const canUpgrade=!d.admin&&!top;
   const label=open?'Hide plans':canUpgrade?'Upgrade plan':'View plans';
   const planNote=d.admin?'Full access to everything':d.plan.price?profilePrice(d.plan.price)+' per month':'No monthly charge';
-  const contactNote=d.upgrade_contact
+  const pay=!!(d.billing&&d.billing.enabled),subscription=pay?d.billing.subscription:null;
+  const contactNote=pay
+    ?'Payments are handled by Stripe, so your card details never reach Aymetrix. An upgrade starts straight away. You can cancel at any time and keep your plan until the end of the period you have paid for.'
+    :d.upgrade_contact
     ?`There is no online payment yet. An Upgrade button opens an email to ${escapeHtml(d.upgrade_contact)} asking for that plan.`
     :'There is no online payment yet. Plans are changed by an administrator: ask them to move your account to the plan you want.';
-  return`<div class="card prof-card">
+  return`${profileBanner?`<div class="info-note prof-banner" id="prof-banner" role="status">${escapeHtml(profileBanner)}</div>`:''}<div class="card prof-card">
     <div class="prof-top"><div class="prof-avatar" aria-hidden="true">${escapeHtml((d.full_name||d.email||'?').charAt(0))}</div>
       <div class="prof-who"><span class="prof-lbl">Profile name</span><div class="prof-name" id="prof-name">${escapeHtml(d.full_name||d.email)}</div>${d.full_name?`<div class="prof-note" id="prof-email">${escapeHtml(d.email)}</div>`:''}</div></div>
     <div class="prof-grid">
       <div class="prof-box"><span class="prof-lbl">Member since</span><div class="prof-val" id="prof-joined">${escapeHtml(profileDate(d.joined_at))}</div></div>
-      <div class="prof-box"><span class="prof-lbl">Current plan</span><div class="prof-val" id="prof-plan">${escapeHtml(d.plan.name)}</div><div class="prof-note">${escapeHtml(planNote)}</div></div>
+      <div class="prof-box"><span class="prof-lbl">Current plan</span><div class="prof-val" id="prof-plan">${escapeHtml(d.plan.name)}</div><div class="prof-note">${escapeHtml(planNote)}</div>${profileSubText(subscription)?`<div class="prof-note prof-sub${subscription.past_due?' warn':''}" id="prof-sub">${escapeHtml(profileSubText(subscription))}</div>`:''}</div>
     </div>
     <div class="prof-actions"><button type="button" class="prof-btn primary" id="prof-upgrade" aria-expanded="${open?'true':'false'}" aria-controls="prof-plans" onclick="toggleProfilePlans()">${label}</button>
+      ${pay&&d.billing.can_manage?'<button type="button" class="prof-btn" id="prof-manage" onclick="profileManage()">Manage subscription</button>':''}
       <a class="prof-btn" id="prof-settings" href="/settings" title="Your name, email, password, notifications and Help Desk">Settings</a>
       ${top&&!d.admin?'<span class="prof-note">You are on our top plan.</span>':''}</div>
+    ${pay?'<div class="prof-howto" id="prof-pay-msg" role="status"></div>':''}
   </div>
   <div class="card prof-sec prof-incl"><div class="chdr"><div class="ctitle">Your plan includes</div></div>${profilePerks(d.included)}</div>
   <section class="prof-sec" id="prof-plans" aria-label="Plans and perks"${open?'':' hidden'}>
@@ -2073,6 +2083,65 @@ function toggleProfilePlans(){
 function profileHowToUpgrade(level){
   const p=profileData&&profileData.plans.find(x=>x.level===level),el=document.getElementById('prof-howto');if(!p||!el)return;
   el.textContent='To switch to '+p.name+' ('+profilePrice(p.price)+' a month), ask an administrator to move '+profileData.email+' to that plan.';
+}
+// ── Paying for a plan (Stripe) ──
+// Upgrade and Manage subscription ask the server for the address of a Stripe page and go there: cards are only ever typed on Stripe's pages.
+// The plan changes when Stripe confirms the payment to the server, so on the way back this page waits for that and then reloads.
+let profileBanner='',profilePayBusy=false,profileWatching=0;
+/** One line about the subscription, or '' when there is nothing to say. */
+function profileSubText(s){
+  if(!s)return'';
+  const when=s.renews_at?profileDate(s.renews_at):'';
+  if(s.past_due)return'Your last payment didn’t go through. Update your card under Manage subscription to keep your plan.';
+  if(!s.granted)return s.status==='canceled'?'Your subscription has ended.':'';
+  if(s.cancel_at_period_end)return(when?'Ends on '+when+'. ':'Ends at the end of this period. ')+'You keep your plan until then.';
+  return when?'Renews on '+when+'.':'Active.';
+}
+function profileSay(text){['prof-howto','prof-pay-msg'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=text||'';});}
+async function profileGo(path,body,button,busy){
+  if(profilePayBusy)return;
+  profilePayBusy=true;
+  const label=button&&button.textContent;
+  if(button){button.disabled=true;button.textContent=busy;}
+  profileSay('');
+  try{
+    const r=await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'fetch'},body:JSON.stringify(body)});
+    if(signedOut(r))return;
+    let d=null;try{d=await r.json();}catch(e){}
+    if(r.ok&&d&&d.status==='success'&&/^https:\/\//.test(d.url||'')){location.href=d.url;return;}      // off to Stripe: stay busy while the page changes
+    profileSay((d&&d.message)||'Something went wrong. Please try again.');
+  }catch(e){profileSay('We couldn’t reach the server. Please try again.');}
+  profilePayBusy=false;
+  if(button){button.disabled=false;button.textContent=label;}
+}
+/** Upgrade: a payment page for someone who doesn't pay yet, the portal's confirmation of the switch for someone who does. */
+function profileBuy(level){
+  const sub=profileData&&profileData.billing&&profileData.billing.subscription;
+  return profileGo(sub&&sub.granted?'/api/billing/portal':'/api/billing/checkout',{plan:level},document.querySelector('.plan-card[data-plan="'+level+'"] .plan-cta'),'Opening…');
+}
+function profileManage(){return profileGo('/api/billing/portal',{},document.getElementById('prof-manage'),'Opening…');}
+/** Reload the profile every 2 seconds, up to 30, until `until(data)` says it has what it was waiting for. */
+async function profileWatchPlan(until){
+  const run=++profileWatching;
+  for(let i=0;i<15&&run===profileWatching;i++){
+    await loadProfile();
+    if(profileData&&until(profileData))return true;
+    await new Promise(resolve=>setTimeout(resolve,2000));
+  }
+  return false;
+}
+/** Back from Stripe (?billing=success, cancel, portal; ready after the page reloaded with the new plan). Opens the profile and says what happened. */
+async function profileReturned(kind){
+  if(kind==='cancel'){profileBanner='No payment was taken. Your plan is unchanged.';openProfile();return;}
+  if(kind==='ready'){openProfile();await loadProfile();if(profileData)profileBanner='You are on the '+profileData.plan.name+' plan now. Thank you!';renderProfile();return;}
+  if(kind==='portal'){openProfile();return;}
+  if(kind!=='success')return;
+  profileBanner='Thank you! Your payment is being confirmed and your plan will update in a moment.';
+  openProfile();
+  const done=await profileWatchPlan(d=>d.billing&&d.billing.subscription&&d.billing.subscription.granted);
+  if(done){location.replace(location.pathname+'?billing=ready');return;}                // the page's tabs and padlocks belong to the old plan until it reloads
+  profileBanner='Your payment went through, but your plan has not changed yet. It usually takes under a minute: refresh this page shortly, and ask us in the Help Desk if it still hasn’t changed.';
+  renderProfile();
 }
 // ── Deleting your account ──
 // A box asks for the password. The server locks the account at once and keeps it for 30 days (signing in then offers to restore it).
@@ -9494,5 +9563,13 @@ window.addEventListener('resize', () => ['lv', 'lp', 'lt'].forEach(id => rowArro
     <button type="button" class="btn btns" id="up-ok" onclick="closeUpgrade()">Got it</button>
   </div>
 </div>
+<script>
+// Stripe sends people back to /?billing=success (or cancel, or portal): open the profile page and say what happened.
+document.addEventListener('DOMContentLoaded',()=>{try{
+  const q=new URLSearchParams(location.search),kind=q.get('billing');if(!kind)return;
+  q.delete('billing');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q.toString():'')+location.hash);
+  profileReturned(kind);
+}catch(e){}});
+</script>
 </body>
 </html>

@@ -24,8 +24,9 @@ const DELETE_IDS = ['del-modal', 'del-email', 'del-keep', 'del-gone', 'del-passw
 function profile({ fetchImpl, signedOut = () => false } = {}) {
   const page = new FakePage(['prof-body', ...DELETE_IDS]), calls = [], requests = [];
   const document = { ...page.document, activeElement: null };
-  const location = { href: '' };
-  const ctx = { document, location, API: '', console, signedOut, closeUpgrade: () => calls.push('closeUpgrade'), showPage: (n, b) => calls.push(['showPage', n, b && b.id]),
+  const location = { href: '', pathname: '/', replace(url) { this.replacedWith = url; } };
+  document.querySelector = () => null;
+  const ctx = { document, location, API: '', console, signedOut, setTimeout: fn => fn(), closeUpgrade: () => calls.push('closeUpgrade'), showPage: (n, b) => calls.push(['showPage', n, b && b.id]),
     fetch: async (url, opts) => { requests.push({ url, opts }); return (fetchImpl || (async () => ok(data())))(url, opts); }, encodeURIComponent, Math, Date, Intl, JSON };
   vm.createContext(ctx);
   vm.runInContext(SHARED + '\n' + code, ctx);
@@ -384,6 +385,128 @@ function profile({ fetchImpl, signedOut = () => false } = {}) {
     assert(html.includes('<div class="page" id="page-profile">') && html.includes('<div id="prof-body">'));
     assert(/if\(n==='profile'\)loadProfile\(\);/.test(between('function showPage(n,btn){', 'function showSub')));
     assert(/<button type="button" class="btn btnp" id="up-plans" onclick="seePlans\(\)">See plans<\/button>\s*<button type="button" class="btn btns" id="up-ok" onclick="closeUpgrade\(\)">Got it<\/button>/.test(html));
+  });
+
+  // ── paying for a plan (Stripe) ──
+  const BILLING = (over = {}) => ({ enabled: true, can_manage: false, subscription: null, ...over });
+  const SUB = (over = {}) => ({ status: 'active', granted: true, plan: 'Pro', renews_at: Date.UTC(2027, 0, 2, 12) / 1000, cancel_at_period_end: false, past_due: false, ...over });
+  const STRIPE_URL = 'https://checkout.stripe.com/c/pay/cs_test_1';
+
+  await t('where paying is set up, Upgrade goes to Stripe: no email, no "ask an administrator", and the page says who takes the card', () => {
+    const out = profile().ctx.profileHtml(data({ upgrade_contact: 'help@aymetrix.com', billing: BILLING() }), true);
+    assert(out.includes('onclick="profileBuy(3)"') && out.includes('Upgrade to Pro') && out.includes('onclick="profileBuy(6)"'), 'a button per higher plan');
+    assert(!out.includes('mailto:') && !out.includes('profileHowToUpgrade') && !out.includes('no online payment'), 'the old way is gone');
+    assert(out.includes('Payments are handled by Stripe') && out.includes('your card details never reach Aymetrix') && out.includes('cancel at any time'));
+    assert(out.includes('id="prof-pay-msg"') && !out.includes('id="prof-manage"'), 'a place for messages, and nothing to manage yet');
+  });
+
+  await t('where it is not set up, or for an administrator, the page is exactly as before', () => {
+    const ctx = profile().ctx;
+    for (const billing of [undefined, { enabled: false }]) {
+      const out = ctx.profileHtml(data({ billing, upgrade_contact: 'help@aymetrix.com' }), true);
+      assert(out.includes('mailto:help@aymetrix.com') && !out.includes('profileBuy') && !out.includes('prof-manage') && !out.includes('prof-pay-msg'), JSON.stringify(billing));
+    }
+  });
+
+  await t('the subscription is described in plain words, with Manage subscription for anyone Stripe knows', () => {
+    const ctx = profile().ctx, show = (sub, can = true) => ctx.profileHtml(data({ billing: BILLING({ can_manage: can, subscription: sub }) }), false);
+    assert(show(SUB()).includes('id="prof-sub">Renews on Jan 2, 2027.<') && show(SUB()).includes('id="prof-manage"') && show(SUB()).includes('>Manage subscription<'));
+    assert(show(SUB({ cancel_at_period_end: true })).includes('Ends on Jan 2, 2027. You keep your plan until then.'));
+    assert(show(SUB({ cancel_at_period_end: true, renews_at: null })).includes('Ends at the end of this period. You keep your plan until then.'));
+    assert(/prof-sub warn"[^>]*>Your last payment didn’t go through\. Update your card under Manage subscription/.test(show(SUB({ status: 'past_due', past_due: true }))), 'a failed payment is flagged');
+    assert(show(SUB({ granted: false, status: 'canceled' })).includes('Your subscription has ended.') && show(SUB({ granted: false, status: 'canceled' })).includes('id="prof-manage"'), 'invoices stay reachable');
+    assert(!show(null, false).includes('id="prof-sub"') && !show(null, false).includes('prof-manage'), 'nothing to say about no subscription');
+    assert(show(SUB({ renews_at: null })).includes('id="prof-sub">Active.<'));
+  });
+
+  await t('a message shown at the top is text, never markup', () => {
+    const p = profile(); p.run('profileBanner = "<img src=x onerror=alert(1)> Thanks"');
+    const out = p.ctx.profileHtml(data(), false);
+    assert(out.includes('id="prof-banner"') && !out.includes('<img src=x') && out.includes('&lt;img src=x'), out.slice(0, 200));
+    p.run('profileBanner = ""'); assert(!p.ctx.profileHtml(data(), false).includes('prof-banner'));
+  });
+
+  await t('Upgrade sends the chosen plan to the payment route, with the app\'s own header, and follows the address that comes back', async () => {
+    const p = profile({ fetchImpl: async () => ok({ status: 'success', url: STRIPE_URL }) });
+    p.run('profileData = ' + JSON.stringify(data({ billing: BILLING() })));
+    const button = { textContent: 'Upgrade to Pro', disabled: false }; p.document.querySelector = sel => (sel.includes('data-plan="3"') ? button : null);
+    await p.ctx.profileBuy(3);
+    const sent = p.requests[0];
+    assert.strictEqual(sent.url, '/api/billing/checkout'); assert.strictEqual(sent.opts.method, 'POST');
+    assert.strictEqual(sent.opts.headers['X-Requested-With'], 'fetch'); assert.deepStrictEqual(JSON.parse(sent.opts.body), { plan: 3 });
+    assert.strictEqual(p.location.href, STRIPE_URL);
+    assert(button.disabled && button.textContent === 'Opening…', 'stays busy while the page changes');
+  });
+
+  await t('someone who already pays is sent to the portal\'s confirmation of the switch, not to pay twice', async () => {
+    const p = profile({ fetchImpl: async () => ok({ status: 'success', url: 'https://billing.stripe.com/p/session/1' }) });
+    p.run('profileData = ' + JSON.stringify(data({ plan: { level: 3, name: 'Pro', price: 19.99 }, billing: BILLING({ can_manage: true, subscription: SUB() }) })));
+    await p.ctx.profileBuy(6);
+    assert.strictEqual(p.requests[0].url, '/api/billing/portal'); assert.deepStrictEqual(JSON.parse(p.requests[0].opts.body), { plan: 6 });
+    assert.strictEqual(p.location.href, 'https://billing.stripe.com/p/session/1');
+  });
+
+  await t('Manage subscription opens the portal', async () => {
+    const p = profile({ fetchImpl: async () => ok({ status: 'success', url: 'https://billing.stripe.com/p/session/2' }) });
+    await p.ctx.profileManage();
+    assert.strictEqual(p.requests[0].url, '/api/billing/portal'); assert.deepStrictEqual(JSON.parse(p.requests[0].opts.body), {});
+    assert.strictEqual(p.location.href, 'https://billing.stripe.com/p/session/2');
+  });
+
+  await t('a refusal is shown in words and the button comes back; nothing but an https address is ever followed', async () => {
+    const button = { textContent: 'Upgrade to Pro', disabled: false };
+    for (const reply of [async () => ok({ status: 'error', message: 'You are already on this plan or a higher one.' }, 409), async () => ok({ status: 'success', url: 'javascript:alert(1)' }),
+                         async () => ok({ status: 'success', url: 'http://insecure.example/pay' }), async () => { throw new Error('offline'); }]) {
+      const p = profile({ fetchImpl: reply }); p.page.el('prof-howto'); p.document.querySelector = () => button;
+      await p.ctx.profileBuy(3);
+      assert.strictEqual(p.location.href, '', 'went nowhere');
+      assert(p.page.registry['prof-howto'].textContent.length > 10, 'said something');
+      assert(!button.disabled && button.textContent === 'Upgrade to Pro', 'the button is back');
+    }
+    const p = profile({ fetchImpl: async () => ok({ status: 'error', message: 'You are already on this plan or a higher one.' }, 409) }); p.page.el('prof-howto');
+    await p.ctx.profileBuy(3); assert.strictEqual(p.page.registry['prof-howto'].textContent, 'You are already on this plan or a higher one.');
+  });
+
+  await t('a second click while the first is still working sends nothing more', async () => {
+    let release; const p = profile({ fetchImpl: () => new Promise(resolve => { release = () => resolve(ok({ status: 'success', url: STRIPE_URL })); }) });
+    const first = p.ctx.profileBuy(3); p.ctx.profileBuy(3); p.ctx.profileManage();
+    assert.strictEqual(p.requests.length, 1); release(); await first;
+    assert.strictEqual(p.location.href, STRIPE_URL);
+  });
+
+  await t('coming back after cancelling the payment says no money was taken and opens the profile', async () => {
+    const p = profile(); await p.ctx.profileReturned('cancel');
+    assert.deepStrictEqual(p.calls, [['showPage', 'profile', undefined]]); assert.strictEqual(p.run('profileBanner'), 'No payment was taken. Your plan is unchanged.');
+  });
+
+  await t('coming back after paying waits for Stripe to confirm, then reloads so the tabs and padlocks follow the new plan', async () => {
+    let asked = 0;
+    const p = profile({ fetchImpl: async () => { asked++; return ok(data({ billing: BILLING({ can_manage: asked > 3, subscription: asked > 3 ? SUB() : null }) })); } });
+    await p.ctx.profileReturned('success');
+    assert.strictEqual(asked, 4, 'it asked again until the subscription showed up');
+    assert.strictEqual(p.location.replacedWith, '/?billing=ready');
+    assert(p.run('profileBanner').startsWith('Thank you! Your payment is being confirmed'), 'told them while they waited');
+  });
+
+  await t('if Stripe has not confirmed within 30 seconds the page says so honestly and does not reload', async () => {
+    let asked = 0; const p = profile({ fetchImpl: async () => { asked++; return ok(data({ billing: BILLING() })); } });
+    await p.ctx.profileReturned('success');
+    assert.strictEqual(asked, 15); assert.strictEqual(p.location.replacedWith, undefined);
+    assert(p.run('profileBanner').includes('has not changed yet') && p.run('profileBanner').includes('Help Desk'));
+  });
+
+  await t('after the reload the profile opens with the new plan and a thank-you', async () => {
+    const p = profile({ fetchImpl: async () => ok(data({ plan: { level: 3, name: 'Pro', price: 19.99 } })) });
+    await p.ctx.profileReturned('ready');
+    assert.strictEqual(p.run('profileBanner'), 'You are on the Pro plan now. Thank you!'); assert(p.body().includes('id="prof-banner"'));
+    const q = profile(); await q.ctx.profileReturned('portal'); await q.ctx.profileReturned('nonsense');
+    assert.deepStrictEqual(q.calls, [['showPage', 'profile', undefined]], 'an unknown word does nothing');
+  });
+
+  await t('the page reads the address Stripe sends people back to, removes it from the address bar, and handles it once', () => {
+    const tail = html.slice(html.lastIndexOf('<script>'));
+    assert(/DOMContentLoaded/.test(tail) && /q\.get\('billing'\)/.test(tail) && /q\.delete\('billing'\)/.test(tail) && /history\.replaceState/.test(tail) && /profileReturned\(kind\)/.test(tail));
+    for (const word of ['success', 'cancel', 'portal']) assert(html.includes(`?billing=${word}`) || code.includes(`'${word}'`), word);
   });
 
   done();

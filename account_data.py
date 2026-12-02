@@ -26,7 +26,7 @@ def owned_tables(cur):
 # They may not exist yet on a database that hasn't been migrated, so each is checked first. (restore_links is left over from an
 # earlier account-deletion feature; the current one signs a token instead of storing one.)
 OTHER_PERSONAL_TABLES = ("user_notifications", "password_resets", "email_changes", "restore_links", "user_profiles", "user_assets",
-                         "user_finance", "user_goals", "user_wishlist")
+                         "user_finance", "user_goals", "user_wishlist", "subscriptions")
 
 
 def _delete_everything_of(cur, user_id):

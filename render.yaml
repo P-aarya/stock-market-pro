@@ -61,6 +61,10 @@ services:
         generateValue: true
       - key: GROQ_API_KEY
         sync: false
+      - key: STRIPE_SECRET_KEY           # turns on paying for plans; sk_test_... until you go live (see billing.py)
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET       # Stripe shows it when you add the webhook address <your site>/api/billing/webhook
+        sync: false
       - key: MAIL_WEBHOOK_URL
         sync: false
       - key: MAIL_WEBHOOK_SECRET

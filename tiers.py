@@ -250,6 +250,7 @@ _RULES = [
     # everything else the dashboard shows is the Home tab and what you reach from it
     ("*",    r"/api/watchlist", _INITIAL),
     ("GET",  r"/api/watchlist/extras", _INITIAL),              # signal and chance-up only for plans with stock_prediction (api.py)
+    ("POST", r"/api/billing/(checkout|portal)", NO_FEATURE),     # buying or managing your own plan: every account, whatever its plan
     ("*",    r"/api/my-money(/[^/]+)?", "portfolio_view"),     # Where your money is, on the Portfolio (Personal finance lists the same items)
     ("*",    r"/api/finance(/(monthly|giving|goals|wishlist|wishlist-stocks)(/[^/]+)?)?", "personal_finance"),   # Your personal finance
     ("GET",  r"/api/stocks(/(directory|search|batch))?", _INITIAL),                  # "/api/stocks" is the full list that Home's cards are drawn from

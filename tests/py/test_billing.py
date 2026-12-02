@@ -1,0 +1,810 @@
+"""Paying for a plan through Stripe (billing.py). No network and no database: Stripe is a fake kept in memory, except that its signature
+check on the webhook is the real library's. The things that matter most are tested hardest: a plan changes only when Stripe says so,
+the same message twice does nothing twice, people can't buy what they shouldn't, and a deleted account stops being charged."""
+import hashlib
+import hmac
+import json
+import os
+import re
+import time
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+from fastapi.testclient import TestClient
+
+import _path  # noqa: F401
+from _accounts import AccountsTestCase, add_user, signed_in_client
+import api
+import auth
+import billing
+import tiers
+
+try:
+    import stripe
+except ImportError:                      # in requirements.txt, but not every machine has it installed yet
+    stripe = None
+
+REAL = {n: t for n, t in tiers.TIERS.items() if n <= 6}
+FETCH = {"X-Requested-With": "fetch"}
+SITE = "https://aymetrix.example"
+KEY = "sk_test_" + "0" * 24                           # made up: the tests never talk to Stripe
+HOOK = "whsec_" + "1" * 24
+PW = "correct-horse-9"
+PW_HASH = auth.hash_password(PW)
+NAMES = {n: t.name for n, t in REAL.items()}
+
+
+class FakeStripe:
+    """Just the parts of the Stripe library the app uses, in memory. `calls` records what was asked."""
+
+    def __init__(self):
+        self.calls, self.customers, self.subs, self.prices, self.configs = [], [], [], {}, []
+        self.fail_listing = None                      # an exception raised the next time subscriptions are listed
+        self.cancel_fails = None
+        self.gone = set()                             # customers that no longer exist at Stripe (deleted there, or made under the other keys)
+        self.Webhook = stripe.Webhook
+        me = self
+
+        def record(name, kw):
+            me.calls.append((name, kw))
+
+        def exists(customer):
+            if customer in me.gone:                   # what Stripe's library raises for an unknown customer
+                err = Exception(f"No such customer: '{customer}'")
+                err.code, err.param = "resource_missing", "customer"
+                raise err
+
+        class Customer:
+            @staticmethod
+            def create(**kw):
+                record("Customer.create", kw)
+                made = {"id": f"cus_{len(me.customers) + 1}", **kw}
+                me.customers.append(made)
+                return made
+
+        class Price:
+            @staticmethod
+            def list(lookup_keys=None, active=None, limit=None):
+                return {"data": [me.prices[k] for k in (lookup_keys or []) if k in me.prices]}
+
+            @staticmethod
+            def create(**kw):
+                record("Price.create", kw)
+                price = {"id": f"price_{len(me.prices) + 100}", "product": kw["product"], "unit_amount": kw["unit_amount"], "currency": kw["currency"],
+                         "recurring": kw["recurring"], "lookup_key": kw["lookup_key"], "metadata": kw.get("metadata", {})}
+                me.prices[kw["lookup_key"]] = price
+                return price
+
+        class Product:
+            @staticmethod
+            def create(**kw):
+                record("Product.create", kw)
+                return {"id": f"prod_{kw['metadata']['tier']}", **kw}
+
+            @staticmethod
+            def modify(pid, **kw):
+                record("Product.modify", {"id": pid, **kw})
+
+        class CheckoutSession:
+            @staticmethod
+            def create(**kw):
+                record("checkout.Session.create", kw)
+                exists(kw.get("customer"))
+                return {"id": "cs_1", "url": "https://checkout.stripe.test/pay/cs_1"}
+
+        class PortalSession:
+            @staticmethod
+            def create(**kw):
+                record("billing_portal.Session.create", kw)
+                exists(kw.get("customer"))
+                return {"id": "bps_1", "url": "https://billing.stripe.test/session/bps_1"}
+
+        class PortalConfiguration:
+            @staticmethod
+            def list(**kw):
+                return {"data": list(me.configs)}
+
+            @staticmethod
+            def create(**kw):
+                record("Configuration.create", kw)
+                me.configs.append({"id": f"bpc_{len(me.configs) + 1}", **kw})
+
+            @staticmethod
+            def modify(cid, **kw):
+                record("Configuration.modify", {"id": cid, **kw})
+
+        class Subscription:
+            @staticmethod
+            def list(customer=None, status=None, limit=None):
+                record("Subscription.list", {"customer": customer})
+                exists(customer)
+                if me.fail_listing:
+                    raise me.fail_listing
+                return {"data": [s for s in me.subs if s["customer"] == customer]}
+
+            @staticmethod
+            def retrieve(sid):
+                return next(s for s in me.subs if s["id"] == sid)
+
+            @staticmethod
+            def cancel(sid):
+                record("Subscription.cancel", {"id": sid})
+                if me.cancel_fails:
+                    raise me.cancel_fails
+                next(s for s in me.subs if s["id"] == sid)["status"] = "canceled"
+
+        self.Customer, self.Price, self.Product, self.Subscription = Customer, Price, Product, Subscription
+        self.checkout = SimpleNamespace(Session=CheckoutSession)
+        self.billing_portal = SimpleNamespace(Session=PortalSession, Configuration=PortalConfiguration)
+
+    def stock_prices(self):
+        for level, plan in billing.paid_plans():
+            self.prices[billing.lookup_key(level)] = {"id": f"price_{level}", "product": f"prod_{level}", "unit_amount": int(round(plan.price * 100)), "currency": "usd",
+                                                      "recurring": {"interval": "month"}, "lookup_key": billing.lookup_key(level), "metadata": {"tier": str(level)}}
+        return self
+
+    def asked(self, name):
+        return [kw for n, kw in self.calls if n == name]
+
+
+def subscription(level=3, status="active", customer="cus_1", sid="sub_1", ends=1_900_000_000, cancel=False, created=1_800_000_000, price=None):
+    """A subscription as Stripe's current API shapes it (the period end is on the item)."""
+    price = price if price is not None else {"id": f"price_{level}", "lookup_key": billing.lookup_key(level), "metadata": {"tier": str(level)}}
+    return {"id": sid, "status": status, "customer": customer, "created": created, "cancel_at_period_end": cancel, "cancel_at": None,
+            "items": {"data": [{"id": "si_1", "current_period_end": ends, "price": price}]}}
+
+
+def event(kind, obj, eid="evt_1"):
+    return {"id": eid, "object": "event", "type": kind, "data": {"object": obj}}
+
+
+def signed(payload, secret=HOOK, at=None):
+    body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+    stamp = int(at or time.time())
+    return body, f"t={stamp},v1=" + hmac.new(secret.encode(), f"{stamp}.".encode() + body, hashlib.sha256).hexdigest()
+
+
+@unittest.skipIf(stripe is None, "the stripe package is not installed here (pip install -r requirements.txt)")
+class BillingCase(AccountsTestCase, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.fake = FakeStripe().stock_prices()
+        mock.patch.dict(tiers.TIERS, REAL, clear=True).start()
+        mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": KEY, "STRIPE_WEBHOOK_SECRET": HOOK, "APP_URL": SITE}).start()
+        mock.patch.object(billing, "_sdk", lambda: self.fake).start()
+        billing._forget(); api._billing_hits.reset()
+
+    def person(self, email="pay@example.com", tier=1):
+        uid = add_user(email, tier=tier)
+        return uid, signed_in_client(uid, tier=tier)
+
+    def tier_of(self, uid):
+        return auth.store.users[uid]["tier"]
+
+    def subscribe(self, uid, level=3, status="active", customer="cus_1", base=1, **kw):
+        """The state after a successful purchase: a customer row, a subscription at Stripe, and the sync that follows."""
+        if not auth.store.get_subscription(uid):
+            auth.store.save_subscription(uid, {"stripe_customer_id": customer, "granted": 0, "base_tier": base}, 0)
+        self.fake.subs[:] = [s for s in self.fake.subs if s["customer"] != customer] + [subscription(level, status, customer, **kw)]
+        return billing.sync_customer(customer)
+
+    def kinds(self):
+        return [e[0] for e in auth.store.events]
+
+    def post_event(self, payload, secret=HOOK, **headers):
+        body, header = signed(payload, secret)
+        return TestClient(api.app).post("/api/billing/webhook", content=body, headers={"stripe-signature": header, "content-type": "application/json", **headers})
+
+
+class ThePlansInStripe(BillingCase):
+    def test_every_paid_plan_gets_a_name_made_from_its_number_and_the_free_plan_none(self):
+        self.assertEqual([n for n, _ in billing.paid_plans()], [2, 3, 4, 5, 6])
+        self.assertEqual(billing.lookup_key(3), "aymetrix_tier3_monthly")
+        for level in range(2, 7):
+            self.assertEqual(billing.level_of({"lookup_key": billing.lookup_key(level)}), level)
+        self.assertIsNone(billing.level_of({"lookup_key": "aymetrix_tier1_monthly"}))          # Free is not for sale
+        self.assertIsNone(billing.level_of({"lookup_key": "someone_elses_price"}))
+        self.assertIsNone(billing.level_of({"lookup_key": "aymetrix_tier9_monthly"}))
+        self.assertEqual(billing.level_of({"metadata": {"tier": "4"}}), 4)                      # falls back to the price's own note
+        self.assertIsNone(billing.level_of(None))
+
+    def test_setup_creates_a_product_and_monthly_price_for_each_paid_plan_at_the_price_in_tiers_py(self):
+        self.fake = FakeStripe()
+        mock.patch.object(billing, "_sdk", lambda: self.fake).start()
+        lines = billing.setup_plans(self.fake, SITE)
+        made = self.fake.asked("Price.create")
+        self.assertEqual([(k["lookup_key"], k["unit_amount"], k["currency"], k["recurring"]) for k in made],
+                         [(f"aymetrix_tier{n}_monthly", int(round(REAL[n].price * 100)), "usd", {"interval": "month"}) for n in range(2, 7)])
+        self.assertEqual([k["name"] for k in self.fake.asked("Product.create")], [f"Aymetrix {NAMES[n]}" for n in range(2, 7)])
+        self.assertEqual(sum("created at" in line for line in lines), 5)
+
+    def test_running_setup_again_changes_nothing(self):
+        self.fake = FakeStripe()
+        billing.setup_plans(self.fake, SITE)
+        before = len(self.fake.calls)
+        lines = billing.setup_plans(self.fake, SITE)
+        self.assertEqual([n for n, _ in self.fake.calls[before:] if n in ("Price.create", "Product.create", "Configuration.create")], [])
+        self.assertEqual(sum("already there" in line for line in lines), 5)
+
+    def test_a_changed_price_gets_a_new_stripe_price_that_takes_over_the_name(self):
+        self.fake = FakeStripe().stock_prices()
+        self.fake.prices["aymetrix_tier2_monthly"]["unit_amount"] = 500                        # Stripe has an old amount
+        billing.setup_plans(self.fake, SITE)
+        made = self.fake.asked("Price.create")
+        self.assertEqual([(k["lookup_key"], k["unit_amount"], k["transfer_lookup_key"]) for k in made], [("aymetrix_tier2_monthly", 999, True)])
+
+    def test_a_renamed_plan_renames_its_stripe_product(self):
+        self.fake = FakeStripe().stock_prices()
+        billing.setup_plans(self.fake, SITE)
+        self.assertIn(("Product.modify", {"id": "prod_3", "name": f"Aymetrix {NAMES[3]}"}), self.fake.calls)
+
+    def test_the_customer_portal_lets_people_cancel_at_period_end_and_switch_between_all_five_plans(self):
+        self.fake = FakeStripe().stock_prices()
+        billing.setup_plans(self.fake, SITE)
+        config = self.fake.asked("Configuration.create")[0]
+        features = config["features"]
+        self.assertEqual(config["metadata"], {"app": "aymetrix"})
+        self.assertEqual(features["subscription_cancel"]["mode"], "at_period_end")
+        update = features["subscription_update"]
+        self.assertEqual(update["default_allowed_updates"], ["price"]); self.assertEqual(update["proration_behavior"], "create_prorations")
+        self.assertEqual(update["products"], [{"product": f"prod_{n}", "prices": [f"price_{n}"]} for n in range(2, 7)])
+        self.assertEqual(update["schedule_at_period_end"], {"conditions": [{"type": "decreasing_item_amount"}]})        # downgrades wait for the period's end
+        self.assertTrue(features["payment_method_update"]["enabled"] and features["invoice_history"]["enabled"])
+        self.assertEqual(config["default_return_url"], f"{SITE}/?billing=portal")
+        billing.setup_plans(self.fake, SITE)
+        self.assertEqual(len(self.fake.asked("Configuration.create")), 1); self.assertEqual(len(self.fake.asked("Configuration.modify")), 1)
+
+    def test_check_says_what_is_missing_without_changing_anything(self):
+        empty = FakeStripe()
+        lines = billing.check(empty)
+        self.assertEqual(sum("NOT in Stripe yet" in line for line in lines), 5); self.assertIn("NOT set up yet", lines[-1])
+        self.assertEqual([n for n, _ in empty.calls if n != "Subscription.list"], [])
+
+
+class StartingAPayment(BillingCase):
+    def buy(self, client, plan, **kw):
+        return client.post("/api/billing/checkout", json={"plan": plan}, headers=FETCH, **kw)
+
+    def test_a_free_account_gets_stripes_payment_page_for_the_plan_it_chose(self):
+        uid, c = self.person()
+        r = self.buy(c, 3)
+        self.assertEqual((r.status_code, r.json()), (200, {"status": "success", "url": "https://checkout.stripe.test/pay/cs_1"}))
+        ask = self.fake.asked("checkout.Session.create")[0]
+        self.assertEqual((ask["mode"], ask["client_reference_id"], ask["customer"], ask["line_items"]), ("subscription", str(uid), "cus_1", [{"price": "price_3", "quantity": 1}]))
+        self.assertEqual((ask["success_url"], ask["cancel_url"]), (f"{SITE}/?billing=success", f"{SITE}/?billing=cancel"))
+        self.assertEqual(ask["subscription_data"], {"metadata": {"user_id": str(uid), "tier": "3"}})
+
+    def test_the_account_is_known_to_stripe_once_and_remembers_the_plan_to_go_back_to(self):
+        uid, c = self.person()
+        self.buy(c, 3); self.buy(c, 4)
+        self.assertEqual(len(self.fake.asked("Customer.create")), 1)                            # a second attempt reuses the customer
+        self.assertEqual(self.fake.asked("Customer.create")[0]["metadata"], {"user_id": str(uid)})
+        row = auth.store.get_subscription(uid)
+        self.assertEqual((row["stripe_customer_id"], row["base_tier"], row["granted"]), ("cus_1", 1, False))
+        self.assertEqual(self.tier_of(uid), 1)                                                   # nothing changed by merely starting
+
+    def test_nobody_can_buy_what_they_shouldnt(self):
+        uid, c = self.person(tier=3)
+        for plan, why in ((1, "free"), (3, "the plan they are on"), (2, "a lower plan"), (99, "no such plan")):
+            r = self.buy(c, plan)
+            self.assertGreaterEqual(r.status_code, 400, why); self.assertEqual(r.json()["status"], "error", why)
+        self.assertEqual(self.fake.asked("checkout.Session.create"), [])
+        self.assertEqual(self.buy(c, 5).status_code, 200)                                        # a higher one is fine
+        self.assertEqual(c.post("/api/billing/checkout", json={}, headers=FETCH).status_code, 400)
+        self.assertEqual(c.post("/api/billing/checkout", json={"plan": "gold"}, headers=FETCH).status_code, 422)
+
+    def test_someone_who_already_pays_is_sent_to_change_their_plan_not_to_pay_twice(self):
+        uid, c = self.person()
+        self.subscribe(uid, 3)
+        r = self.buy(c, 5)
+        self.assertEqual(r.status_code, 409); self.assertIn("without charging you twice", r.json()["message"])
+        self.assertEqual(self.fake.asked("checkout.Session.create"), [])
+
+    def test_it_needs_a_signed_in_person_and_the_apps_own_header(self):
+        self.assertEqual(TestClient(api.app).post("/api/billing/checkout", json={"plan": 3}, headers=FETCH).status_code, 401)
+        uid, c = self.person()
+        self.assertEqual(c.post("/api/billing/checkout", json={"plan": 3}).status_code, 403)    # no header: could be another site
+        self.assertEqual(self.fake.calls, [])
+
+    def test_every_plan_including_free_may_ask_but_administrators_and_previews_have_nothing_to_buy(self):
+        for level in range(1, 6):
+            self.assertEqual(self.buy(signed_in_client(50 + level, tier=level), 6).status_code, 200, level)
+        admin = signed_in_client(70, is_admin=True)
+        self.assertEqual(self.buy(admin, 3).status_code, 403)
+
+    def test_without_a_stripe_key_it_says_so_and_asks_for_nothing(self):
+        with mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": ""}):
+            uid, c = self.person()
+            r = self.buy(c, 3)
+        self.assertEqual(r.status_code, 503); self.assertIn("ask an administrator", r.json()["message"]); self.assertEqual(self.fake.calls, [])
+
+    def test_without_the_sites_own_address_it_refuses_rather_than_send_stripe_a_broken_link(self):
+        with mock.patch.dict(os.environ, {"APP_URL": "", "RENDER_EXTERNAL_URL": ""}):
+            uid, c = self.person()
+            r = self.buy(c, 3)
+        self.assertEqual(r.status_code, 503); self.assertEqual(self.fake.asked("checkout.Session.create"), [])
+
+    def test_a_plan_that_is_not_in_stripe_yet_is_explained(self):
+        self.fake.prices.clear(); billing._forget()
+        uid, c = self.person()
+        r = self.buy(c, 3)
+        self.assertEqual(r.status_code, 503); self.assertIn("isn't set up for payment", r.json()["message"])
+
+    def test_a_stripe_failure_is_told_kindly_and_leaks_nothing(self):
+        uid, c = self.person()
+        with mock.patch.object(self.fake.checkout.Session, "create", side_effect=RuntimeError("boom " + KEY)), self.assertLogs("uvicorn.error", level="ERROR"):
+            r = self.buy(c, 3)
+        self.assertEqual(r.status_code, 502); self.assertNotIn(KEY, r.text); self.assertNotIn("boom", r.text)
+
+    def test_the_number_of_attempts_is_limited(self):
+        uid, c = self.person()
+        codes = [self.buy(c, 3).status_code for _ in range(14)]
+        self.assertEqual(codes[:12], [200] * 12); self.assertEqual(codes[12:], [429, 429])
+
+
+class ManagingASubscription(BillingCase):
+    def portal(self, client, plan=None):
+        return client.post("/api/billing/portal", json={"plan": plan} if plan else {}, headers=FETCH)
+
+    def test_someone_with_no_subscription_is_told_so(self):
+        uid, c = self.person()
+        r = self.portal(c)
+        self.assertEqual(r.status_code, 404); self.assertEqual(self.fake.asked("billing_portal.Session.create"), [])
+
+    def test_a_subscriber_gets_stripes_page_for_cards_invoices_and_cancelling(self):
+        uid, c = self.person(); self.subscribe(uid, 3)
+        self.fake.configs.append({"id": "bpc_9", "metadata": {"app": "aymetrix"}}); billing._forget()
+        r = self.portal(c)
+        self.assertEqual((r.status_code, r.json()["url"]), (200, "https://billing.stripe.test/session/bps_1"))
+        ask = self.fake.asked("billing_portal.Session.create")[0]
+        self.assertEqual((ask["customer"], ask["return_url"], ask["configuration"]), ("cus_1", f"{SITE}/?billing=portal", "bpc_9"))
+        self.assertNotIn("flow_data", ask)
+
+    def test_upgrading_opens_stripes_confirmation_of_that_exact_switch(self):
+        uid, c = self.person(); self.subscribe(uid, 3)
+        r = self.portal(c, 5)
+        self.assertEqual(r.status_code, 200)
+        flow = self.fake.asked("billing_portal.Session.create")[0]["flow_data"]
+        self.assertEqual(flow, {"type": "subscription_update_confirm", "subscription_update_confirm": {
+            "subscription": "sub_1", "items": [{"id": "si_1", "price": "price_5", "quantity": 1}]}})
+
+    def test_a_switch_that_makes_no_sense_is_refused(self):
+        uid, c = self.person(); self.subscribe(uid, 4)
+        for plan in (4, 2):
+            self.assertEqual(self.portal(c, plan).status_code, 409, plan)
+        self.assertEqual(self.portal(c, 1).status_code, 400)                                     # Free isn't for sale at all
+        other, c2 = self.person("other@example.com")
+        auth.store.save_subscription(other, {"stripe_customer_id": "cus_7", "granted": 0}, 0)    # a customer who is not subscribed
+        self.assertEqual(self.portal(c2, 5).status_code, 409)
+
+    def test_a_subscription_with_several_items_cant_be_switched_here(self):
+        uid, c = self.person(); self.subscribe(uid, 3)
+        self.fake.subs[0]["items"]["data"].append({"id": "si_2", "price": {}})
+        self.assertEqual(self.portal(c, 5).status_code, 409)
+
+    def test_it_needs_a_sign_in_and_the_header_and_a_key(self):
+        self.assertEqual(TestClient(api.app).post("/api/billing/portal", json={}, headers=FETCH).status_code, 401)
+        uid, c = self.person(); self.subscribe(uid, 3)
+        self.assertEqual(c.post("/api/billing/portal", json={}).status_code, 403)
+        with mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": ""}):
+            self.assertEqual(self.portal(c).status_code, 503)
+
+
+class WhatStripeTellsUs(BillingCase):
+    def setUp(self):
+        super().setUp()
+        self.uid, self.c = self.person()
+        auth.store.save_subscription(self.uid, {"stripe_customer_id": "cus_1", "granted": 0, "base_tier": 1}, 0)
+
+    def send(self, kind="customer.subscription.updated", eid="evt_1", obj=None, **kw):
+        return self.post_event(event(kind, obj or subscription(**kw), eid))
+
+    def test_a_signed_message_about_a_paid_subscription_puts_the_account_on_that_plan(self):
+        self.fake.subs.append(subscription(3))
+        r = self.send()
+        self.assertEqual((r.status_code, r.json()["message"]), (200, "ok"))
+        row = auth.store.get_subscription(self.uid)
+        self.assertEqual((self.tier_of(self.uid), row["granted"], row["tier"], row["base_tier"], row["status"], row["current_period_end"]), (3, True, 3, 1, "active", 1_900_000_000))
+        self.assertIn(("subscription_started", self.uid, self.uid, NAMES[3]), auth.store.events)
+
+    def test_the_page_the_browser_comes_back_to_changes_nothing_only_stripe_does(self):
+        self.assertEqual(TestClient(api.app).get("/?billing=success").status_code in (200, 302, 401), True)
+        self.assertEqual((self.tier_of(self.uid), auth.store.get_subscription(self.uid)["granted"]), (1, False))
+        self.c.get("/?billing=success")
+        self.assertEqual(self.tier_of(self.uid), 1)
+
+    def test_messages_that_arent_signed_properly_are_refused_and_change_nothing(self):
+        self.fake.subs.append(subscription(3))
+        body, header = signed(event("customer.subscription.updated", subscription(3)))
+        client = TestClient(api.app)
+        cases = {"no signature": {}, "a made-up signature": {"stripe-signature": "t=1,v1=00"}, "the wrong secret": {"stripe-signature": signed(body, "whsec_" + "9" * 24)[1]},
+                 "a signature from long ago": {"stripe-signature": signed(body, at=time.time() - 3600)[1]}}
+        for why, headers in cases.items():
+            r = client.post("/api/billing/webhook", content=body, headers={"content-type": "application/json", **headers})
+            self.assertEqual(r.status_code, 400, why)
+        self.assertEqual((self.tier_of(self.uid), self.fake.asked("Subscription.list")), (1, []))
+
+    def test_a_signed_message_that_isnt_json_is_refused(self):
+        body, header = signed(b"not json at all")
+        self.assertEqual(TestClient(api.app).post("/api/billing/webhook", content=body, headers={"stripe-signature": header}).status_code, 400)
+
+    def test_without_a_webhook_secret_nothing_is_accepted(self):
+        with mock.patch.dict(os.environ, {"STRIPE_WEBHOOK_SECRET": ""}):
+            self.assertEqual(self.send().status_code, 503)
+
+    def test_a_huge_message_is_turned_away(self):
+        body = b"{" + b" " * (billing.MAX_BODY + 10) + b"}"
+        r = TestClient(api.app).post("/api/billing/webhook", content=body, headers={"stripe-signature": "t=1,v1=0"})
+        self.assertEqual(r.status_code, 413)
+
+    def test_it_needs_no_sign_in_because_it_is_stripe_calling_but_nothing_else_does(self):
+        self.assertIn("/api/billing/webhook", api._OPEN_PATHS)
+        self.assertNotIn("/api/billing/checkout", api._OPEN_PATHS); self.assertNotIn("/api/billing/portal", api._OPEN_PATHS)
+
+    def test_kinds_of_message_we_dont_use_are_acknowledged_and_ignored(self):
+        r = self.post_event(event("charge.refunded", {"customer": "cus_1"}, "evt_9"))
+        self.assertEqual((r.status_code, r.json()["message"]), (200, "ignored")); self.assertEqual(self.fake.asked("Subscription.list"), [])
+
+    def test_the_same_message_twice_is_acted_on_once(self):
+        self.fake.subs.append(subscription(3))
+        first, second = self.send(eid="evt_7"), self.send(eid="evt_7")
+        self.assertEqual((first.json()["message"], second.json()["message"]), ("ok", "already handled"))
+        self.assertEqual(len(self.fake.asked("Subscription.list")), 1)
+        self.assertEqual(self.kinds().count("subscription_started"), 1)
+
+    def test_messages_out_of_order_cant_undo_the_truth(self):
+        self.fake.subs.append(subscription(3, "active"))
+        self.send("customer.subscription.updated", "evt_new")
+        self.send("customer.subscription.deleted", "evt_old", subscription(3, "canceled"))       # a stale message arriving late
+        self.assertEqual(self.tier_of(self.uid), 3)                                                # Stripe still says active, so it stays
+
+    def test_a_subscription_that_ends_puts_the_account_back_where_it_was(self):
+        self.fake.subs.append(subscription(3))
+        self.send(eid="evt_a")
+        self.fake.subs[0]["status"] = "canceled"
+        r = self.send("customer.subscription.deleted", "evt_b")
+        self.assertEqual(r.status_code, 200)
+        row = auth.store.get_subscription(self.uid)
+        self.assertEqual((self.tier_of(self.uid), row["granted"], row["tier"], row["status"]), (1, False, None, "canceled"))
+        self.assertIn(("subscription_ended", self.uid, self.uid, "back to Free"), auth.store.events)
+
+    def test_a_failed_payment_keeps_the_plan_while_stripe_retries_and_is_noted_for_the_administrators(self):
+        self.fake.subs.append(subscription(3))
+        self.send(eid="evt_a")
+        self.fake.subs[0]["status"] = "past_due"
+        r = self.send("invoice.payment_failed", "evt_b", {"id": "in_1", "customer": "cus_1"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual((self.tier_of(self.uid), auth.store.get_subscription(self.uid)["status"]), (3, "past_due"))
+        self.assertIn(("payment_failed", self.uid, self.uid, ""), auth.store.events)
+
+    def test_a_paid_invoice_brings_a_lapsed_account_back(self):
+        self.fake.subs.append(subscription(3, "past_due")); self.send(eid="evt_a")
+        self.fake.subs[0]["status"] = "active"
+        self.send("invoice.paid", "evt_b", {"id": "in_2", "customer": "cus_1"})
+        self.assertEqual(auth.store.get_subscription(self.uid)["status"], "active")
+
+    def test_checkout_finishing_links_a_customer_we_hadnt_linked_and_gives_them_the_plan(self):
+        other, _ = self.person("late@example.com")                                                 # no customer row yet
+        self.fake.subs.append(subscription(4, customer="cus_5"))
+        obj = {"id": "cs_5", "client_reference_id": str(other), "customer": "cus_5", "subscription": "sub_1"}
+        r = self.post_event(event("checkout.session.completed", obj, "evt_c"))
+        self.assertEqual(r.status_code, 200); self.assertEqual(self.tier_of(other), 4)
+        self.assertEqual(auth.store.get_subscription(other)["stripe_customer_id"], "cus_5")
+
+    def test_a_checkout_cant_hand_a_customer_to_the_wrong_account(self):
+        other, _ = self.person("late@example.com")
+        self.fake.subs.append(subscription(4, customer="cus_1"))                                   # cus_1 already belongs to self.uid
+        obj = {"id": "cs_5", "client_reference_id": str(other), "customer": "cus_1"}
+        self.post_event(event("checkout.session.completed", obj, "evt_d"))
+        self.assertEqual((self.tier_of(other), auth.store.get_subscription(other)), (1, None)); self.assertEqual(self.tier_of(self.uid), 4)
+
+    def test_a_customer_we_dont_know_is_acknowledged_without_harm(self):
+        self.fake.subs.append(subscription(3, customer="cus_unknown"))
+        with self.assertLogs("billing", level="WARNING"):
+            r = self.send(obj=subscription(3, customer="cus_unknown"))
+        self.assertEqual(r.status_code, 200); self.assertEqual(self.tier_of(self.uid), 1)
+
+    def test_if_asking_stripe_fails_the_message_is_not_marked_done_so_the_retry_works(self):
+        self.fake.subs.append(subscription(3))
+        self.fake.fail_listing = RuntimeError("Stripe is down")
+        with self.assertLogs("billing", level="ERROR"):
+            first = self.send(eid="evt_r")
+        self.assertEqual((first.status_code, self.tier_of(self.uid)), (500, 1))
+        self.fake.fail_listing = None
+        again = self.send(eid="evt_r")
+        self.assertEqual((again.status_code, again.json()["message"], self.tier_of(self.uid)), (200, "ok", 3))
+
+
+class ThePlanFollowsStripe(BillingCase):
+    def setUp(self):
+        super().setUp()
+        self.uid, _ = self.person()
+
+    def test_each_state_of_a_subscription_is_either_on_or_off(self):
+        for status, on in (("active", True), ("trialing", True), ("past_due", True), ("unpaid", False), ("canceled", False), ("incomplete", False),
+                           ("incomplete_expired", False), ("paused", False)):
+            auth.store.subscriptions.clear(); auth.store.users[self.uid]["tier"] = 1
+            self.subscribe(self.uid, 3, status)
+            self.assertEqual(self.tier_of(self.uid), 3 if on else 1, status)
+
+    def test_changing_plan_moves_the_account_and_keeps_the_plan_to_go_back_to(self):
+        self.subscribe(self.uid, 3)
+        self.assertEqual(self.subscribe(self.uid, 5), f"changed from {NAMES[3]} to {NAMES[5]}")
+        row = auth.store.get_subscription(self.uid)
+        self.assertEqual((self.tier_of(self.uid), row["tier"], row["base_tier"]), (5, 5, 1))
+        self.assertIn(("subscription_changed", self.uid, self.uid, f"{NAMES[3]} to {NAMES[5]}"), auth.store.events)
+        self.fake.subs[0]["status"] = "canceled"; billing.sync_customer("cus_1")
+        self.assertEqual(self.tier_of(self.uid), 1)
+
+    def test_an_older_account_goes_back_to_the_plan_it_had_not_to_free(self):
+        auth.store.users[self.uid]["tier"] = 2
+        self.subscribe(self.uid, 4, base=2)
+        self.assertEqual(self.tier_of(self.uid), 4)
+        self.fake.subs[0]["status"] = "canceled"; billing.sync_customer("cus_1")
+        self.assertEqual(self.tier_of(self.uid), 2)
+
+    def test_the_plan_to_go_back_to_is_worked_out_when_nobody_recorded_it(self):
+        auth.store.users[self.uid]["tier"] = 2
+        auth.store.save_subscription(self.uid, {"stripe_customer_id": "cus_1", "granted": 0}, 0)    # no base_tier saved
+        self.fake.subs.append(subscription(4)); billing.sync_customer("cus_1")
+        self.assertEqual(auth.store.get_subscription(self.uid)["base_tier"], 2)
+
+    def test_the_same_news_again_changes_nothing_and_logs_nothing_more(self):
+        self.subscribe(self.uid, 3)
+        before = list(auth.store.events)
+        self.assertEqual(billing.sync_customer("cus_1"), "unchanged"); self.assertEqual(auth.store.events, before)
+
+    def test_cancelling_at_the_end_of_the_period_keeps_the_plan_until_then(self):
+        self.subscribe(self.uid, 3, cancel=True)
+        row = auth.store.get_subscription(self.uid)
+        self.assertEqual((self.tier_of(self.uid), row["cancel_at_period_end"], row["granted"]), (3, True, True))
+        self.fake.subs[0]["cancel_at_period_end"] = False; self.fake.subs[0]["cancel_at"] = 1_950_000_000      # the newer way Stripe says it
+        billing.sync_customer("cus_1")
+        self.assertTrue(auth.store.get_subscription(self.uid)["cancel_at_period_end"])
+        self.fake.subs[0]["cancel_at"] = None; billing.sync_customer("cus_1")                                # they changed their mind
+        self.assertFalse(auth.store.get_subscription(self.uid)["cancel_at_period_end"])
+
+    def test_the_period_end_is_read_from_the_item_or_from_an_older_subscription(self):
+        self.subscribe(self.uid, 3)
+        self.assertEqual(auth.store.get_subscription(self.uid)["current_period_end"], 1_900_000_000)
+        old = subscription(3); old["items"]["data"][0].pop("current_period_end"); old["current_period_end"] = 1_700_000_000
+        self.fake.subs[0] = old; billing.sync_customer("cus_1")
+        self.assertEqual(auth.store.get_subscription(self.uid)["current_period_end"], 1_700_000_000)
+
+    def test_two_live_subscriptions_count_as_the_higher_plan(self):
+        auth.store.save_subscription(self.uid, {"stripe_customer_id": "cus_1", "granted": 0, "base_tier": 1}, 0)
+        self.fake.subs[:] = [subscription(3, sid="sub_a"), subscription(5, sid="sub_b")]
+        with self.assertLogs("billing", level="WARNING"):
+            billing.sync_customer("cus_1")
+        self.assertEqual(self.tier_of(self.uid), 5)
+
+    def test_a_price_that_is_not_one_of_ours_never_grants_a_plan(self):
+        self.subscribe(self.uid, 3, price={"id": "price_other", "lookup_key": "someone_elses", "metadata": {}})
+        self.assertEqual((self.tier_of(self.uid), auth.store.get_subscription(self.uid)["granted"]), (1, False))
+
+    def test_a_subscription_that_has_vanished_from_stripe_ends_the_plan(self):
+        self.subscribe(self.uid, 3)
+        self.fake.subs.clear()
+        self.assertTrue(billing.sync_customer("cus_1").startswith("ended"))
+        self.assertEqual(self.tier_of(self.uid), 1)
+
+    def test_an_administrator_setting_a_plan_by_hand_is_overridden_only_while_someone_pays(self):
+        self.subscribe(self.uid, 3)
+        auth.store.users[self.uid]["tier"] = 6                                                      # set-plan on a paying account
+        billing.sync_customer("cus_1")
+        self.assertEqual(self.tier_of(self.uid), 3)
+        self.fake.subs[0]["status"] = "canceled"; billing.sync_customer("cus_1")
+        auth.store.users[self.uid]["tier"] = 6; billing.sync_customer("cus_1")                      # no longer paying: left alone
+        self.assertEqual(self.tier_of(self.uid), 6)
+
+
+class ACustomerThatIsGone(BillingCase):
+    """Test mode and live mode are separate worlds, and a customer can be deleted in Stripe's dashboard. Either way the customer
+    we saved no longer exists, and that must not lock the account out of paying (found by running against a real Stripe test account)."""
+
+    def buy(self, client, plan):
+        return client.post("/api/billing/checkout", json={"plan": plan}, headers=FETCH)
+
+    def test_someone_who_never_paid_gets_a_new_customer_and_the_payment_page_instead_of_an_error(self):
+        uid, c = self.person()
+        self.buy(c, 3)
+        self.fake.gone.add("cus_1")
+        r = self.buy(c, 3)
+        self.assertEqual((r.status_code, r.json()["status"]), (200, "success"))
+        made = self.fake.asked("Customer.create")
+        self.assertEqual(len(made), 2)
+        self.assertNotEqual(made[0]["idempotency_key"], made[1]["idempotency_key"])            # the old key would hand back the customer that is gone
+        self.assertEqual(self.fake.asked("checkout.Session.create")[-1]["customer"], "cus_2")
+        row = auth.store.get_subscription(uid)
+        self.assertEqual((row["stripe_customer_id"], row["granted"], row["base_tier"], self.tier_of(uid)), ("cus_2", False, 1, 1))
+
+    def test_a_subscriber_whose_customer_is_gone_is_told_and_goes_back_to_their_old_plan_then_can_pay_again(self):
+        uid, c = self.person()
+        self.fake.customers.append({"id": "cus_1"})                                               # so the next one Stripe makes is cus_2
+        self.subscribe(uid, 3)
+        self.assertEqual(self.tier_of(uid), 3)
+        self.fake.gone.add("cus_1")
+        r = c.post("/api/billing/portal", json={}, headers=FETCH)
+        self.assertEqual(r.status_code, 409); self.assertIn("couldn't find your subscription", r.json()["message"])
+        self.assertEqual(self.tier_of(uid), 1); self.assertFalse(auth.store.get_subscription(uid)["granted"])
+        self.assertIn("subscription_ended", self.kinds())
+        again = self.buy(c, 3)                                                                    # and they are not stuck
+        self.assertEqual(again.status_code, 200)
+        self.assertEqual(auth.store.get_subscription(uid)["stripe_customer_id"], "cus_2")
+
+    def test_a_message_about_a_customer_that_is_gone_ends_the_plan_instead_of_failing(self):
+        uid, c = self.person()
+        self.subscribe(uid, 3)
+        self.fake.gone.add("cus_1")
+        r = self.post_event(event("customer.subscription.deleted", {"id": "sub_1", "customer": "cus_1"}))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.tier_of(uid), 1)
+
+    def test_an_account_can_still_be_deleted_when_its_customer_is_gone(self):
+        uid, c = self.person()
+        auth.store.users[uid]["password_hash"] = PW_HASH
+        self.subscribe(uid, 3)
+        self.fake.gone.add("cus_1")
+        gone = Exception("No such subscription"); gone.code = "resource_missing"
+        self.fake.cancel_fails = gone
+        self.assertEqual(c.post("/api/profile/delete", json={"password": PW}, headers=FETCH).status_code, 200)
+        self.assertEqual(auth.store.users[uid]["status"], "deleted")
+
+    def test_other_stripe_errors_are_still_errors(self):
+        uid, c = self.person()
+        self.buy(c, 3)
+        err = Exception("rate limited"); err.code, err.param = "rate_limit", "customer"
+        self.fake.fail_listing = err
+        with self.assertRaises(Exception):
+            billing.sync_customer("cus_1")
+        odd = Exception("No such price"); odd.code, odd.param = "resource_missing", "price"      # a missing price is not a missing customer
+        self.assertTrue(billing._missing(odd)); self.assertFalse(billing._missing(odd, "customer"))
+
+
+class DeletingAnAccount(BillingCase):
+    def setUp(self):
+        super().setUp()
+        self.uid, self.c = self.person()
+        auth.store.users[self.uid]["password_hash"] = PW_HASH
+
+    def delete(self, password=PW):
+        return self.c.post("/api/profile/delete", json={"password": password}, headers=FETCH)
+
+    def test_deleting_an_account_stops_its_subscription_first(self):
+        self.subscribe(self.uid, 3)
+        r = self.delete()
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.fake.asked("Subscription.cancel"), [{"id": "sub_1"}])
+        self.assertEqual(auth.store.users[self.uid]["status"], "deleted")
+        self.assertEqual((auth.store.get_subscription(self.uid)["granted"], self.tier_of(self.uid)), (False, 1))
+
+    def test_if_the_subscription_cant_be_stopped_the_account_is_not_deleted(self):
+        self.subscribe(self.uid, 3)
+        self.fake.cancel_fails = RuntimeError("Stripe is down")
+        with self.assertLogs("billing", level="ERROR"):
+            r = self.delete()
+        self.assertEqual(r.status_code, 503); self.assertIn("your account was not deleted", r.json()["message"])
+        self.assertEqual(auth.store.users[self.uid]["status"], "approved")
+
+    def test_a_subscription_stripe_has_already_ended_is_not_a_problem(self):
+        self.subscribe(self.uid, 3)
+        gone = RuntimeError("no such subscription"); gone.code = "resource_missing"
+        self.fake.cancel_fails = gone
+        self.assertEqual(self.delete().status_code, 200)
+
+    def test_a_wrong_password_stops_nothing(self):
+        self.subscribe(self.uid, 3)
+        self.assertEqual(self.delete("not the password").status_code, 403)
+        self.assertEqual(self.fake.asked("Subscription.cancel"), [])
+
+    def test_people_who_dont_pay_are_deleted_as_before_even_without_stripe_set_up(self):
+        with mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": ""}):
+            self.assertEqual(self.delete().status_code, 200)
+
+    def test_paying_but_with_stripe_switched_off_refuses_rather_than_leave_a_charge_running(self):
+        self.subscribe(self.uid, 3)
+        with mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": ""}):
+            self.assertEqual(self.delete().status_code, 503)
+        self.assertEqual(auth.store.users[self.uid]["status"], "approved")
+
+    def test_a_restored_account_starts_again_on_its_old_plan_and_can_subscribe_afresh(self):
+        self.subscribe(self.uid, 3); self.delete()
+        auth.restore_account(self.uid)
+        self.assertEqual(self.tier_of(self.uid), 1)
+
+
+class WhatThePageIsTold(BillingCase):
+    def info(self, client):
+        r = client.get("/api/profile")
+        self.assertEqual(r.status_code, 200)
+        return r.json()["billing"]
+
+    def test_with_no_key_the_page_keeps_the_email_way(self):
+        with mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": ""}):
+            uid, c = self.person()
+            self.assertEqual(self.info(c), {"enabled": False})
+
+    def test_with_a_key_and_no_subscription_it_offers_to_pay(self):
+        uid, c = self.person()
+        self.assertEqual(self.info(c), {"enabled": True, "can_manage": False, "subscription": None})
+
+    def test_a_subscriber_sees_the_plan_the_renewal_date_and_whether_it_ends(self):
+        uid, c = self.person(); self.subscribe(uid, 4, cancel=True)
+        info = self.info(c)
+        self.assertEqual(info["can_manage"], True)
+        self.assertEqual(info["subscription"], {"status": "active", "granted": True, "plan": NAMES[4], "renews_at": 1_900_000_000, "cancel_at_period_end": True, "past_due": False})
+
+    def test_a_payment_that_failed_is_flagged(self):
+        uid, c = self.person(); self.subscribe(uid, 4, "past_due")
+        self.assertTrue(self.info(c)["subscription"]["past_due"])
+
+    def test_someone_who_stopped_paying_can_still_reach_their_invoices(self):
+        uid, c = self.person(); self.subscribe(uid, 4)
+        self.fake.subs[0]["status"] = "canceled"; billing.sync_customer("cus_1")
+        info = self.info(c)
+        self.assertEqual((info["can_manage"], info["subscription"]["granted"], info["subscription"]["status"]), (True, False, "canceled"))
+
+    def test_administrators_and_plan_previews_are_not_offered_a_purchase(self):
+        self.assertEqual(self.info(signed_in_client(80, is_admin=True)), {"enabled": False})
+
+    def test_a_problem_reading_the_subscription_never_stops_the_profile_loading(self):
+        uid, c = self.person()
+        with mock.patch.object(auth.store, "get_subscription", side_effect=RuntimeError("table missing")), self.assertLogs("uvicorn.error", level="ERROR"):
+            self.assertEqual(self.info(c), {"enabled": True, "can_manage": False, "subscription": None})
+
+    def test_the_key_and_the_webhook_secret_never_reach_the_page(self):
+        uid, c = self.person(); self.subscribe(uid, 3)
+        for text in (c.get("/api/profile").text, c.get("/settings").text):
+            self.assertNotIn(KEY, text); self.assertNotIn(HOOK, text)
+
+
+class TheAdministratorsList(BillingCase):
+    def test_the_list_says_who_pays_and_still_loads_if_that_cant_be_read(self):
+        uid, _ = self.person(); self.subscribe(uid, 3)
+        other, _ = self.person("free@example.com")
+        users = {u["id"]: u for u in auth.list_users()["users"]}
+        self.assertEqual(users[uid]["subscription"], {"status": "active", "granted": True, "cancel_at_period_end": False})
+        self.assertIsNone(users[other]["subscription"])
+        with mock.patch.object(auth.store, "subscription_states", side_effect=RuntimeError("no table")):
+            self.assertEqual(len(auth.list_users()["users"]), 2)
+
+    def test_the_new_things_that_happen_have_words_in_the_activity_list(self):
+        for kind in ("subscription_started", "subscription_changed", "subscription_ended", "payment_failed"):
+            self.assertIn(kind, auth.EVENT_KINDS)
+            self.assertNotEqual(auth.EVENT_KINDS[kind], kind)
+
+
+class TheRulesAroundIt(unittest.TestCase):
+    def test_buying_and_managing_are_open_to_every_signed_in_account_whatever_its_plan(self):
+        for path in ("/api/billing/checkout", "/api/billing/portal"):
+            self.assertEqual(tiers.feature_for("POST", path), tiers.NO_FEATURE)
+
+    def test_the_subscription_row_goes_with_the_account_when_it_is_removed_for_good(self):
+        import account_data
+        self.assertIn("subscriptions", account_data.OTHER_PERSONAL_TABLES)
+
+    def test_both_new_tables_are_created_by_the_migration(self):
+        self.assertIn("CREATE TABLE IF NOT EXISTS subscriptions", auth.EXTRA_TABLES["subscriptions"])
+        self.assertIn("CREATE TABLE IF NOT EXISTS stripe_events", auth.EXTRA_TABLES["stripe_events"])
+        self.assertRegex(auth.EXTRA_TABLES["subscriptions"], r"UNIQUE KEY uq_subscriptions_customer \(stripe_customer_id\)")
+
+    def test_the_key_is_only_ever_read_from_the_environment(self):
+        src = open(f"{_path.ROOT}/billing.py", encoding="utf-8").read()
+        self.assertNotRegex(src, r"sk_(live|test)_[A-Za-z0-9]{10,}")
+        self.assertEqual(re.findall(r'getenv\("(STRIPE_[A-Z_]+)"', src), ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"])
+
+    def test_the_site_without_a_key_loads_nothing_from_stripe(self):
+        with mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": ""}):
+            self.assertFalse(billing.enabled()); self.assertEqual(billing.mode(), "unknown")
+            with self.assertRaises(billing.BillingError):
+                billing._sdk()
+
+    def test_test_and_live_keys_are_told_apart(self):
+        for key, expected in (("sk_test_abc", "test"), ("rk_test_abc", "test"), ("sk_live_abc", "live"), ("rk_live_abc", "live"), ("nonsense", "unknown")):
+            with mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": key}):
+                self.assertEqual(billing.mode(), expected, key)
+
+
+if __name__ == "__main__":
+    unittest.main()

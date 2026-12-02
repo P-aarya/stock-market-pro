@@ -202,7 +202,7 @@ class AdminApi(AccountsTestCase, unittest.TestCase):
         self.assertEqual([u["id"] for u in d["users"]], [4, 3, 2, 1])
         self.assertEqual(d["counts"], {"pending": 1, "approved": 2, "blocked": 1, "deleted": 0, "total": 4}); self.assertEqual(d["you"], self.admin)
         for u in d["users"]:
-            self.assertEqual(set(u), {"id", "email", "status", "is_admin", "tier", "created_at", "last_login_at", "reviewed_at", "deleted_at"})
+            self.assertEqual(set(u), {"id", "email", "status", "is_admin", "tier", "created_at", "last_login_at", "reviewed_at", "deleted_at", "subscription"})
         self.assertNotIn("password", self.a.get("/api/admin/users").text.lower())
 
     def test_the_summary_counts_those_waiting_and_the_open_tickets(self):

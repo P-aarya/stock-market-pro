@@ -33,6 +33,7 @@ load_dotenv()
 import auth
 import auth_pages
 import mailer
+import billing
 import support
 import tiers
 
@@ -47,7 +48,8 @@ app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["*
 #   ALLOW_SIGNUP=false  closes registration (accounts can still be made with manage_users.py)
 #   SIGNUP_CODE=...     keeps registration open only for people who know the code
 #   APP_SECRET=...      the key sessions are signed with (otherwise a random one is kept in .app_secret)
-#   UPGRADE_CONTACT_EMAIL=...  the address the profile page's "Request this plan" buttons write to (optional; no online payment yet)
+#   UPGRADE_CONTACT_EMAIL=...  the address the profile page's "Request this plan" buttons write to (used while paying online isn't set up)
+#   STRIPE_SECRET_KEY=...      turns on paying for plans online (see billing.py); STRIPE_WEBHOOK_SECRET=... lets Stripe's messages in
 ALLOW_SIGNUP = os.getenv("ALLOW_SIGNUP", "true").strip().lower() not in ("false", "0", "no")
 REQUIRE_APPROVAL = os.getenv("REQUIRE_APPROVAL", "true").strip().lower() not in ("false", "0", "no")
 SIGNUP_CODE = os.getenv("SIGNUP_CODE", "")
@@ -91,7 +93,8 @@ _APP_ASSETS = {
     "/bg-public.svg": ("bg-public.svg", "image/svg+xml"),                 # the picture behind the old public price list (the start page no longer uses it)
     "/fonts/montserrat-800.woff2": ("montserrat-800.woff2", "font/woff2"),  # the start page's "Aymetrix" name (Montserrat, SIL Open Font License)
 }
-_OPEN_PATHS = {"/login", "/register", "/restore", "/logout", "/forgot-password", "/reset-password", "/confirm-email", "/health", "/api/auth/status", "/favicon.ico"} | set(_APP_ASSETS)
+_OPEN_PATHS = {"/login", "/register", "/restore", "/logout", "/forgot-password", "/reset-password", "/confirm-email", "/health", "/api/auth/status", "/favicon.ico",
+               "/api/billing/webhook"} | set(_APP_ASSETS)         # the webhook is Stripe calling, not a person: it proves itself with a signature
 # The Free tier is a visitor with no account (tiers.py). They may load "/", which shows them only the public page (the price
 # list), and that list's own feed. Everything else still needs a sign-in.
 _ANONYMOUS_PATHS = {"/", "/api/public/stocks"}
@@ -498,7 +501,19 @@ def get_profile(request: Request, response: Response, user_id: int = Depends(cur
     features = tiers.ADMIN_FEATURES if admin else tiers.features_for(plan["level"])
     return {"status": "success", "email": user["email"], "full_name": user.get("full_name") or None, "joined_at": user.get("created_at"), "admin": admin, "plan": plan,
             "included": tiers.feature_list(features), "plans": tiers.catalog(), "upgrade_contact": UPGRADE_CONTACT or None,
+            "billing": _billing_for_profile(user_id, admin or preview is not None),
             "grace_days": auth.DELETION_GRACE_DAYS, "preview": plan if preview is not None else None}
+
+
+def _billing_for_profile(user_id, nobody_pays):
+    """Whether the page should offer to pay, and where this person's subscription stands. Never stops the profile from loading."""
+    if nobody_pays or not billing.enabled():                  # administrators and plan previews have nothing to buy
+        return {"enabled": False}
+    try:
+        return billing.profile_info(user_id)
+    except Exception:
+        log.exception("Could not read the subscription for the profile")
+        return {"enabled": True, "can_manage": False, "subscription": None}
 
 
 # ── Serve dashboard.html directly from port 8000 ──
@@ -2970,7 +2985,9 @@ def delete_profile(request: Request, body: DeleteAccountBody, user_id: int = Dep
     if _login_by_client.blocked(client) or _login_by_email.blocked(who):             # guessing the password here is as bad as at sign-in
         return agent_error(429, "Too many wrong passwords. Please wait a few minutes and try again.")
     try:
-        result = auth.delete_own_account(user_id, body.password)
+        result = auth.delete_own_account(user_id, body.password, before_delete=lambda: billing.cancel_for_deletion(user_id))
+    except billing.BillingError as e:                                                  # a subscription that could not be stopped: nothing was deleted
+        return agent_error(e.status, e.message)
     except auth.WrongPassword as e:
         _login_by_client.record(client); _login_by_email.record(who)
         return agent_error(e.status, e.message)
@@ -3072,6 +3089,61 @@ def require_fetch(request: Request, user_id: int = Depends(current_user_id)) -> 
     if request.headers.get("x-requested-with") != "fetch":
         raise HTTPException(status_code=403, detail="This action must be made from the app itself.")
     return user_id
+
+
+# ── Paying for a plan (Stripe: see billing.py) ──
+_billing_hits = auth.RateLimiter(12, 3600)         # payment-page requests per account per hour
+
+
+class PlanBody(BaseModel):
+    plan: Optional[int] = Field(default=None, ge=1, le=99)
+
+
+def _billing_request(request: Request, user_id: int, body_plan, make):
+    """What the checkout and portal routes share: no administrators or plan previews, a limit per account, and friendly messages."""
+    if getattr(request.state, "is_admin", False) or getattr(request.state, "preview", None) is not None:
+        return agent_error(403, "Administrators have every plan already, so there is nothing to buy.")
+    if not billing.enabled():
+        return agent_error(503, "Paying online isn't set up yet. Please ask an administrator to change your plan.")
+    who = f"uid:{user_id}"
+    if _billing_hits.blocked(who):
+        return agent_error(429, "Too many attempts. Please wait a while and try again.")
+    _billing_hits.record(who)
+    base = _email_base(request)
+    if not base:                                                  # Stripe sends people back to this address: it must be the site's own
+        log.error("Can't start a payment: set APP_URL to the dashboard's address (e.g. https://your-app.onrender.com)")
+        return agent_error(503, "Paying online isn't ready yet. Please ask an administrator to change your plan.")
+    try:
+        return {"status": "success", "url": make(base)}
+    except billing.BillingError as e:
+        return agent_error(e.status, e.message)
+    except Exception:
+        log.exception("Could not reach Stripe")
+        return agent_error(502, "We couldn't reach our payment provider just now. Please try again in a moment.")
+
+
+@app.post("/api/billing/checkout")
+def billing_checkout(request: Request, body: PlanBody, user_id: int = Depends(require_fetch)):
+    """The address of Stripe's payment page for the plan asked for. The browser is sent there; the plan changes when Stripe says it was paid."""
+    if body.plan is None:
+        return agent_error(400, "Please choose a plan.")
+    return _billing_request(request, user_id, body.plan, lambda base: billing.start_checkout(user_id, body.plan, base))
+
+
+@app.post("/api/billing/portal")
+def billing_portal(request: Request, body: PlanBody, user_id: int = Depends(require_fetch)):
+    """The address of Stripe's page for managing a subscription (cancel, card, invoices); with a plan, the page that switches to it."""
+    return _billing_request(request, user_id, body.plan, lambda base: billing.start_portal(user_id, base, body.plan))
+
+
+@app.post("/api/billing/webhook")
+async def billing_webhook(request: Request):
+    """Stripe tells us what happened. Open to the internet, so it believes nothing that isn't signed with our webhook secret."""
+    if int(request.headers.get("content-length") or 0) > billing.MAX_BODY:
+        return JSONResponse({"status": "error", "message": "too large"}, status_code=413)
+    payload = await request.body()
+    status, text = await run_in_threadpool(billing.handle_webhook, payload, request.headers.get("stripe-signature", ""))
+    return JSONResponse({"status": "success" if status < 300 else "error", "message": text}, status_code=status)
 
 
 def _account_call(fn, *args):

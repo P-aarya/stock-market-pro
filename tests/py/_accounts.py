@@ -43,6 +43,8 @@ class FakeStore:
         self.gets = 0                    # how many times the database would have been asked for one account
         self.purged = []                 # ids of accounts removed for good
         self.events = []                 # what the admin page's activity list would show: (kind, user_id, actor_id, detail)
+        self.subscriptions = {}          # paid plans (billing.py): account id -> the row
+        self.stripe_events = set()       # Stripe messages already handled
 
     def _check(self):
         if self.fail_with:
@@ -144,6 +146,43 @@ class FakeStore:
     def purge_expired(self, cutoff):
         self._check()
         return [user_id for user_id in list(self.users) if self.purge_if_expired(user_id, cutoff)]
+
+    # paid plans (billing.py)
+    def get_subscription(self, user_id):
+        self._check()
+        row = self.subscriptions.get(user_id)
+        return dict(row) if row else None
+
+    def find_subscription_by_customer(self, customer_id):
+        self._check()
+        row = next((r for r in self.subscriptions.values() if r["stripe_customer_id"] == customer_id), None)
+        return dict(row) if row else None
+
+    def save_subscription(self, user_id, fields, now):
+        self._check()
+        row = self.subscriptions.setdefault(user_id, {"user_id": user_id, "stripe_customer_id": None, "stripe_subscription_id": None, "status": None, "tier": None,
+                                                      "base_tier": None, "granted": False, "current_period_end": None, "cancel_at_period_end": False})
+        row.update({k: v for k, v in fields.items() if k in row})
+        row["granted"], row["cancel_at_period_end"] = bool(row["granted"]), bool(row["cancel_at_period_end"])
+        row["updated_at"] = now
+
+    def subscription_states(self):
+        self._check()
+        return {uid: {"status": r["status"], "granted": r["granted"], "cancel_at_period_end": r["cancel_at_period_end"]} for uid, r in self.subscriptions.items()}
+
+    def set_tier(self, user_id, level):
+        self._check()
+        self.users[user_id]["tier"] = int(level)
+
+    def claim_event(self, event_id, kind, now):
+        self._check()
+        if event_id in self.stripe_events:
+            return False
+        self.stripe_events.add(event_id)
+        return True
+
+    def release_event(self, event_id):
+        self.stripe_events.discard(event_id)
 
     def add_event(self, kind, user_id, actor_id, detail, now):
         self._check()
