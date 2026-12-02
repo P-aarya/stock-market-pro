@@ -55,5 +55,22 @@ function env(reply) {
     assert(!els.tickets.innerHTML.includes('<img') && els.tickets.innerHTML.includes('&lt;img'));
   });
 
+  await t('the address of each section opens it: #faq and #about work like the others, and an unknown one falls back to Account', () => {
+    const src = cut('function route(){', 'routed = true;\n}') + 'routed = true;\n}';
+    const names = ['account', 'notifications', 'security', 'help', 'data', 'faq', 'about'];
+    const open = hash => {
+      const sections = names.map(n => ({ id: 'sec-' + n, on: false, classList: { toggle(c, on) { this.owner.on = on; } } })); sections.forEach(x => { x.classList.owner = x; });
+      const buttons = names.map(n => ({ dataset: { sec: n }, on: false, classList: { toggle(c, on) { this.owner.on = on; } }, setAttribute() {}, scrollIntoView() {} })); buttons.forEach(x => { x.classList.owner = x; });
+      const ctx = { location: { hash }, routed: false, loadTickets() {}, openTicket() {}, Number,
+        document: { querySelectorAll: sel => (sel === '.section' ? sections : buttons), getElementById: () => ({ hidden: false }) } };
+      vm.createContext(ctx); vm.runInContext(src, ctx); ctx.route();
+      return { section: sections.filter(x => x.on).map(x => x.id), button: buttons.filter(x => x.on).map(x => x.dataset.sec) };
+    };
+    for (const n of names) assert.deepStrictEqual(open('#' + n), { section: ['sec-' + n], button: [n] }, n);
+    assert.deepStrictEqual(open(''), { section: ['sec-account'], button: ['account'] });
+    assert.deepStrictEqual(open('#nonsense'), { section: ['sec-account'], button: ['account'] });
+    assert.deepStrictEqual(open('#ticket-5'), { section: ['sec-help'], button: ['help'] });
+  });
+
   done();
 })();
