@@ -40,11 +40,12 @@ button:hover{background:#3d7de0}
 a{color:var(--cyan);font-weight:700;text-decoration:none}a:hover{text-decoration:underline}
 .wrap{width:100%;max-width:400px}
 .disclaimer{margin-top:16px;padding:16px 18px;border:1px solid var(--line2);border-radius:12px;background:rgba(12,12,22,.88);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#a9b6c8;font-size:12px;line-height:1.55}
-.disclaimer h2{margin:0 0 10px;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#d5deeb}
 .disclaimer ul{margin:0;padding-left:18px}
 .disclaimer li+li{margin-top:8px}
 .disclaimer b{color:#d5deeb}
 .disclaimer p{margin:10px 0 0}
+.step .disclaimer{margin:12px 0 4px;-webkit-backdrop-filter:none;backdrop-filter:none}      /* on the last page it sits inside the box, so it needs no blur of its own */
+.opt.accept{margin-top:12px;font-weight:600}
 /* the questions on the sign-up form */
 select,input[type=number],input[type=date]{width:100%;padding:12px;border-radius:9px;border:1px solid var(--line2);background:#10101e;color:var(--text);font-size:16px;font-family:inherit}
 select:focus,input[type=number]:focus{outline:2px solid var(--blue);outline-offset:1px;border-color:var(--blue)}
@@ -93,14 +94,15 @@ legend small{text-transform:none;letter-spacing:0;font-weight:600}
 .total.good{color:#5dffa5}.total.bad{color:var(--red)}
 """
 
-# Shown under the sign-up box, outside it, so it is read before the account is made.
-DISCLAIMER = """<aside class="disclaimer" aria-labelledby="disclaimer-title"><h2 id="disclaimer-title">Please read before you sign up</h2>
-<ul>
+# The terms a new account accepts on the last page of the sign-up form. If the wording changes, TERMS_VERSION must change with it: the
+# version is what the activity log records against each acceptance (a test fails until both agree).
+TERMS_VERSION = "2026-12-02"
+TERMS = """<ul>
 <li><b>For information only.</b> Aymetrix is provided for information purposes only. Nothing in it is financial, investment, tax or legal advice, or an offer or recommendation to buy or sell anything.</li>
 <li><b>No liability for losses.</b> You use this app at your own risk. Prices and data may be delayed, incomplete or wrong, and predictions and AI answers can be mistaken. Any loss you may suffer from decisions made with the help of this app is yours alone, and Aymetrix and AYEIM Ventures cannot be held accountable for it.</li>
 <li><b>US stock market only.</b> Aymetrix covers the US stock market only. Stocks and markets in other countries are not included.</li>
 </ul>
-<p>By creating an account you confirm that you have read and accepted this.</p></aside>"""
+<p>By creating an account you confirm that you have read and accepted this.</p>"""
 
 _PLAN_SCRIPT = """<script>
 (function(){var ids=['plan_stocks','plan_commodities','plan_ipos'],out=document.getElementById('plan-total');
@@ -139,6 +141,8 @@ function problem(n){
   fields.forEach(function(f){f.setCustomValidity('')});
   var pw=page.querySelector('#password'),again=page.querySelector('#confirm');
   if(pw&&again&&again.value&&pw.value!==again.value)again.setCustomValidity("The two passwords don't match.");
+  var accept=page.querySelector('input[name=accept]');
+  if(accept&&!accept.checked)accept.setCustomValidity('Please accept the terms and conditions to create your account.');
   var markets=page.querySelectorAll('input[name=markets]');
   if(markets.length&&!page.querySelector('input[name=markets]:checked'))markets[0].setCustomValidity('Please choose at least one market.');
   var boxes=page.querySelectorAll('.alloc input');
@@ -229,7 +233,7 @@ def login_page(error: str = "", email: str = "", signup_open: bool = True, notic
 def _question_pages(answers=None) -> list:
     """The question pages (.step) of the sign-up form, in the order Settings lists things: one page about you (five optional fields),
     then one question per page, about what you follow (optional) and the five investor questions (needed). `answers` holds what was
-    filled in before (after a mistake)."""
+    filled in before (after a mistake). The terms page comes after these (_terms_page)."""
     a = answers or {}
     esc = lambda v: html.escape(str(v), quote=True)
 
@@ -308,12 +312,22 @@ def _question_pages(answers=None) -> list:
     out = []
     for number, (group, key, title, question, control, skip) in enumerate(pages, start=2):
         intro = f'<p class="sub">{intros[key]}</p>' if key in intros else ""
-        forward = '<button type="submit">Create account</button>' if number == len(pages) + 1 else '<button type="button" class="stepbtn next">Next</button>'
+        forward = '<button type="button" class="stepbtn next">Next</button>'
         passed_over = f' data-skip="{skip}"' if skip else ""
         out.append(f'<section class="step" data-step="{number}"{passed_over} aria-labelledby="q-{key}"><p class="eyebrow">{group}</p>'
                    f'<h2 id="q-{key}">{title}</h2>{intro}<p class="sub">{question}</p>{control}'
                    f'<div class="nav"><button type="button" class="stepbtn back">Back</button>{forward}</div></section>')
     return out
+
+
+def _terms_page(number: int, answers=None) -> str:
+    """The last page of the sign-up form: the terms to read and the box that must be ticked to create the account."""
+    ticked = " checked" if (answers or {}).get("accept") == "yes" else ""
+    return (f'<section class="step" data-step="{number}" aria-labelledby="q-terms"><p class="eyebrow">Last step</p>'
+            f'<h2 id="q-terms">Please read before you sign up</h2><p class="sub">Read this, then tick the box to create your account.</p>'
+            f'<div class="disclaimer" role="group" aria-labelledby="q-terms">{TERMS}</div>'
+            f'<label class="opt accept"><input type="checkbox" name="accept" value="yes"{ticked} required><span>I have read and accept these terms and conditions.</span></label>'
+            '<div class="nav"><button type="button" class="stepbtn back">Back</button><button type="submit">Create account</button></div></section>')
 
 
 def register_page(error: str = "", email: str = "", needs_code: bool = False, closed: bool = False, answers=None) -> str:
@@ -328,11 +342,11 @@ def register_page(error: str = "", email: str = "", needs_code: bool = False, cl
     else:                       # the form came back after a mistake: nobody should have to click through every page again
         forward = ('<div class="nav"><button type="button" class="stepbtn next ghost">Next</button><button type="button" class="stepbtn finish">Create account</button></div>'
                    '<p class="hint stepbtn">Your other answers are kept. Create account sends them as they are; Next takes you through them.</p>')
-    questions = "\n".join(pages)
+    questions = "\n".join([*pages, _terms_page(len(pages) + 2, answers)])
     return _page("Create account", f"""<h1>Create your account</h1><p class="sub intro">Your portfolio, transactions and watchlist stay private to you. New accounts start on the free plan, which opens the Home tab.</p>
 {_error(error)}
 <form method="post" action="/register">
-<div class="progress" aria-live="polite"><span id="step-label">Step 1 of {len(pages) + 1}</span><div class="track"><i id="step-bar"></i></div></div>
+<div class="progress" aria-live="polite"><span id="step-label">Step 1 of {len(pages) + 2}</span><div class="track"><i id="step-bar"></i></div></div>
 <div class="step on" data-step="1">
 <label for="email">Email</label>
 <input id="email" type="email" name="email" value="{html.escape(email, quote=True)}" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required autofocus>
@@ -347,7 +361,7 @@ def register_page(error: str = "", email: str = "", needs_code: bool = False, cl
 </div>
 {questions}
 </form>
-<p class="alt">Already have an account? <a href="/login">Sign in</a></p>{_SHOW_SCRIPT}{_PLAN_SCRIPT}{_WIZARD_SCRIPT}""", below=DISCLAIMER, backdrop="register")
+<p class="alt">Already have an account? <a href="/login">Sign in</a></p>{_SHOW_SCRIPT}{_PLAN_SCRIPT}{_WIZARD_SCRIPT}""", backdrop="register")
 
 
 def restore_page(email: str, token: str, deleted_on: str, remove_on: str, days_left: int) -> str:

@@ -825,6 +825,11 @@ def record_signup(user):
     log_event("registered", user["id"], user["id"], user["status"])
 
 
+def record_terms_accepted(user, version):
+    """Note in the activity log that a new account accepted the terms shown at sign-up, and which version of them (when, comes with the entry)."""
+    log_event("terms_accepted", user["id"], user["id"], f"version {version}")
+
+
 def authenticate(email, password):
     """{"id", "email", "status", "is_admin", "deleted_at"} when the email and password match an account, else None.
     The caller decides what to do about a pending, blocked or deleted account. A deleted account whose grace period is over
@@ -993,6 +998,7 @@ def set_admin_rights(admin_id, user_id, make_admin, password):
 
 EVENT_KINDS = {
     "registered": "Created an account",
+    "terms_accepted": "Accepted the terms and conditions",
     "approved": "Approved",
     "blocked": "Blocked",
     "admin_granted": "Made an administrator",

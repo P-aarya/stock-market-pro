@@ -22,6 +22,7 @@ except ImportError:                      # openpyxl is in requirements.txt, but 
     exports = None
 
 GOOD = "correct-horse-9"
+PINNED_TERMS = ("d684fd4ea91f", "2026-12-02")        # (the first 12 characters of the SHA-256 of auth_pages.TERMS, TERMS_VERSION)
 FETCH = {"X-Requested-With": "fetch"}
 VALID = dict(expected_return="5_10", risk="medium", markets=["us", "india"], salary="50k_100k", plan={"stocks": "60", "commodities": "30", "ipos": "10"})
 
@@ -156,9 +157,9 @@ def answers_on_file(email="new@example.com"):
 
 
 class OnePageAtATime(unittest.TestCase):
-    """The sign-up form is twelve pages, shown one at a time with Next and Back. It stays one form that is sent once, at the end."""
+    """The sign-up form is thirteen pages, shown one at a time with Next and Back. It stays one form that is sent once, at the end."""
     page = auth_pages.register_page()
-    LAST = 12
+    LAST = 13
 
     def pages(self, text=None):
         form = (text or self.page).split('<form method="post" action="/register">')[1].split("</form>")[0]
@@ -171,11 +172,11 @@ class OnePageAtATime(unittest.TestCase):
                                  2: ["birth_date", "city", "gender", "name", "profession", "profession_other"],
                                  3: ["invest_range"], 4: ["follows"], 5: ["purposes", "purposes_other"], 6: ["sectors", "sectors_other"],
                                  7: ["commodities", "commodities_other"], 8: ["expected_return"], 9: ["risk"], 10: ["markets"], 11: ["salary"],
-                                 12: ["plan_commodities", "plan_ipos", "plan_stocks"]})
+                                 12: ["plan_commodities", "plan_ipos", "plan_stocks"], 13: ["accept"]})
         self.assertEqual(re.findall(r"<h2 id=\"q-\w+\">([^<]+)</h2>", self.page),
                          ["About you", "Investing range", "What do you follow?", "Main purpose", "Sectors you're interested in",
                           "Commodities you're interested in", "Expected returns", "Risk appetite", "Markets you are interested in",
-                          "Salary range", "Investment plan"])
+                          "Salary range", "Investment plan", "Please read before you sign up"])
 
     def test_each_box_that_shares_the_about_you_page_says_what_it_is_for(self):
         about = self.pages()[2]
@@ -199,14 +200,14 @@ class OnePageAtATime(unittest.TestCase):
     def test_only_the_account_details_and_the_five_investor_questions_are_required(self):
         for number, body in self.pages().items():
             needed = re.search(r"<(input|select)\b[^>]* required", body) is not None
-            self.assertEqual(needed, number in (1, 8, 9, 11), number)           # markets and the plan are checked by the script and the server
+            self.assertEqual(needed, number in (1, 8, 9, 11, 13), number)           # markets and the plan are checked by the script and the server
         self.assertIn("just press Next", self.pages()[2])
         self.assertIn("needed to create your account", self.pages()[8])
 
     def test_next_goes_on_back_goes_back_and_only_the_last_page_sends_the_form(self):
         pages = self.pages()
         self.assertEqual(list(pages), list(range(1, self.LAST + 1)))
-        self.assertIn("Step 1 of 12", self.page)
+        self.assertIn("Step 1 of 13", self.page)
         for number, body in pages.items():
             self.assertEqual(body.count('class="stepbtn next"'), 0 if number == self.LAST else 1, number)
             self.assertEqual(body.count('class="stepbtn back"'), 0 if number == 1 else 1, number)
@@ -240,6 +241,88 @@ class OnePageAtATime(unittest.TestCase):
         self.assertNotIn('class="wizard"', self.page)
         self.assertIn("form.noValidate=true", self.page)                                # else the browser would block sending: fields on unseen pages
 
+
+
+class TheTermsBox(AccountsTestCase, unittest.TestCase):
+    """The notice everyone reads before signing up is the last page of the form, and nobody gets an account without ticking its box."""
+    page = auth_pages.register_page()
+
+    def setUp(self):
+        super().setUp()
+        api.REQUIRE_APPROVAL = False
+
+    def post(self, **fields):
+        api._signups.reset()
+        data = {"email": "new@example.com", "password": GOOD, "confirm": GOOD, **SIGNUP_ANSWERS, **fields}
+        data = {k: v for k, v in data.items() if v is not None}
+        return TestClient(api.app, follow_redirects=False).post("/register", data=data)
+
+    def last_page(self, text=None):
+        return (text or self.page).split('data-step="13"')[1].split("</form>")[0]
+
+    def test_the_last_page_has_the_terms_and_a_box_that_must_be_ticked_before_create_account(self):
+        last = self.last_page()
+        self.assertIn("Please read before you sign up", last)
+        self.assertIn("for information purposes only", last)
+        box = re.search(r'<input type="checkbox" name="accept" value="yes"[^>]*>', last).group(0)
+        self.assertIn(" required", box); self.assertNotIn(" checked", box)                          # not ticked for anyone
+        self.assertIn("I have read and accept these terms and conditions.", last)
+        self.assertLess(last.index('name="accept"'), last.index('<button type="submit">Create account</button>'))
+        self.assertNotIn("</main>", self.page.split('<div class="disclaimer"')[0].split("</form>")[-1])   # the notice is not under the box any more
+
+    def test_it_is_not_on_the_other_pages_and_page_twelve_now_ends_with_next(self):
+        pages = OnePageAtATime().pages()
+        self.assertEqual([n for n, body in pages.items() if 'class="disclaimer"' in body], [13])
+        self.assertIn('class="stepbtn next"', pages[12]); self.assertNotIn('type="submit"', pages[12])
+
+    def test_a_tick_that_was_given_is_still_there_after_a_mistake(self):
+        shown = auth_pages.register_page("x", "a@b.co", answers={"accept": "yes"})
+        self.assertRegex(self.last_page(shown), r'name="accept" value="yes" checked required')
+        self.assertNotIn("checked", self.last_page(auth_pages.register_page("x", "a@b.co", answers={"risk": "low"})).split("<button")[0].split('name="accept"')[1])
+
+    def test_without_the_tick_no_account_is_made_and_the_form_comes_back_with_the_reason(self):
+        for given in (None, "", "no", "on", "true", "YES", "yes please"):                          # only the box's own value counts
+            r = self.post(accept=given)
+            self.assertEqual(r.status_code, 400, given); self.assertIn("accept the terms and conditions", r.text, given)
+            self.assertNotIn("set-cookie", r.headers); self.assertEqual(auth.store.users, {}, given)
+            self.assertIn('value="new@example.com"', r.text)                                         # what was typed is kept
+
+    def test_the_tick_is_asked_for_after_the_passwords_and_before_anything_is_saved(self):
+        self.assertIn("don&#x27;t match", self.post(confirm="different-one", accept=None).text)
+        with mock.patch.object(auth, "register", side_effect=AssertionError("an account was made")):
+            self.assertEqual(self.post(accept=None).status_code, 400)
+
+    def test_with_the_tick_the_account_is_made_and_the_acceptance_is_recorded_with_the_version_of_the_text(self):
+        r = self.post()
+        self.assertEqual((r.status_code, r.headers["location"]), (303, "/"))
+        uid = auth.store.find_by_email("new@example.com")["id"]
+        self.assertIn(("terms_accepted", uid, uid, f"version {auth_pages.TERMS_VERSION}"), auth.store.events)
+        self.assertEqual(auth.EVENT_KINDS["terms_accepted"], "Accepted the terms and conditions")          # how the admin page's Activity list words it
+
+    def test_an_account_that_waits_for_approval_has_accepted_too(self):
+        api.REQUIRE_APPROVAL = True
+        self.assertEqual(self.post().status_code, 200)
+        uid = auth.store.find_by_email("new@example.com")["id"]
+        self.assertTrue(any(e[:2] == ("terms_accepted", uid) for e in auth.store.events))
+
+    def test_a_refused_sign_up_records_nothing(self):
+        self.post(accept=None); self.post(confirm="different-one")
+        self.assertEqual([e for e in auth.store.events if e[0] == "terms_accepted"], [])
+
+    def test_a_failure_to_write_the_log_never_blocks_the_sign_up(self):
+        with mock.patch.object(auth.store, "add_event", side_effect=RuntimeError("log table missing")), self.assertLogs("auth", level="WARNING"):
+            r = self.post()
+        self.assertEqual(r.status_code, 303); self.assertIsNotNone(auth.store.find_by_email("new@example.com"))
+
+    def test_the_wording_and_its_version_change_together(self):
+        import hashlib
+        digest = hashlib.sha256(auth_pages.TERMS.encode("utf-8")).hexdigest()[:12]
+        self.assertEqual((digest, auth_pages.TERMS_VERSION), PINNED_TERMS,
+                         "The terms wording changed. Give TERMS_VERSION a new date (the activity log records which version each person "
+                         f"accepted), then put ({digest!r}, <the new version>) in PINNED_TERMS in this file.")
+
+    def test_the_script_words_the_message_for_an_untouched_box(self):
+        self.assertIn("accept.setCustomValidity('Please accept the terms and conditions to create your account.')", self.page)
 
 class TheOptionalAnswersAtSignUp(AccountsTestCase, unittest.TestCase):
     def setUp(self):

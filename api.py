@@ -335,6 +335,8 @@ async def register(request: Request):
         return again("That invite code isn't right.", 403)
     if password != form.get("confirm", ""):
         return again("The two passwords don't match.", 400)
+    if form.get("accept") != "yes":
+        return again("Please accept the terms and conditions to create your account.", 400)
     try:                                                                   # every answer is checked before any account is made
         details = _signup_details(form, lists)
         investor = auth.clean_investor_profile(form.get("expected_return"), form.get("risk"), lists.get("markets", []), form.get("salary"),
@@ -348,6 +350,7 @@ async def register(request: Request):
     except auth.AccountsNotSetUp:
         return HTMLResponse(auth_pages.notice_page("Accounts aren't set up yet", "The site owner needs to run: python manage_users.py migrate"), status_code=503)
     auth.record_signup(user)
+    auth.record_terms_accepted(user, auth_pages.TERMS_VERSION)
     try:
         await run_in_threadpool(auth.save_signup_profile, user["id"], details, investor)
     except Exception:                                                      # the account exists; a failed save must not undo or block the sign-up (Settings can take the answers later)

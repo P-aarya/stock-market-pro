@@ -28,7 +28,7 @@ FULL_TIER = 99
 
 # A complete, valid set of answers to the investor questions on the sign-up form. Every test that signs someone up through
 # /register sends these along (the questions are required), unless the test is about the questions themselves.
-SIGNUP_ANSWERS = {"expected_return": "5_10", "risk": "medium", "markets": ["us"], "salary": "prefer_not",
+SIGNUP_ANSWERS = {"accept": "yes", "expected_return": "5_10", "risk": "medium", "markets": ["us"], "salary": "prefer_not",
                   "plan_stocks": "60", "plan_commodities": "30", "plan_ipos": "10"}
 tiers.TIERS[FULL_TIER] = tiers.Tier(FULL_TIER, "Everything", 0.0, tuple(tiers.FEATURES))
 

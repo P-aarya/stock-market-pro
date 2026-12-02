@@ -127,13 +127,12 @@ class Registration(AccountsTestCase, unittest.TestCase):
             self.assertIn(needle, r.text)
         self.assertNotIn('name="code"', r.text)
 
-    def test_a_disclaimer_sits_below_the_sign_up_box_and_covers_the_three_points(self):
+    def test_the_terms_are_the_last_page_of_the_sign_up_form_and_cover_the_three_points(self):
         text = self.client().get("/register").text
-        box_ends, disclaimer = text.index("</main>"), text.index('<aside class="disclaimer"')
-        self.assertLess(text.index('<form method="post" action="/register">'), box_ends)       # the form is inside the box ...
-        self.assertGreater(disclaimer, box_ends)                                                  # ... and the disclaimer is under it, not inside
-        self.assertLess(disclaimer, text.index("</body>"))
-        notice = text[disclaimer:text.index("</aside>")]
+        form_starts, form_ends, terms = text.index('<form method="post" action="/register">'), text.index("</form>"), text.index('<div class="disclaimer"')
+        self.assertTrue(form_starts < terms < form_ends < text.index("</main>"))                   # inside the form, inside the box, not under it
+        self.assertLess(terms, text.index('<button type="submit">Create account</button>'))       # read first, then the button
+        notice = text[terms:text.index("</div>", terms)]
         self.assertIn("for information purposes only", notice)                                    # information only
         self.assertIn("Nothing in it is financial, investment, tax or legal advice", notice)
         self.assertIn("at your own risk", notice); self.assertIn("cannot be held accountable", notice)    # no liability for losses
@@ -150,9 +149,9 @@ class Registration(AccountsTestCase, unittest.TestCase):
 
     def test_the_disclaimer_is_only_on_the_sign_up_page(self):
         c = self.client()
-        self.assertNotIn('<aside class="disclaimer"', c.get("/login").text)
+        self.assertNotIn('class="disclaimer"', c.get("/login").text)
         api.ALLOW_SIGNUP = False
-        self.assertNotIn('<aside class="disclaimer"', c.get("/register").text)                     # nothing to sign up for
+        self.assertNotIn('class="disclaimer"', c.get("/register").text)                            # nothing to sign up for
 
     def test_signing_up_creates_the_account_and_signs_in(self):
         c = self.client()
