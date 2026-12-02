@@ -6496,7 +6496,9 @@ async function loadTop5(){
     </tr>`).join('');
 }
 
+let initAt=0;                      // when the whole page was last loaded
 async function init(){
+  initAt=Date.now();
   if(can('pre_ipo'))loadIPOs();   // independent of the rest of the page
   ecoInitMonth();                  // the economic calendar starts on the current month
   if(can('stock_prediction'))loadTop5(); // the model's top 5 for the next 3 months
@@ -6505,11 +6507,13 @@ async function init(){
 
 initStockSuggest();
 loadStockDirectory().then(() => { if(typeof renderRecent === 'function') renderRecent(); if(typeof renderHomeWatchlist === 'function') renderHomeWatchlist(); });   // the stock list for instant search (in the background); also fills in Recently Viewed prices
-setInterval(loadStockDirectory, 5 * 60 * 1000);
+// The page refreshes itself while someone can see it. A tab left in the background stops asking, and catches up when it is looked at again.
+setInterval(()=>{if(!document.hidden)loadStockDirectory();}, 5 * 60 * 1000);
 init();
 checkConn();
-setInterval(()=>{loadSummary();loadIndices();loadSentiment();if(can('market'))loadCurrencies();},30000);
-setInterval(init,120000);
+setInterval(()=>{if(document.hidden)return;loadSummary();loadIndices();loadSentiment();if(can('market'))loadCurrencies();},30000);
+setInterval(()=>{if(!document.hidden)init();},120000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-initAt>=120000){init();loadStockDirectory();}});
 </script>
 
 <script>
@@ -9272,7 +9276,7 @@ function renderHomeNews(failed){
   rowArrows('hnw');
 }
 // Portfolio and commodity prices move during the day: refresh them every 2 minutes while Home is open
-setInterval(() => { if(homeOn()){ loadHomePortfolio(); loadHomeCommodities(); } }, 120000);
+setInterval(() => { if(homeOn() && !document.hidden){ loadHomePortfolio(); loadHomeCommodities(); } }, 120000);
 setInterval(() => { if(homeOn()) loadWorldNews(); }, 15 * 60 * 1000);      // and the headlines every 15 minutes
 
 loadRecent();

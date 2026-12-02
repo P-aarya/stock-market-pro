@@ -5,6 +5,7 @@ from fastapi import Depends, FastAPI, Body, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.encoders import jsonable_encoder
 import mysql.connector
 import yfinance as yf
 import commodity_groups
@@ -703,6 +704,30 @@ def query(sql, params=None):
         clean.append(r)
     return clean
 
+# ── answers that are the same for everyone and big to build ──
+# Every open dashboard asks for the full stock list, the search directory and the earnings calendar every couple of minutes. Building
+# the stock list takes about 10 MB of memory, and several built at once push the server's memory up, where it stays. So each is built at
+# most once a minute (prices are only updated that often) and the ready-made text is shared.
+_SHARED_TTL = 60
+_shared = {}                          # key -> (time, JSON bytes)
+_shared_lock = threading.Lock()       # one build at a time, which is the point
+
+
+def _shared_json(key, build):
+    with _shared_lock:
+        hit = _shared.get(key)
+        if hit and time.time() - hit[0] < _SHARED_TTL:
+            body = hit[1]
+        else:
+            data = build()
+            body = JSONResponse(jsonable_encoder(data)).body
+            if data:                  # an empty answer (a database hiccup) is not kept
+                if len(_shared) >= 8:
+                    _shared.clear()
+                _shared[key] = (time.time(), body)
+    return Response(content=body, media_type="application/json")
+
+
 # -- Parse yfinance news (1.4.x format) --
 def parse_news(raw):
     articles = []
@@ -766,7 +791,9 @@ def get_stocks(sector: Optional[str]=None, search: Optional[str]=None, limit: in
         params.extend([f"%{search}%", f"%{search}%"])
     sql += " ORDER BY l.market_cap DESC LIMIT %s OFFSET %s"
     params.extend([limit, offset])
-    return query(sql, params)
+    if sector or search or offset:
+        return query(sql, params)
+    return _shared_json(("stocks", limit), lambda: query(sql, params))      # the dashboard's own request
 
 # Must be declared before /api/stocks/{ticker}, otherwise that route captures 'search'.
 # Well-known brand names that differ from the company's official name or ticker
@@ -880,11 +907,13 @@ def rank_stock_matches(q, rows, limit=10):
 @app.get("/api/stocks/directory")
 def stock_directory():
     """The whole stock list in a compact form, so the dashboard can match as you type without asking the server."""
-    rows = _stock_directory()
-    return {"fields": ["ticker", "company_name", "sector", "current_price", "price_change_pct", "market_cap"],
-            "stocks": [[r["ticker"], r["company_name"], r["sector"], r["current_price"], r["price_change_pct"],
-                        r["market_cap"]] for r in rows],
-            "brands": _SEARCH_ALIASES}
+    def build():
+        rows = _stock_directory()
+        return {"fields": ["ticker", "company_name", "sector", "current_price", "price_change_pct", "market_cap"],
+                "stocks": [[r["ticker"], r["company_name"], r["sector"], r["current_price"], r["price_change_pct"],
+                            r["market_cap"]] for r in rows],
+                "brands": _SEARCH_ALIASES}
+    return _shared_json(("directory",), build)
 
 
 _QUOTE_TICKER = re.compile(r"^\^?[A-Z0-9][A-Z0-9.\-=]{0,14}$")
@@ -2168,7 +2197,7 @@ def get_prediction(ticker: str):
 # ======================================================
 @app.get("/api/earnings/calendar")
 def get_earnings(limit: int=500):
-    return query("""
+    return _shared_json(("earnings", limit), lambda: query("""
         SELECT e.ticker,l.company_name,l.sector,e.next_earnings_date,
                e.eps_estimate,e.eps_actual,e.earnings_surprise_pct,
                l.current_price,l.price_change_pct,l.market_cap
@@ -2181,7 +2210,7 @@ def get_earnings(limit: int=500):
                  CASE WHEN e.next_earnings_date >= CURDATE() THEN e.next_earnings_date END ASC,   -- upcoming: soonest first
                  e.next_earnings_date DESC,                             -- reported: newest first
                  l.market_cap DESC LIMIT %s
-    """, [limit])
+    """, [limit]))
 
 def _json_safe(v):
     """NaN and infinity are not valid JSON (Yahoo sends them for some stocks): turn them into None."""

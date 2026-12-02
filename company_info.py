@@ -386,7 +386,7 @@ def _submissions(cik, now, ttl=FILINGS_TTL):
         return hit
     r = _sec_get(f"https://data.sec.gov/submissions/CIK{cik:010d}.json")
     r.raise_for_status()
-    data = r.json()
+    data = slim_submissions(r.json())
     _cache_put(_filings, cik, data, now, most=300)
     return data
 
@@ -422,6 +422,18 @@ ITEM_LABELS = {
 ANNUAL_FORMS = {"10-K": "Annual report (10-K)", "20-F": "Annual report (20-F)", "40-F": "Annual report (40-F)"}
 MEETING_FORMS = {"DEF 14A": "Shareholder meeting notice (proxy statement)"}
 ANNOUNCE_FORMS = {"8-K", "6-K"}
+
+# The only parts of a company's filing list this module reads. The full list of a big bank holds tens of thousands of filings
+# (about 18 MB of memory for JPMorgan) and up to 300 companies are kept, so everything else is dropped before keeping it.
+KEPT_FORMS = {"4", *ANNUAL_FORMS, *MEETING_FORMS, *ANNOUNCE_FORMS}
+KEPT_COLUMNS = ("form", "accessionNumber", "primaryDocument", "filingDate", "reportDate", "items")
+
+
+def slim_submissions(data):
+    """The SEC's submissions answer cut down to the rows and columns used here, in the same shape and order."""
+    rec = ((data or {}).get("filings") or {}).get("recent") or {}
+    rows = [i for i, form in enumerate(rec.get("form") or []) if form in KEPT_FORMS]
+    return {"filings": {"recent": {c: [rec[c][i] if i < len(rec[c]) else "" for i in rows] for c in KEPT_COLUMNS if c in rec}}}
 
 
 def item_labels(items, form="8-K"):

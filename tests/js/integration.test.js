@@ -1,6 +1,6 @@
 // Aarya's dashboard work and Abheek's live in one file. These checks keep either from silently undoing the other.
 const assert = require('assert');
-const { html, suite } = require('./harness');
+const { html, suite, vm } = require('./harness');
 const { t, done } = suite('Both dashboards in one (dashboard.html)');
 
 const markup = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '');
@@ -97,6 +97,30 @@ const functions = [...script.matchAll(/^(?:async\s+)?function\s+([A-Za-z_$][\w$]
     assert(/api\('\/api\/news\/world'\)/.test(loader) && /worldNewsData = d;/.test(loader) && /renderHomeNews\(\)/.test(loader) && /renderHomeNews\(true\)/.test(loader));
     assert(!/getElementById\('news-grid'\)/.test(script), 'nothing writes into the removed list');
     assert(/setInterval\(\(\) => \{ if\(homeOn\(\)\) loadWorldNews\(\); \}, 15 \* 60 \* 1000\);/.test(script));
+  });
+
+  await t('a tab left in the background stops reloading, and catches up once when it is looked at again', () => {
+    const block = script.slice(script.indexOf('let initAt=0;'));
+    const wiring = block.slice(block.indexOf('initStockSuggest();'), block.indexOf("document.addEventListener('visibilitychange'") + 400).split('\n').filter(l => /^(setInterval|document\.addEventListener|init\(\);|checkConn)/.test(l)).join('\n');
+    const calls = [], timers = [], listeners = {}, stub = n => () => { calls.push(n); };
+    let now = 0;
+    const ctx = { document: { hidden: false, addEventListener: (ev, fn) => { listeners[ev] = fn; } }, setInterval: (fn, ms) => timers.push([fn, ms]), Date: { now: () => now }, can: () => true };
+    for (const n of ['loadStockDirectory', 'checkConn', 'loadSummary', 'loadIndices', 'loadSentiment', 'loadCurrencies']) ctx[n] = stub(n);
+    vm.createContext(ctx);
+    vm.runInContext('var initAt = 0;', ctx);
+    ctx.init = () => { ctx.initAt = now; calls.push('init'); };
+    vm.runInContext(wiring, ctx);
+    assert.deepStrictEqual(timers.map(x => x[1]).sort((a, b) => a - b), [30000, 120000, 300000]);
+    calls.length = 0; ctx.document.hidden = true;
+    timers.forEach(([fn]) => fn()); listeners.visibilitychange();
+    assert.deepStrictEqual(calls, [], 'a hidden tab asks the server for nothing');
+    ctx.document.hidden = false; now = 60000; listeners.visibilitychange();
+    assert.deepStrictEqual(calls, [], 'looked at again soon after: nothing extra');
+    now = 500000; listeners.visibilitychange();
+    assert.deepStrictEqual(calls, ['init', 'loadStockDirectory'], 'looked at again later: it catches up');
+    calls.length = 0; timers.forEach(([fn]) => fn());
+    assert(calls.includes('init') && calls.includes('loadSummary') && calls.includes('loadStockDirectory'), 'and a visible tab keeps refreshing');
+    assert(/if\(homeOn\(\) && !document\.hidden\)\{ loadHomePortfolio\(\); loadHomeCommodities\(\); \}/.test(script));
   });
 
   done();

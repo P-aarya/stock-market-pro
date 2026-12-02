@@ -45,6 +45,8 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: "3.13.4"
+      - key: MALLOC_ARENA_MAX    # Linux hands every request thread its own memory pool and rarely gives it back; two pools keep memory from climbing
+        value: "2"
       - key: DB_HOST
         fromService: { type: pserv, name: aymetrix-db, property: host }
       - key: DB_PORT

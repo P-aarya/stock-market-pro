@@ -278,5 +278,35 @@ class EarningsTab(unittest.TestCase):
         self.assertIsNone(rows[0]["eps_estimate"])
 
 
+class WhatIsKeptOfAFilingList(unittest.TestCase):
+    """The SEC's list is cut down before it is kept in memory, without changing anything the popup shows."""
+    FORMS = ["424B2", "4", "10-K", "FWP", "8-K", "DEF 14A", "424B2", "6-K", "10-Q", "4/A", "20-F"]
+
+    def full(self):
+        n = len(self.FORMS)
+        rec = {"form": self.FORMS, "accessionNumber": [f"0000000001-26-{i:06d}" for i in range(n)], "primaryDocument": [f"d{i}.htm" for i in range(n)],
+               "filingDate": [f"2026-11-{20 - i:02d}" for i in range(n)], "reportDate": ["2025-12-31"] * n, "items": ["2.02,9.01"] * n,
+               "size": [12345] * n, "primaryDocDescription": ["x" * 80] * n, "fileNumber": ["333-1"] * n}
+        return {"cik": "1", "name": "Big Bank", "addresses": {"a": 1}, "filings": {"recent": rec, "files": [{"name": "older.json"}]}}
+
+    def test_the_popup_gets_exactly_the_same_lists(self):
+        now = dt.datetime(2026, 11, 30, tzinfo=dt.timezone.utc)
+        slim = ci.slim_submissions(self.full())
+        self.assertEqual(ci.parse_filings(slim, 1, now=now), ci.parse_filings(self.full(), 1, now=now))
+        self.assertEqual(ci.recent_form4s(slim, now=now), ci.recent_form4s(self.full(), now=now))
+
+    def test_only_the_forms_and_columns_that_are_read_are_kept(self):
+        rec = ci.slim_submissions(self.full())["filings"]["recent"]
+        self.assertEqual(rec["form"], ["4", "10-K", "8-K", "DEF 14A", "6-K", "20-F"])
+        self.assertEqual(set(rec), set(ci.KEPT_COLUMNS))
+        self.assertTrue(all(len(column) == 6 for column in rec.values()))
+
+    def test_odd_or_empty_answers_are_not_a_problem(self):
+        for odd in (None, {}, {"filings": None}, {"filings": {"recent": {}}}):
+            self.assertEqual(ci.slim_submissions(odd), {"filings": {"recent": {}}}, odd)
+        short = {"filings": {"recent": {"form": ["4", "4"], "accessionNumber": ["a1"], "primaryDocument": ["a.xml", "b.xml"], "filingDate": ["2026-11-01", "2026-11-02"]}}}
+        self.assertEqual(len(ci.recent_form4s(ci.slim_submissions(short), now=dt.datetime(2026, 11, 30, tzinfo=dt.timezone.utc))), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

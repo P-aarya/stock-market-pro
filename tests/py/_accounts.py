@@ -210,6 +210,7 @@ class AccountsTestCase:
         self._saved = (auth.store, api.ALLOW_SIGNUP, api.SIGNUP_CODE, api.REQUIRE_APPROVAL)
         auth.store = FakeStore()
         auth.access_cache.clear()
+        api._shared.clear()              # ready-made market answers must not carry over from one test to the next
         api.ALLOW_SIGNUP, api.SIGNUP_CODE, api.REQUIRE_APPROVAL = True, "", True
         for limiter in (api._login_by_client, api._login_by_email, api._signups, api._public_hits):
             limiter.reset()
