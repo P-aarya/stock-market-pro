@@ -190,7 +190,9 @@ class ThePage(unittest.TestCase):
 
     def test_only_kpi_numbers_are_bold(self):
         self.assertIn(":where(body *:not(.nav):not(.nav *):not(button):not(select)){font-weight:400!important;}", self.html)
-        self.assertIn(".sc-v,.ic-v,#iv-level,.fin-kv,.prof-val,.gscore,#fs-px{font-weight:800!important;}", self.html)
+        self.assertIn(".sc-v,.ic-v,#iv-level,.fin-kv,.prof-val,.gscore{font-weight:600!important;}", self.html)
+        self.assertIn("#fs-px,#fs-sym{font-weight:700!important;}", self.html)
+        self.assertIn(".ai-title,h1,h2,h3", self.html)
         self.assertIn(".fsm .sc-v,.fsm .ic-v", self.html)                       # the stock window: only its price
         for name in ("settings.html", "admin.html"):
             with open(os.path.join(ROOT, name), encoding="utf-8") as f:

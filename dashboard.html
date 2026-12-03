@@ -646,15 +646,18 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
 /* Plain text everywhere: nothing is bold except the main number of a KPI card (and the index cards, which are KPI cards too) and
    the price next to the name in the stock window. The logo and menu (.nav) keep their weight, and so does a button's own label. */
 :where(body *:not(.nav):not(.nav *):not(button):not(select)){font-weight:400!important;}   /* :where() adds no weight to the selector, so the bold rules below win */
-.sc-v,.ic-v,#iv-level,.fin-kv,.prof-val,.gscore,#fs-px{font-weight:800!important;}
+.sc-v,.ic-v,#iv-level,.fin-kv,.prof-val,.gscore{font-weight:600!important;}   /* KPI numbers: semi-bold (Inter looks heavier than the old font at the same weight) */
+#fs-px,#fs-sym{font-weight:700!important;}   /* the stock window: its ticker and price */
 .fsm .sc-v,.fsm .ic-v,.fsm .gscore,.fsm .fin-kv{font-weight:400!important;}   /* the stock window: only its price and the company's name are bold */
 /* Headings are bold: chart, table and card titles, table column headings and the labels of KPI cards */
-.ctitle,.inttitle,.stitle,th,.sc-l,.ic-n,.ml,.fin-kl,.fin-h,.fin-tips-h,.co-sub,h1,h2,h3,#fs-name .fs-co{font-weight:700!important;}
+.ctitle,.inttitle,.stitle,th,.sc-l,.ic-n,.ml,.fin-kl,.fin-h,.fin-tips-h,.co-sub,.ai-title,h1,h2,h3,#fs-name .fs-co{font-weight:700!important;}
 /* Figures in the stock window's cards are white; only up/good (green) and down/bad (red) are coloured */
 .mv.b,.mv.c,.mv.y,.mv.p{color:var(--t1)!important;}
 /* The stock window's Company section */
 .co-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;margin-bottom:14px;align-items:start;}
+.co-col{display:flex;flex-direction:column;gap:14px;min-width:0;}
 .co-card{display:flex;flex-direction:column;gap:10px;}
+.co-t thead th{cursor:default;}.co-t thead th:hover{color:var(--t3);}   /* this table doesn't sort, so its headings don't light up */
 .co-desc{font-size:13px;line-height:1.7;color:var(--t2);margin:2px 0 0;}
 .co-dim,.co-none{color:var(--t3);font-size:13px;}
 .co-none{padding:6px 0;}
@@ -2621,7 +2624,7 @@ async function loadCompanyTab(){
     </div>`;
 
   coFullDesc=desc;
-  wrap.innerHTML=`<div class="co-grid">${about}${fin}</div><div class="co-grid">${owners}${holders}</div>`;
+  wrap.innerHTML=`<div class="co-grid"><div class="co-col">${about}${owners}</div><div class="co-col">${fin}${holders}</div></div>`;   // About and Who Owns It on the left, the figures on the right
 }
 let coFullDesc='';
 /** "Read more" under a long description: the whole of it. */
