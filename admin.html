@@ -10,7 +10,7 @@
 <title>Admin Center · Aymetrix</title>
 <style>
 :root{--bg0:#050508;--bg1:#08080e;--bg2:#0c0c16;--bg3:#10101e;--b1:#1c1c30;--b2:#252540;--blue:#4f8ef7;--cyan:#00d4ff;--green:#00e676;--red:#ff4444;--yellow:#ffc800;
-  --t1:#fff;--t2:#c0cce0;--t3:#7d8da3;--mono:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;--sans:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+  --t1:#fff;--t2:#c0cce0;--t3:#9aa3b0;--mono:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;--sans:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
 *{box-sizing:border-box;margin:0;padding:0}
 html{-webkit-text-size-adjust:100%}
 body{background:var(--bg0);color:var(--t1);font:14px/1.45 var(--sans);min-height:100vh;min-height:100dvh}
@@ -202,6 +202,8 @@ textarea:focus,select.inp:focus,input.inp:focus{border-color:var(--blue)}
    button's own label keep their weight. */
 body{font-variant-numeric:tabular-nums;}
 :where(body *:not(.top):not(.top *):not(button):not(select)){font-weight:400!important;}   /* :where() adds no weight to the selector, so the bold rules below win */
+/* Headings are bold: page, card and table titles and table column headings */
+h1,h2,h3,th,.head,.thead,.pv-sub,.tile .l{font-weight:700!important;}
 .tile .v{font-weight:800!important;}
 </style>
 </head>

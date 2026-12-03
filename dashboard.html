@@ -23,7 +23,8 @@
   --b1:#1c1c30;--b2:#252540;--b3:#2e2e50;
   --blue:#4f8ef7;--cyan:#00d4ff;--green:#00e676;--red:#ff4444;
   --yellow:#ffc800;--purple:#a55eea;--orange:#ff6b35;--pink:#ff4fa3;
-  --t1:#ffffff;--t2:#c0cce0;--t3:#58697a;--t4:#2a3545;
+  --t1:#ffffff;--t2:#c0cce0;--t3:#9aa3b0;   /* --t3: the small labels and notes, a light silver-grey that stands out on the dark background */
+  --t4:#2a3545;
   --mono:'Inter',system-ui,sans-serif;--sans:'Inter',system-ui,sans-serif;   /* one clean font everywhere; numbers line up (tabular figures, on body) */
 }
 *{margin:0;padding:0;box-sizing:border-box;}
@@ -646,7 +647,39 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
    the price next to the name in the stock window. The logo and menu (.nav) keep their weight, and so does a button's own label. */
 :where(body *:not(.nav):not(.nav *):not(button):not(select)){font-weight:400!important;}   /* :where() adds no weight to the selector, so the bold rules below win */
 .sc-v,.ic-v,#iv-level,.fin-kv,.prof-val,.gscore,#fs-px{font-weight:800!important;}
-.fsm .sc-v,.fsm .ic-v,.fsm .gscore,.fsm .fin-kv{font-weight:400!important;}   /* the stock window: only its price is bold */
+.fsm .sc-v,.fsm .ic-v,.fsm .gscore,.fsm .fin-kv{font-weight:400!important;}   /* the stock window: only its price and the company's name are bold */
+/* Headings are bold: chart, table and card titles, table column headings and the labels of KPI cards */
+.ctitle,.inttitle,.stitle,th,.sc-l,.ic-n,.ml,.fin-kl,.fin-h,.fin-tips-h,.co-sub,h1,h2,h3,#fs-name .fs-co{font-weight:700!important;}
+/* Figures in the stock window's cards are white; only up/good (green) and down/bad (red) are coloured */
+.mv.b,.mv.c,.mv.y,.mv.p{color:var(--t1)!important;}
+/* The stock window's Company section */
+.co-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;margin-bottom:14px;align-items:start;}
+.co-card{display:flex;flex-direction:column;gap:10px;}
+.co-desc{font-size:13px;line-height:1.7;color:var(--t2);margin:2px 0 0;}
+.co-dim,.co-none{color:var(--t3);font-size:13px;}
+.co-none{padding:6px 0;}
+.co-more{align-self:flex-start;padding:0;}
+.co-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;margin-top:4px;}
+.co-fact{display:flex;flex-direction:column;gap:2px;min-width:0;}
+.co-k{font-size:11px;color:var(--t3);}
+.co-v{font-size:13px;color:var(--t1);overflow-wrap:anywhere;}
+.co-fact a{color:var(--cyan);font-size:13px;}
+.co-sub{font-size:11px;font-weight:700;color:var(--t2);text-transform:uppercase;letter-spacing:1px;margin-top:6px;}
+.co-execs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;}
+.co-exec{display:flex;flex-direction:column;gap:1px;min-width:0;}
+.co-note{font-size:11px;color:var(--t3);}
+.co-line{display:flex;justify-content:space-between;gap:12px;align-items:baseline;}
+.co-line .co-k{font-size:12.5px;}
+.co-rule{border-top:1px solid var(--b1);margin:2px 0;}
+.co-own{display:flex;flex-direction:column;gap:5px;}
+.co-own-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;}
+.co-own-top>span:first-child{display:flex;flex-direction:column;gap:1px;}
+.co-bar{height:6px;border-radius:4px;background:var(--bg3);overflow:hidden;}
+.co-bar i{display:block;height:100%;border-radius:4px;}
+.co-moves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 18px;}
+.co-t td.co-holder{max-width:220px;white-space:normal;color:var(--t1);}
+@media(max-width:900px){.co-grid{grid-template-columns:minmax(0,1fr);}}
+@media(max-width:560px){.co-facts,.co-execs,.co-moves{grid-template-columns:minmax(0,1fr);}.co-t th:nth-child(4),.co-t td:nth-child(4){display:none}}
 </style>
 </head>
 <body>
@@ -2521,129 +2554,78 @@ async function loadDividends(){
 async function loadCompanyTab(){
   const wrap = document.getElementById('fs-company-content');
   if(!wrap||!curTick)return;
-  wrap.innerHTML='<div class="load"><div class="spin"></div>Loading company data...</div>';
-  try {
-    const d = await api(`/api/stocks/${curTick}/company`);
-    if(!d){wrap.innerHTML='<div style="color:var(--t3);padding:20px;">No company data available.</div>';return;}
+  const tick=curTick;
+  wrap.innerHTML='<div class="load"><div class="spin"></div>Loading company details...</div>';
+  const d = await api(`/api/stocks/${encodeURIComponent(tick)}/company`);
+  if(curTick!==tick)return;                                     // another stock was opened meanwhile
+  if(!d||d.error||!d.has_data){wrap.innerHTML='<div class="co-none">Company details aren\'t available for this stock right now. Please try again later.</div>';return;}
+  const e=v=>escapeHtml(String(v));
+  const money=v=>{if(v==null)return'--';const a=Math.abs(v),s=v<0?'-':'';return a>=1e12?s+'$'+(a/1e12).toFixed(2)+'T':a>=1e9?s+'$'+(a/1e9).toFixed(2)+'B':a>=1e6?s+'$'+(a/1e6).toFixed(1)+'M':s+'$'+Math.round(a).toLocaleString('en-US');};
+  const shares=v=>v==null?'--':v>=1e9?(v/1e9).toFixed(2)+'B':v>=1e6?(v/1e6).toFixed(1)+'M':Math.round(v).toLocaleString('en-US');
+  const pct=(v,dp=1)=>v==null?'--':(v*100).toFixed(dp)+'%';
+  const day=v=>v?earnDate(v):'';
+  const fact=(l,v)=>v?`<div class="co-fact"><span class="co-k">${l}</span><span class="co-v">${v}</span></div>`:'';
+  const line=(l,v,cls='')=>v==null?'':`<div class="co-line"><span class="co-k">${l}</span><span class="co-v ${cls}">${money(v)}</span></div>`;
 
-    const fmt = v => v!=null ? (typeof v==='number' ? (Math.abs(v)>=1e9?'$'+(v/1e9).toFixed(2)+'B':Math.abs(v)>=1e6?'$'+(v/1e6).toFixed(2)+'M':'$'+v.toLocaleString()) : v) : '--';
-    const pct = v => v!=null ? (v*100).toFixed(1)+'%' : '--';
-
-    wrap.innerHTML = `
-      <!-- Company Overview -->
-      <div style="margin-bottom:24px;">
-        <div class="inttitle">COMPANY OVERVIEW</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
-          <div>
-            ${d.description ? `<p style="font-size:13px;color:var(--t2);line-height:1.7;margin-bottom:16px;">${d.description.substring(0,400)}${d.description.length>400?'...':''}</p>` : ''}
-            <div style="display:grid;gap:8px;">
-              ${d.sector?`<div style="display:flex;gap:8px;"><span style="font-size:11px;color:var(--t3);font-weight:600;width:120px;">Sector</span><span style="font-size:12px;color:var(--t1);font-weight:700;">${d.sector}</span></div>`:''}
-              ${d.industry?`<div style="display:flex;gap:8px;"><span style="font-size:11px;color:var(--t3);font-weight:600;width:120px;">Industry</span><span style="font-size:12px;color:var(--t1);font-weight:700;">${d.industry}</span></div>`:''}
-              ${d.country?`<div style="display:flex;gap:8px;"><span style="font-size:11px;color:var(--t3);font-weight:600;width:120px;">Headquarters</span><span style="font-size:12px;color:var(--t1);font-weight:700;">${d.city||''} ${d.country}</span></div>`:''}
-              ${d.founded?`<div style="display:flex;gap:8px;"><span style="font-size:11px;color:var(--t3);font-weight:600;width:120px;">Founded</span><span style="font-size:12px;color:var(--t1);font-weight:700;">${d.founded}</span></div>`:''}
-              ${d.employees?`<div style="display:flex;gap:8px;"><span style="font-size:11px;color:var(--t3);font-weight:600;width:120px;">Employees</span><span style="font-size:12px;color:var(--t1);font-weight:700;">${d.employees.toLocaleString()}</span></div>`:''}
-              ${d.ceo?`<div style="display:flex;gap:8px;"><span style="font-size:11px;color:var(--t3);font-weight:600;width:120px;">CEO</span><span style="font-size:12px;color:var(--t1);font-weight:700;">${d.ceo}</span></div>`:''}
-              ${d.website?`<div style="display:flex;gap:8px;"><span style="font-size:11px;color:var(--t3);font-weight:600;width:120px;">Website</span><a href="${d.website}" target="_blank" style="font-size:12px;color:var(--cyan);font-weight:700;">${d.website}</a></div>`:''}
-            </div>
-          </div>
-          <!-- Financial Summary -->
-          <div style="background:var(--bg3);border:1px solid var(--b1);border-radius:10px;padding:16px;">
-            <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--cyan);margin-bottom:12px;">Latest Annual Financials</div>
-            <div style="display:grid;gap:8px;">
-              ${d.revenue?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Revenue</span><span style="font-size:12px;font-weight:700;color:var(--t1);font-family:var(--mono);">${fmt(d.revenue)}</span></div>`:''}
-              ${d.gross_profit?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Gross Profit</span><span style="font-size:12px;font-weight:700;color:var(--green);font-family:var(--mono);">${fmt(d.gross_profit)}</span></div>`:''}
-              ${d.operating_income?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Operating Income</span><span style="font-size:12px;font-weight:700;color:${d.operating_income>=0?'var(--green)':'var(--red)'};font-family:var(--mono);">${fmt(d.operating_income)}</span></div>`:''}
-              ${d.net_income?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Net Income</span><span style="font-size:12px;font-weight:700;color:${d.net_income>=0?'var(--green)':'var(--red)'};font-family:var(--mono);">${fmt(d.net_income)}</span></div>`:''}
-              <div style="border-top:1px solid var(--b1);margin:4px 0;"></div>
-              ${d.total_assets?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Total Assets</span><span style="font-size:12px;font-weight:700;color:var(--t1);font-family:var(--mono);">${fmt(d.total_assets)}</span></div>`:''}
-              ${d.total_debt?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Total Debt</span><span style="font-size:12px;font-weight:700;color:var(--red);font-family:var(--mono);">${fmt(d.total_debt)}</span></div>`:''}
-              ${d.cash?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Cash on Hand</span><span style="font-size:12px;font-weight:700;color:var(--cyan);font-family:var(--mono);">${fmt(d.cash)}</span></div>`:''}
-            </div>
-          </div>
-        </div>
+  // About: what the company does, and the basics
+  const desc=d.description||'';
+  const long=desc.length>600;
+  const about=`<div class="card co-card">
+      <div class="ctitle">About ${e(d.company_name||tick)}</div>
+      ${desc?`<p class="co-desc" id="co-desc">${e(long?desc.slice(0,600).replace(/\s+\S*$/,'')+'…':desc)}</p>${long?`<button type="button" class="hm-link co-more" onclick="coReadMore(this)">Read more</button>`:''}`:'<p class="co-desc co-dim">No description is available for this company.</p>'}
+      <div class="co-facts">
+        ${fact('Sector',d.sector&&e(d.sector))}${fact('Industry',d.industry&&e(d.industry))}
+        ${fact('Headquarters',d.address&&e(d.address))}${fact('CEO',d.ceo&&e(d.ceo))}
+        ${fact('Website',d.website&&`<a href="${e(d.website)}" target="_blank" rel="noopener noreferrer">${e(d.website.replace(/^https?:\/\/(www\.)?/,'').replace(/\/$/,''))}</a>`)}
+        ${fact('Phone',d.phone&&e(d.phone))}${fact('Market cap',d.market_cap&&money(d.market_cap))}
       </div>
+      ${d.executives&&d.executives.length?`<div class="co-sub">Key people</div><div class="co-execs">${d.executives.map(x=>`<div class="co-exec"><span class="co-v">${e(x.name)}</span><span class="co-k">${e(x.title||'')}</span></div>`).join('')}</div>`:''}
+    </div>`;
 
-      <!-- Shareholder Structure -->
-      <div style="margin-bottom:24px;">
-        <div class="inttitle">SHAREHOLDER STRUCTURE</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
-          <div style="background:var(--bg3);border:1px solid var(--b1);border-radius:10px;padding:16px;">
-            <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--cyan);margin-bottom:12px;">Ownership Breakdown</div>
-            <div style="display:grid;gap:12px;">
+  // The latest year's figures, and revenue and profit for the last few years
+  const yrs=(d.financial_years||[]).filter(y=>y.revenue!=null||y.net_income!=null);
+  const fin=d.fiscal_year_end?`<div class="card co-card">
+      <div class="ctitle">Latest Annual Financials</div>
+      <div class="co-note">Year ending ${e(day(d.fiscal_year_end))}</div>
+      ${line('Revenue',d.revenue)}${line('Gross profit',d.gross_profit)}${line('Operating income',d.operating_income,d.operating_income<0?'r':'')}${line('Net income',d.net_income,d.net_income<0?'r':'')}
+      <div class="co-rule"></div>
+      ${line('Total assets',d.total_assets)}${line('Total liabilities',d.total_liabilities)}${line('Shareholders\' equity',d.total_equity,d.total_equity<0?'r':'')}${line('Total debt',d.total_debt)}${line('Cash',d.cash)}
+      ${yrs.length>1?`<div class="co-sub">Year by year</div><div class="tw"><table class="co-t"><thead><tr><th>Year ending</th><th class="num">Revenue</th><th class="num">Net income</th></tr></thead><tbody>${
+        yrs.map(y=>`<tr><td>${e(day(y.period_ending))}</td><td class="num">${money(y.revenue)}</td><td class="num ${y.net_income<0?'r':''}">${money(y.net_income)}</td></tr>`).join('')}</tbody></table></div>`:''}
+    </div>`:`<div class="card co-card"><div class="ctitle">Latest Annual Financials</div><div class="co-none">Yearly figures aren't available for this company right now.</div></div>`;
 
-              <!-- Within Company — Insiders -->
-              <div style="border-bottom:1px solid var(--b1);padding-bottom:10px;">
-                <div style="font-size:10px;font-weight:800;color:var(--t2);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Within Company (Insiders)</div>
-                ${d.insider_pct!=null?`
-                <div style="margin-bottom:6px;">
-                  <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
-                    <span style="font-size:12px;color:var(--t2);">CEO, Directors & Employees</span>
-                    <span style="font-size:12px;font-weight:800;color:var(--t1);">${pct(d.insider_pct)}</span>
-                  </div>
-                  <div style="background:var(--bg2);border-radius:4px;height:6px;"><div style="background:#c0cce0;border-radius:4px;height:100%;width:${Math.min(d.insider_pct*100,100)}%;"></div></div>
-                  ${d.shares_outstanding?`<div style="font-size:10px;color:var(--t3);margin-top:3px;">${((d.insider_pct||0)*d.shares_outstanding/1e6).toFixed(1)}M shares</div>`:''}
-                </div>`:'<div style="font-size:12px;color:var(--t3);">Data not available</div>'}
-              </div>
+  // Who owns it
+  const bar=(label,sub,v,shade)=>v==null?'':`<div class="co-own"><div class="co-own-top"><span><span class="co-v">${label}</span><span class="co-k">${sub}</span></span><span class="co-v">${pct(v)}</span></div><div class="co-bar"><i style="width:${Math.max(0,Math.min(v*100,100))}%;background:${shade}"></i></div></div>`;
+  const pos=d.positions||{},ph=k=>pos[k]&&pos[k].holders!=null?Math.round(pos[k].holders).toLocaleString('en-US'):null;
+  const moves=[['Increased Positions','bought more'],['Decreased Positions','sold some'],['New Positions','bought for the first time'],['Sold Out Positions','sold all their shares']].filter(([k])=>ph(k));
+  const owners=`<div class="card co-card">
+      <div class="ctitle">Who Owns It</div>
+      ${bar('Institutions','Funds, banks and other large investors',d.institution_pct,'#c0cce0')}
+      ${bar('Insiders','Directors, executives and employees',d.insider_pct,'#8a94a6')}
+      ${bar('Everyone else','Individual investors and others',d.public_float_pct,'#4b5565')}
+      ${d.institution_pct==null&&d.insider_pct==null?'<div class="co-none">Ownership figures aren\'t available for this company right now.</div>':''}
+      <div class="co-rule"></div>
+      ${d.shares_outstanding?`<div class="co-line"><span class="co-k">Shares outstanding</span><span class="co-v">${shares(d.shares_outstanding)}</span></div>`:''}
+      ${d.holders_count?`<div class="co-line"><span class="co-k">Institutions holding shares</span><span class="co-v">${Math.round(d.holders_count).toLocaleString('en-US')}</span></div>`:''}
+      ${d.holdings_value?`<div class="co-line"><span class="co-k">Value they hold</span><span class="co-v">${money(d.holdings_value)}</span></div>`:''}
+      ${moves.length?`<div class="co-sub">Last quarter</div><div class="co-moves">${moves.map(([k,l])=>`<div><span class="co-v">${ph(k)}</span> <span class="co-k">${l}</span></div>`).join('')}</div>`:''}
+    </div>`;
 
-              <!-- Outside Company — Institutional -->
-              <div style="border-bottom:1px solid var(--b1);padding-bottom:10px;">
-                <div style="font-size:10px;font-weight:800;color:var(--blue);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Outside Company (Institutional)</div>
-                ${d.institution_pct!=null?`
-                <div style="margin-bottom:6px;">
-                  <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
-                    <span style="font-size:12px;color:var(--t2);">Funds, Banks & Large Investors</span>
-                    <span style="font-size:12px;font-weight:800;color:var(--blue);">${pct(d.institution_pct)}</span>
-                  </div>
-                  <div style="background:var(--bg2);border-radius:4px;height:6px;"><div style="background:var(--blue);border-radius:4px;height:100%;width:${Math.min(d.institution_pct*100,100)}%;"></div></div>
-                  ${d.shares_outstanding?`<div style="font-size:10px;color:var(--t3);margin-top:3px;">${((d.institution_pct||0)*d.shares_outstanding/1e6).toFixed(1)}M shares</div>`:''}
-                </div>`:'<div style="font-size:12px;color:var(--t3);">Data not available</div>'}
-              </div>
+  const top=(d.top_holders||[]);
+  const holders=`<div class="card co-card">
+      <div class="ctitle">Top Institutional Holders</div>
+      ${top.length?`<div class="tw"><table class="co-t"><thead><tr><th>Holder</th><th class="num">Of the company</th><th class="num">Shares</th><th class="num">Value</th><th class="num">Change</th></tr></thead><tbody>${
+        top.map(h=>`<tr><td class="co-holder">${e(h.name)}</td><td class="num">${pct(h.pct_held,2)}</td><td class="num">${shares(h.shares)}</td><td class="num">${money(h.value)}</td><td class="num ${gc(h.change)}">${h.change==null?'--':h.change===0?'No change':(h.change>0?'+':'−')+shares(Math.abs(h.change))}</td></tr>`).join('')}</tbody></table></div>
+      <div class="co-note">From the holders' own quarterly filings with the SEC (form 13F)${d.holders_as_of?`, latest ${e(day(d.holders_as_of))}`:''}. Source: Nasdaq.</div>`
+      :'<div class="co-none">The list of holders isn\'t available for this company right now.</div>'}
+    </div>`;
 
-              <!-- Public — Retail Investors -->
-              <div>
-                <div style="font-size:10px;font-weight:800;color:var(--green);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Public (Retail Investors)</div>
-                ${d.public_float_pct!=null?`
-                <div style="margin-bottom:6px;">
-                  <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
-                    <span style="font-size:12px;color:var(--t2);">General Public & Small Investors</span>
-                    <span style="font-size:12px;font-weight:800;color:var(--green);">${pct(d.public_float_pct)}</span>
-                  </div>
-                  <div style="background:var(--bg2);border-radius:4px;height:6px;"><div style="background:var(--green);border-radius:4px;height:100%;width:${Math.min(d.public_float_pct*100,100)}%;"></div></div>
-                  ${d.float_shares?`<div style="font-size:10px;color:var(--t3);margin-top:3px;">${(d.float_shares/1e6).toFixed(1)}M shares in float</div>`:''}
-                </div>`:'<div style="font-size:12px;color:var(--t3);">Data not available</div>'}
-              </div>
-
-              <!-- Total Shares -->
-              ${d.shares_outstanding?`
-              <div style="border-top:1px solid var(--b1);padding-top:8px;display:flex;justify-content:space-between;">
-                <span style="font-size:12px;color:var(--t3);">Total Shares Outstanding</span>
-                <span style="font-size:12px;font-weight:700;color:var(--t1);font-family:var(--mono);">${(d.shares_outstanding/1e6).toFixed(1)}M</span>
-              </div>`:''}
-            </div>
-          </div>
-
-          <!-- Top Institutional Holders -->
-          <div style="background:var(--bg3);border:1px solid var(--b1);border-radius:10px;padding:16px;">
-            <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--t1);margin-bottom:12px;">Top Institutional Holders</div>
-            ${d.top_holders && d.top_holders.length ? `
-              <div style="display:grid;gap:10px;">
-                ${d.top_holders.slice(0,8).map((h,i)=>`
-                  <div>
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
-                      <span style="font-size:11px;color:var(--t2);font-weight:600;flex:1;">${h.name}</span>
-                      <span style="font-size:11px;font-weight:800;color:var(--cyan);font-family:var(--mono);margin-left:8px;">${h.pct_held!=null?(h.pct_held*100).toFixed(2)+'%':'--'}</span>
-                    </div>
-                    <div style="background:var(--bg2);border-radius:3px;height:4px;"><div style="background:var(--cyan);opacity:${1-i*0.1};border-radius:3px;height:100%;width:${h.pct_held!=null?Math.min(h.pct_held*100*5,100):0}%;"></div></div>
-                    ${h.shares?`<div style="font-size:10px;color:var(--t3);margin-top:2px;">${(h.shares/1e6).toFixed(1)}M shares</div>`:''}
-                  </div>`).join('')}
-              </div>` : '<div style="color:var(--t3);font-size:12px;">No holder data available</div>'}
-          </div>
-        </div>
-      </div>`;
-  } catch(e){
-    wrap.innerHTML=`<div style="color:var(--t3);padding:20px;">Error loading company data: ${e.message}</div>`;
-  }
+  coFullDesc=desc;
+  wrap.innerHTML=`<div class="co-grid">${about}${fin}</div><div class="co-grid">${owners}${holders}</div>`;
 }
+let coFullDesc='';
+/** "Read more" under a long description: the whole of it. */
+function coReadMore(btn){const p=btn.previousElementSibling;if(p)p.textContent=coFullDesc;btn.remove();}
 
 async function loadSummary(){
   const d=await api('/api/market/summary');if(!d)return;
@@ -4867,7 +4849,7 @@ async function openStock(ticker){
   document.getElementById('fs-px').className='fspx '+(pct>=0?'g':'r');
   document.getElementById('fs-chg').textContent=pct!=null?(pct>=0?'▲ +':'▼ ')+f2(pct)+'%':'--';
   document.getElementById('fs-chg').className='fschg '+(pct>=0?'g':'r');
-  document.getElementById('fs-name').textContent=(d.company_name||'')+(d.sector?' · '+d.sector:'')+(d.industry?' · '+d.industry:'');
+  document.getElementById('fs-name').innerHTML=(d.company_name?'<span class="fs-co">'+escapeHtml(d.company_name)+'</span>':'')+escapeHtml((d.sector?' · '+d.sector:'')+(d.industry?' · '+d.industry:''));   // the name in bold
   document.getElementById('fs-badges').innerHTML=mkRat(d.analyst_rating);
   // Load company logo via Clearbit
   const logoEl = document.getElementById('fs-logo');
