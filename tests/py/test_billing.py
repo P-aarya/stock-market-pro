@@ -43,6 +43,7 @@ class FakeStripe:
         self.fail_listing = None                      # an exception raised the next time subscriptions are listed
         self.cancel_fails = None
         self.gone = set()                             # customers that no longer exist at Stripe (deleted there, or made under the other keys)
+        self.idem = {}                                # idempotency key -> the first answer, which Stripe repeats for 24 hours (deleted customer or not)
         self.Webhook = stripe.Webhook
         me = self
 
@@ -59,8 +60,13 @@ class FakeStripe:
             @staticmethod
             def create(**kw):
                 record("Customer.create", kw)
+                key = kw.get("idempotency_key")
+                if key in me.idem:
+                    return me.idem[key]
                 made = {"id": f"cus_{len(me.customers) + 1}", **kw}
                 me.customers.append(made)
+                if key:
+                    me.idem[key] = made
                 return made
 
         class Price:
@@ -650,6 +656,35 @@ class ACustomerThatIsGone(BillingCase):
         self.fake.cancel_fails = gone
         self.assertEqual(c.post("/api/profile/delete", json={"password": PW}, headers=FETCH).status_code, 200)
         self.assertEqual(auth.store.users[uid]["status"], "deleted")
+
+    def test_stripe_repeating_an_old_answer_for_a_key_that_names_a_deleted_customer_is_not_a_dead_end(self):
+        """Found by the owner on their own computer: Stripe answers a key it saw in the last 24 hours with the first answer, even when that
+        customer has been deleted. The dev server forgets its accounts when it restarts, so the same account asked with the same key again."""
+        uid, c = self.person()
+        self.buy(c, 3)                                            # cus_1, made with the account's key
+        self.fake.gone.add("cus_1")
+        self.buy(c, 3)                                            # cus_2 replaces it
+        self.fake.gone.add("cus_2")
+        auth.store.subscriptions.clear()                          # the server forgot this account's row: same account, same key
+        r = self.buy(c, 3)
+        self.assertEqual((r.status_code, r.json()["status"]), (200, "success"))
+        self.assertEqual(auth.store.get_subscription(uid)["stripe_customer_id"], "cus_3")
+
+    def test_a_replacement_customer_never_reuses_a_key(self):
+        uid, c = self.person()
+        self.buy(c, 3); self.fake.gone.add("cus_1")
+        self.buy(c, 3); self.fake.gone.add("cus_2")
+        self.buy(c, 3)
+        keys = [k["idempotency_key"] for k in self.fake.asked("Customer.create")]
+        self.assertEqual(len(keys), len(set(keys)))
+
+    def test_two_requests_finding_the_customer_gone_make_only_one_new_one(self):
+        uid, c = self.person()
+        self.buy(c, 3); self.fake.gone.add("cus_1")
+        user = auth.store.get(uid)
+        first, second = billing._replace_customer(self.fake, user, "cus_1"), billing._replace_customer(self.fake, user, "cus_1")
+        self.assertEqual((first, second), ("cus_2", "cus_2"))
+        self.assertEqual(len(self.fake.asked("Customer.create")), 2)                 # the first one and one replacement, not a third
 
     def test_other_stripe_errors_are_still_errors(self):
         uid, c = self.person()

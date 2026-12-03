@@ -26,6 +26,7 @@ import os
 import re
 import threading
 import time
+import uuid
 
 import auth
 import tiers
@@ -174,18 +175,22 @@ def _check_plan(user, level):
     return plan
 
 
+_replace_lock = threading.Lock()
+
+
 def _missing(e, param="") -> bool:
     """True when Stripe says something we hold an id for does not exist: deleted at Stripe, or made under the other set of keys
     (test mode and live mode are separate worlds, so every customer saved while testing is unknown once the live keys are used)."""
     return getattr(e, "code", "") == "resource_missing" and param in str(getattr(e, "param", "") or "")
 
 
-def _make_customer(sdk, user, replacing=None) -> str:
-    # The key makes a double click (or two servers) share one customer. A replacement needs its own key: reusing the first one
-    # would hand back the customer that is gone.
-    again = f"-after-{replacing}" if replacing else ""
+def _make_customer(sdk, user, replacing=False) -> str:
+    # The key makes a double click (or two servers) share one customer. Stripe answers a key it has seen in the last 24 hours with
+    # the FIRST answer, even if that customer has since been deleted, so a replacement must never reuse a key: it gets a one-off one
+    # (the library repeats the same key if it has to retry this one call, which is all the key is needed for here).
+    key = f"aymetrix-customer-{user['id']}-{hashlib.sha1(user['email'].encode()).hexdigest()[:10]}"
     made = _d(sdk.Customer.create(email=user["email"], metadata={"user_id": str(user["id"])},
-                                  idempotency_key=f"aymetrix-customer-{user['id']}-{hashlib.sha1(user['email'].encode()).hexdigest()[:10]}{again}"))
+                                  idempotency_key=f"{key}-again-{uuid.uuid4().hex[:12]}" if replacing else key))
     return made["id"]
 
 
@@ -205,14 +210,18 @@ def _customer_id(sdk, user):
 def _replace_customer(sdk, user, gone) -> str:
     """The customer we kept for this account no longer exists at Stripe, so whatever plan it carried is over (the account goes back
     to the plan it had before paying) and the account starts again with a new customer."""
-    log.warning("Stripe customer %s no longer exists; starting a new one for account %s", gone, user["id"])
-    sync_customer(gone)
-    fresh = auth.store.get(user["id"]) or user
-    customer = _make_customer(sdk, fresh, replacing=gone)
-    auth.store.save_subscription(user["id"], {"stripe_customer_id": customer, "stripe_subscription_id": None, "status": "none", "granted": 0, "tier": None,
-                                              "cancel_at_period_end": 0, "current_period_end": None,
-                                              "base_tier": tiers.resolve(fresh.get("tier")).level}, int(time.time()))
-    return customer
+    with _replace_lock:                                          # two requests finding it gone at once must not make two customers
+        row = auth.store.get_subscription(user["id"])
+        if row and row["stripe_customer_id"] != gone:
+            return row["stripe_customer_id"]                     # the other request already did it
+        log.warning("Stripe customer %s no longer exists; starting a new one for account %s", gone, user["id"])
+        sync_customer(gone)
+        fresh = auth.store.get(user["id"]) or user
+        customer = _make_customer(sdk, fresh, replacing=True)
+        auth.store.save_subscription(user["id"], {"stripe_customer_id": customer, "stripe_subscription_id": None, "status": "none", "granted": 0, "tier": None,
+                                                  "cancel_at_period_end": 0, "current_period_end": None,
+                                                  "base_tier": tiers.resolve(fresh.get("tier")).level}, int(time.time()))
+        return customer
 
 
 def start_checkout(user_id, level, base_url) -> str:
