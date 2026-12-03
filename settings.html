@@ -10,7 +10,7 @@
 <title>Settings · Aymetrix</title>
 <style>
 :root{--bg0:#050508;--bg1:#08080e;--bg2:#0c0c16;--bg3:#10101e;--b1:#1c1c30;--b2:#252540;--blue:#4f8ef7;--cyan:#00d4ff;--green:#00e676;--red:#ff4444;--yellow:#ffc800;--gold:#F5A623;
-  --t1:#fff;--t2:#c0cce0;--t3:#7d8da3;--mono:'JetBrains Mono',ui-monospace,monospace;--sans:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+  --t1:#fff;--t2:#c0cce0;--t3:#7d8da3;--mono:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;--sans:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
 *{box-sizing:border-box;margin:0;padding:0}
 html{-webkit-text-size-adjust:100%}
 body{background:var(--bg0);color:var(--t1);font:14px/1.45 var(--sans);min-height:100vh;min-height:100dvh}
@@ -170,6 +170,10 @@ input[type=email]{width:100%;padding:11px 12px;border-radius:9px;border:1px soli
 }
 @media(max-width:560px){.sec-btn svg{display:none}.about-list{grid-template-columns:minmax(0,1fr);gap:2px}.about-list dd{margin-bottom:12px}}
 @media(max-width:380px){.brand small{display:none}}
+/* Plain text everywhere, as on the dashboard: nothing is bold except a KPI card's main number. The logo, the top bar and a
+   button's own label keep their weight. */
+body{font-variant-numeric:tabular-nums;}
+:where(body *:not(.top):not(.top *):not(button):not(select)){font-weight:400!important;}   /* :where() adds no weight to the selector, so the bold rules below win */
 </style>
 </head>
 <body>

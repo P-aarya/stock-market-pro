@@ -35,6 +35,7 @@ import auth
 import auth_pages
 import mailer
 import billing
+import index_members
 import support
 import tiers
 
@@ -722,7 +723,7 @@ def _shared_json(key, build):
             data = build()
             body = JSONResponse(jsonable_encoder(data)).body
             if data:                  # an empty answer (a database hiccup) is not kept
-                if len(_shared) >= 8:
+                if len(_shared) >= 12:
                     _shared.clear()
                 _shared[key] = (time.time(), body)
     return Response(content=body, media_type="application/json")
@@ -1584,6 +1585,46 @@ def get_stocks_batch(tickers: str = ""):
     except Exception as e:
         print(f"Batch error: {e}")
         return []
+
+@app.get("/api/market/index-levels")
+def get_index_levels():
+    """The S&P 500, Nasdaq 100, Dow Jones and Russell 2000 today, for the cards at the top of Home and the Market tab (index_members.py)."""
+    def funds():
+        rows = query("SELECT ticker,current_price,price_change,price_change_pct FROM stocks_live WHERE ticker IN ('SPY','QQQ','DIA','IWM') "
+                     "AND current_price IS NOT NULL")
+        return {r["ticker"]: (r["current_price"], r["price_change"], r["price_change_pct"]) for r in rows}
+    return {"indices": index_members.levels(yf, funds)}
+
+
+@app.get("/api/market/index/{key}")
+def get_index(key: str):
+    """One index's stocks with today's prices, how many are up and down, and its sectors. The Russell 2000 has no list (index_members.py)."""
+    key = key.lower()
+    if key not in index_members.INDEXES:
+        return agent_error(404, "There is no such index.")
+    name, symbol, fund = index_members.INDEXES[key]
+
+    def build():
+        tickers = index_members.members(key)
+        out = {"key": key, "name": name, "symbol": symbol, "as_of": index_members.AS_OF, "has_list": tickers is not None,
+               "in_index": len(tickers or []), "stocks": [], "summary": index_members.summary([]), "sectors": []}
+        if not tickers:
+            return out
+        marks = ",".join(["%s"] * len(tickers))
+        rows = query(f"SELECT ticker,company_name,sector,current_price,price_change_pct,market_cap FROM stocks_live "
+                     f"WHERE ticker IN ({marks}) AND current_price IS NOT NULL ORDER BY market_cap DESC", tickers)
+        if not rows:                       # a database hiccup: an empty answer, which is not kept, so the next visit asks again
+            return {}
+        sectors = {}
+        for r in rows:
+            if r.get("price_change_pct") is not None:
+                sectors.setdefault(r.get("sector") or "Other", []).append(r["price_change_pct"])
+        out.update(stocks=rows, summary=index_members.summary(rows),
+                   sectors=sorted(({"sector": k, "count": len(v), "avg_change_pct": round(sum(v) / len(v), 2)} for k, v in sectors.items()),
+                                  key=lambda x: -x["count"]))
+        return out
+    return _shared_json(("index", key), build)
+
 
 @app.get("/api/market/indices")
 def get_indices():

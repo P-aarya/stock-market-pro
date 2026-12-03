@@ -17,17 +17,17 @@
 <title>Aymetrix — by AYEIM Ventures</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
 :root{
   --bg0:#050508;--bg1:#08080e;--bg2:#0c0c16;--bg3:#10101e;--bg4:#141426;
   --b1:#1c1c30;--b2:#252540;--b3:#2e2e50;
   --blue:#4f8ef7;--cyan:#00d4ff;--green:#00e676;--red:#ff4444;
   --yellow:#ffc800;--purple:#a55eea;--orange:#ff6b35;--pink:#ff4fa3;
   --t1:#ffffff;--t2:#c0cce0;--t3:#58697a;--t4:#2a3545;
-  --mono:'JetBrains Mono',monospace;--sans:'Inter',sans-serif;
+  --mono:'Inter',system-ui,sans-serif;--sans:'Inter',system-ui,sans-serif;   /* one clean font everywhere; numbers line up (tabular figures, on body) */
 }
 *{margin:0;padding:0;box-sizing:border-box;}
-body{background:var(--bg0);color:var(--t1);font-family:var(--sans);min-height:100vh;overflow-x:hidden;}
+body{background:var(--bg0);color:var(--t1);font-family:var(--sans);font-variant-numeric:tabular-nums;min-height:100vh;overflow-x:hidden;}
 
 .nav{background:var(--bg1);border-bottom:1px solid var(--b1);padding:0 28px;display:flex;align-items:center;justify-content:space-between;height:62px;position:sticky;top:0;z-index:200;}
 .brand{display:flex;align-items:center;gap:12px;}
@@ -130,17 +130,54 @@ body{background:var(--bg0);color:var(--t1);font-family:var(--sans);min-height:10
 .txrow{align-items:stretch;} /* Transactions: cards in a row share one height, no gaps */
 .g31{display:grid;grid-template-columns:3fr 1fr;gap:12px;margin-bottom:16px;align-items:start;}
 
-.sc{background:var(--bg2);border:1px solid var(--b1);border-radius:11px;padding:11px 16px;border-top:2px solid var(--sc-t,var(--blue));
+.sc{background:var(--bg2);border:1px solid var(--b1);border-radius:11px;padding:11px 16px;
     display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:12px;}
 .sc-l{grid-column:1/-1;font-size:10px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:1.2px;margin-bottom:6px;}
 .sc-v{font-size:22px;font-weight:900;font-family:var(--mono);letter-spacing:-1px;line-height:1.1;white-space:nowrap;}
 .sc-s{font-size:11px;font-weight:600;color:var(--t3);text-align:right;min-width:0;}
 
-.ic{background:var(--bg2);border:1px solid var(--b1);border-radius:11px;padding:11px 16px;border-left:3px solid var(--ic-c,var(--blue));
+.ic{background:var(--bg2);border:1px solid var(--b1);border-radius:11px;padding:11px 16px;
     display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:10px;}
 .ic-n{grid-column:1/-1;font-size:10px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:1px;margin-bottom:5px;}
 .ic-v{font-size:20px;font-weight:900;font-family:var(--mono);white-space:nowrap;}
 .ic-c{font-size:12px;font-weight:700;font-family:var(--mono);text-align:right;min-width:0;}
+/* KPI cards are plain: one thin grey border, white figures; only up (green) and down (red) are coloured */
+.sc-v.b,.sc-v.c,.sc-v.y,.sc-v.p,.ic-v.b,.ic-v.c,.ic-v.y,.ic-v.p{color:var(--t1)!important;}
+/* The index cards (Home and the Market tab): a whole card is a button that opens the index */
+.idx-card{font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%;transition:border-color .12s,background .12s;}
+.idx-card:hover{border-color:var(--b2);background:var(--bg3);}
+.idx-card:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
+.idx-card .ic-n{text-transform:none;letter-spacing:.2px;font-size:12px;color:var(--t2);}
+.idx-fund{color:var(--t3);font-weight:600;font-size:10.5px;}
+.ic-s{grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;margin-top:4px;font-size:11px;font-weight:600;color:var(--t3);}
+.idx-go{white-space:nowrap;}
+.idx-card:hover .idx-go{color:var(--t1);}
+/* One index, open in place of the Market tab */
+.idx-view{margin-bottom:16px;}
+.idx-back{background:none;border:0;color:var(--t2);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:4px 2px;margin-bottom:10px;}
+.idx-back:hover{color:var(--t1);text-decoration:underline;}
+.idx-head-card{margin-bottom:16px;display:flex;flex-direction:column;}
+.idx-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px;}
+.idx-name{margin:0 0 4px;font-size:18px;font-weight:800;}
+.idx-lvl{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;}
+#iv-level{font-size:26px;font-weight:800;letter-spacing:-.5px;font-variant-numeric:tabular-nums;}
+.idx-chg{font-size:13px;font-weight:700;white-space:pre;}
+.idx-note{margin-top:4px;font-size:12px;color:var(--t3);}
+.idx-per{display:flex;gap:3px;background:var(--bg3);border:1px solid var(--b1);border-radius:8px;padding:3px;}
+.idx-per button{background:none;border:0;color:var(--t3);font:inherit;font-size:12px;font-weight:700;padding:5px 10px;border-radius:6px;cursor:pointer;}
+.idx-per button.on{background:var(--bg2);color:var(--t1);}
+.idx-chart-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--t3);font-size:13px;}
+.idx-chart-msg[hidden]{display:none;}
+.idx-secs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;}
+.idx-sec{background:var(--bg3);border:1px solid var(--b1);border-radius:9px;padding:9px 11px;}
+.idx-sec-n{font-size:12px;font-weight:700;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.idx-sec-v{font-size:16px;font-weight:800;margin-top:2px;}
+.idx-sec-c{font-size:11px;color:var(--t3);}
+.idx-sort{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0;white-space:nowrap;}
+.idx-t td.idx-co{color:var(--t2);font-weight:600;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.idx-t td.idx-sc{font-size:11px;color:var(--t3);font-weight:600;white-space:nowrap;}
+.idx-foot{margin-top:8px;font-size:11px;color:var(--t3);}
+@media(max-width:560px){.idx-t th:nth-child(3),.idx-t td:nth-child(3),.idx-t th:nth-child(6),.idx-t td:nth-child(6){display:none}}
 
 .card{background:var(--bg2);border:1px solid var(--b1);border-radius:11px;padding:16px;overflow:hidden;}
 .chdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px;}
@@ -178,6 +215,7 @@ body{background:var(--bg0);color:var(--t1);font-family:var(--sans);min-height:10
 .by{background:rgba(255,200,0,0.1);color:#ffc800;border:1px solid rgba(255,200,0,0.2);}
 .bp{background:rgba(165,94,234,0.1);color:#a55eea;border:1px solid rgba(165,94,234,0.2);}
 .bc{background:rgba(0,212,255,0.1);color:#00d4ff;border:1px solid rgba(0,212,255,0.2);}
+.bn{background:rgba(192,204,224,0.08);color:#c0cce0;border:1px solid rgba(192,204,224,0.2);}   /* neutral: hold, n/a */
 
 .tw{overflow-x:auto;}
 table{width:100%;border-collapse:collapse;font-size:13px;}
@@ -352,7 +390,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
 .btns{background:var(--green);color:#000;}
 .btns:hover{background:#00c45a;}
 
-.disclaimer{background:rgba(255,200,0,0.05);border:1px solid rgba(255,200,0,0.15);border-radius:8px;padding:10px 16px;font-size:11px;font-weight:600;color:var(--t3);margin-top:18px;text-align:center;}
+.disclaimer{background:var(--bg2);border:1px solid var(--b1);border-radius:8px;padding:10px 16px;font-size:11px;font-weight:600;color:var(--t3);margin-top:18px;text-align:center;}
 .info-note{font-size:11px;font-weight:600;color:var(--t3);padding:8px 12px;background:var(--bg3);border-radius:7px;border-left:3px solid var(--cyan);margin-bottom:12px;}
 
 ::-webkit-scrollbar{width:5px;height:5px;}
@@ -600,6 +638,15 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
 .prof-banner{margin-bottom:14px;border-left-color:var(--green);font-size:13px}
 @media(max-width:900px){.plans-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:700px){.prof-grid,.plans-grid,.prof-incl .plan-perks{grid-template-columns:1fr}}
+@media(max-width:1100px){:is(#page-market,#page-home) .g4.idx-row,#page-market #iv-body .g4{grid-template-columns:repeat(2,minmax(0,1fr));}}
+.idx-card .ic-c{white-space:nowrap;}
+@media(max-width:560px){.idx-card{grid-template-columns:minmax(0,1fr);padding:11px 12px}.idx-card .ic-v{font-size:19px}.idx-card .ic-c{text-align:left;margin-top:2px}.idx-go{display:none}}
+@media(max-width:380px){.idx-card .ic-v{font-size:17px}}
+/* Plain text everywhere: nothing is bold except the main number of a KPI card (and the index cards, which are KPI cards too) and
+   the price next to the name in the stock window. The logo and menu (.nav) keep their weight, and so does a button's own label. */
+:where(body *:not(.nav):not(.nav *):not(button):not(select)){font-weight:400!important;}   /* :where() adds no weight to the selector, so the bold rules below win */
+.sc-v,.ic-v,#iv-level,.fin-kv,.prof-val,.gscore,#fs-px{font-weight:800!important;}
+.fsm .sc-v,.fsm .ic-v,.fsm .gscore,.fsm .fin-kv{font-weight:400!important;}   /* the stock window: only its price is bold */
 </style>
 </head>
 <body>
@@ -652,6 +699,9 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
 <!-- ═══════════ HOME PAGE: a quick look at everything (view only; changes are made in each tab) ═══════════ -->
 <div class="page on" id="page-home">
 
+  <!-- The four US indices today: the first thing on Home. A card opens that index on the Market tab. -->
+  <div class="g4 idx-row" id="h-idx" aria-label="US indices today"></div>
+
   <!-- Portfolio: the four summary numbers -->
   <div class="card hm-sec">
     <div class="chdr"><div class="ctitle">Your Portfolio</div><button class="hm-link" type="button" onclick="goTab('portfolio')">View portfolio →</button></div>
@@ -671,78 +721,6 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
     <div class="card">
       <div class="chdr"><div class="ctitle">Most Active</div></div>
       <div class="tw"><table class="gltable hm-gl"><thead><tr><th>Ticker</th><th>Company</th><th>Price</th><th>Volume</th></tr></thead><tbody id="h-tb-a"><tr><td colspan="4"><div class="load"><div class="spin"></div>Loading...</div></td></tr></tbody></table></div>
-    </div>
-  </div>
-
-  <!-- The same charts as the Market tab -->
-  <div class="g3">
-    <div class="card chartcard">
-      <div class="chdr"><div class="ctitle">Market Sentiment</div></div>
-      <div class="gauge">
-        <div class="gscore" id="h-g-score" style="color:var(--t1)">--</div>
-        <div class="glabel" id="h-g-label" style="color:var(--t1)">Loading...</div>
-        <div style="font-size:9px;color:var(--t3);font-weight:600;margin-top:2px">RSI + Breadth Index</div>
-        <div class="gbar"><div class="gneedle" id="h-g-needle" style="left:50%"></div></div>
-        <div style="display:flex;justify-content:space-between;width:100%;margin-top:4px">
-          <span style="font-size:9px;font-weight:700;color:var(--red)">Fear</span>
-          <span style="font-size:9px;font-weight:700;color:var(--green)">Greed</span>
-        </div>
-        <div class="gstats">
-          <div class="gstat"><div class="gstat-l">Score</div><div class="gstat-v" id="h-g-score2">--</div></div>
-          <div class="gstat"><div class="gstat-l">Avg RSI</div><div class="gstat-v" id="h-g-rsi">--</div></div>
-          <div class="gstat"><div class="gstat-l">Avg Chg</div><div class="gstat-v" id="h-g-chg">--</div></div>
-        </div>
-      </div>
-    </div>
-    <div class="card">
-      <div class="chdr"><div class="ctitle">RSI Distribution — Overbought/Oversold</div></div>
-      <div class="chbox" style="--chmin:210px"><canvas id="h-rsi-d"></canvas></div>
-    </div>
-    <div class="card">
-      <div class="chdr"><div class="ctitle">P/E Ratio vs Market Cap</div></div>
-      <div class="chbox" style="--chmin:210px"><canvas id="h-pe-c"></canvas></div>
-    </div>
-  </div>
-
-  <div class="g3">
-    <div class="card">
-      <div class="chdr"><div class="ctitle">Top 10 by Market Cap</div></div>
-      <div class="chbox" style="--chmin:260px"><canvas id="h-mktcap-c"></canvas></div>
-    </div>
-    <div class="card">
-      <div class="chdr"><div class="ctitle">Sector Cap Split</div></div>
-      <div class="chbox" style="--chmin:260px"><canvas id="h-sec-donut"></canvas></div>
-    </div>
-    <div class="card">
-      <div class="chdr"><div class="ctitle">52-Week High/Low Proximity — Where Are Stocks Now?</div></div>
-      <div class="chbox" style="--chmin:260px"><canvas id="h-w52-c"></canvas></div>
-    </div>
-  </div>
-
-  <div class="g3">
-    <div class="card">
-      <div class="chdr"><div class="ctitle">Most Volatile Stocks — Click to View</div></div>
-      <div class="chbox" style="--chmin:200px"><canvas id="h-vol-c"></canvas></div>
-    </div>
-    <div class="card">
-      <div class="chdr"><div class="ctitle">Top Dividend Yield Leaders — Click to View</div></div>
-      <div class="chbox" style="--chmin:200px"><canvas id="h-div-c"></canvas></div>
-    </div>
-    <div class="card hm-last">
-      <div class="chdr"><div class="ctitle">Volume Spikes — Unusual Activity Today</div></div>
-      <div class="chbox" style="--chmin:200px"><canvas id="h-vspike-c"></canvas></div>
-    </div>
-  </div>
-
-  <!-- Sector heatmap and analyst upside, side by side -->
-  <div class="g2 hm-pair">
-    <div class="card chartcard">
-      <div class="chdr"><div class="ctitle">Sector Performance Heatmap — Today's Change %</div></div>
-      <div id="h-heatmap-wrap" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:5px;align-content:start"></div>
-    </div>
-    <div class="card chartcard">
-      <div class="chdr"><div class="ctitle">Top Stocks by Analyst Upside Potential</div></div>
-      <div class="chbox" style="--chmin:240px"><canvas id="h-upside-c"></canvas></div>
     </div>
   </div>
 
@@ -788,11 +766,104 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
       <button class="rv-arrow r" type="button" aria-label="Scroll right" onclick="scrollRow('hnw',1)">›</button>
     </div>
   </div>
+  <!-- The charts: the same as the Market tab's, last on Home -->
+  <div class="g3">
+    <div class="card chartcard">
+      <div class="chdr"><div class="ctitle">Market Sentiment</div></div>
+      <div class="gauge">
+        <div class="gscore" id="h-g-score" style="color:var(--t1)">--</div>
+        <div class="glabel" id="h-g-label" style="color:var(--t1)">Loading...</div>
+        <div style="font-size:9px;color:var(--t3);font-weight:600;margin-top:2px">RSI + Breadth Index</div>
+        <div class="gbar"><div class="gneedle" id="h-g-needle" style="left:50%"></div></div>
+        <div style="display:flex;justify-content:space-between;width:100%;margin-top:4px">
+          <span style="font-size:9px;font-weight:700;color:var(--red)">Fear</span>
+          <span style="font-size:9px;font-weight:700;color:var(--green)">Greed</span>
+        </div>
+        <div class="gstats">
+          <div class="gstat"><div class="gstat-l">Score</div><div class="gstat-v" id="h-g-score2">--</div></div>
+          <div class="gstat"><div class="gstat-l">Avg RSI</div><div class="gstat-v" id="h-g-rsi">--</div></div>
+          <div class="gstat"><div class="gstat-l">Avg Chg</div><div class="gstat-v" id="h-g-chg">--</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="chdr"><div class="ctitle">RSI Spread</div></div>
+      <div class="chbox" style="--chmin:210px"><canvas id="h-rsi-d"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="chdr"><div class="ctitle">P/E Ratio vs Market Cap</div></div>
+      <div class="chbox" style="--chmin:210px"><canvas id="h-pe-c"></canvas></div>
+    </div>
+  </div>
+
+  <div class="g3">
+    <div class="card">
+      <div class="chdr"><div class="ctitle">Top 10 by Market Cap</div></div>
+      <div class="chbox" style="--chmin:260px"><canvas id="h-mktcap-c"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="chdr"><div class="ctitle">Sector Cap Split</div></div>
+      <div class="chbox" style="--chmin:260px"><canvas id="h-sec-donut"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="chdr"><div class="ctitle">52-Week Range</div></div>
+      <div class="chbox" style="--chmin:260px"><canvas id="h-w52-c"></canvas></div>
+    </div>
+  </div>
+
+  <div class="g3">
+    <div class="card">
+      <div class="chdr"><div class="ctitle">Most Volatile</div></div>
+      <div class="chbox" style="--chmin:200px"><canvas id="h-vol-c"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="chdr"><div class="ctitle">Top Dividends</div></div>
+      <div class="chbox" style="--chmin:200px"><canvas id="h-div-c"></canvas></div>
+    </div>
+    <div class="card hm-last">
+      <div class="chdr"><div class="ctitle">Volume Spikes</div></div>
+      <div class="chbox" style="--chmin:200px"><canvas id="h-vspike-c"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Sector heatmap and analyst upside, side by side -->
+  <div class="g2 hm-pair">
+    <div class="card chartcard">
+      <div class="chdr"><div class="ctitle">Sectors Today</div></div>
+      <div id="h-heatmap-wrap" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:5px;align-content:start"></div>
+    </div>
+    <div class="card chartcard">
+      <div class="chdr"><div class="ctitle">Analyst Upside</div></div>
+      <div class="chbox" style="--chmin:240px"><canvas id="h-upside-c"></canvas></div>
+    </div>
+  </div>
+
   <div class="disclaimer">Data sourced from Yahoo Finance. For informational purposes only. Not financial advice.</div>
 </div>
 
 <!-- ═══════════ MARKET PAGE ═══════════ -->
 <div class="page" id="page-market">
+
+<!-- One index, opened from an index card on Home or here: its chart, how its stocks are doing today, its sectors and every stock in it -->
+<section class="idx-view" id="idx-view" hidden aria-labelledby="iv-name">
+  <button class="idx-back" type="button" onclick="closeIndex()">← Back to market</button>
+  <div class="card idx-head-card">
+    <div class="idx-head">
+      <div>
+        <h2 class="idx-name" id="iv-name">Index</h2>
+        <div class="idx-lvl"><span id="iv-level">--</span><span class="idx-chg" id="iv-chg"></span></div>
+        <div class="idx-note" id="iv-note"></div>
+      </div>
+      <div class="idx-per" id="iv-per" role="group" aria-label="Chart period">
+        <button type="button" data-p="1d">1D</button><button type="button" data-p="5d">5D</button><button type="button" data-p="1mo" class="on">1M</button><button type="button" data-p="6mo">6M</button><button type="button" data-p="1y">1Y</button><button type="button" data-p="5y">5Y</button>
+      </div>
+    </div>
+    <div class="chbox" style="--chmin:260px"><canvas id="iv-chart"></canvas><div class="idx-chart-msg" id="iv-chart-msg" hidden></div></div>
+  </div>
+  <div id="iv-body"><div class="load"><div class="spin"></div>Loading the index's stocks...</div></div>
+</section>
+
+<div id="mkt-main">
 
   <div class="g4">
     <div class="sc" style="--sc-t:var(--blue)"><div class="sc-l">Total Stocks</div><div class="sc-v b" id="ms-tot">--</div><div class="sc-s">Tracked live</div></div>
@@ -801,17 +872,13 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
     <div class="sc" style="--sc-t:var(--yellow)"><div class="sc-l">Avg Change</div><div class="sc-v" id="ms-avg">--</div><div class="sc-s" id="ms-upd">--</div></div>
   </div>
 
-  <div class="g4">
-    <div class="ic" style="--ic-c:var(--blue)"><div class="ic-n">S&P 500 — SPY</div><div class="ic-v" id="i-spy">--</div><div class="ic-c" id="i-spy-c">--</div></div>
-    <div class="ic" style="--ic-c:var(--cyan)"><div class="ic-n">NASDAQ 100 — QQQ</div><div class="ic-v" id="i-qqq">--</div><div class="ic-c" id="i-qqq-c">--</div></div>
-    <div class="ic" style="--ic-c:var(--purple)"><div class="ic-n">DOW JONES — DIA</div><div class="ic-v" id="i-dia">--</div><div class="ic-c" id="i-dia-c">--</div></div>
-    <div class="ic" style="--ic-c:var(--yellow)"><div class="ic-n">RUSSELL 2000 — IWM</div><div class="ic-v" id="i-iwm">--</div><div class="ic-c" id="i-iwm-c">--</div></div>
-  </div>
+  <!-- The four US indices: each card opens that index here, in place of the rest of the tab (openIndex) -->
+  <div class="g4 idx-row" id="m-idx" aria-label="US indices today"></div>
 
   <!-- Currency Exchange Rates -->
   <div class="card" style="margin-bottom:16px;">
     <div class="chdr">
-      <div class="ctitle">Live Currency Exchange Rates</div>
+      <div class="ctitle">Currencies</div>
       <div style="font-size:10px;font-weight:600;color:var(--t3);">Updates every 60 seconds</div>
     </div>
     <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px;" id="currency-grid">
@@ -829,7 +896,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
     <div class="ai-header">
       <div>
         <div class="ai-title">AI Stock Finder</div>
-        <div class="ai-sub">Type anything in plain English — or use manual filters below</div>
+        <div class="ai-sub">Find the right stocks for you: describe what you want, or use the filters below.</div>
       </div>
     </div>
     <div class="ai-input-row">
@@ -870,7 +937,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
 
   <!-- The prediction model's top 5 for the next 3 months -->
   <div class="card" id="top5-card" data-feature="stock_prediction" style="margin-bottom:16px">
-    <div class="chdr"><div class="ctitle">Top 5 Predicted Stocks — Next 3 Months</div><span class="t5-sub">Ranked by expected gain × chance of going up</span></div>
+    <div class="chdr"><div class="ctitle">Top 5 Predictions</div><span class="t5-sub">Ranked by expected gain × chance of going up</span></div>
     <div class="tw"><table class="t5">
       <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Price</th><th>3M Target</th><th>Upside</th><th>Chance Up</th><th>Signal</th></tr></thead>
       <tbody id="tb-top5"><tr><td colspan="8"><div class="load"><div class="spin"></div>Loading...</div></td></tr></tbody>
@@ -881,7 +948,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
   <!-- Earnings + Economic Calendar Card -->
   <div class="card" style="margin-bottom:16px">
     <div class="chdr">
-      <div class="ctitle" id="earn-cal-title">Earnings Calendar — All Sectors</div>
+      <div class="ctitle" id="earn-cal-title">Earnings Calendar</div>
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
         <!-- Main tab toggle -->
         <div style="display:flex;background:var(--bg3);border:1px solid var(--b2);border-radius:8px;overflow:hidden;">
@@ -932,7 +999,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
         <span class="eco-imp high"><span class="idot"></span>High</span>
         <span class="eco-imp med"><span class="idot"></span>Medium</span>
         <span class="eco-imp low"><span class="idot"></span>Low</span>
-        <span class="eco-hint">Click any event for details</span>
+        <span class="eco-hint">Click an event for details</span>
       </div>
       <!-- Month tabs -->
       <div id="eco-month-tabs" style="display:flex;gap:4px;margin-bottom:12px;flex-wrap:wrap"></div>
@@ -984,6 +1051,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
     <div class="pgn" id="pgn"></div>
   </div>
   <div class="disclaimer">Data sourced from Yahoo Finance. Analyst ratings are real Wall Street consensus. Technical signals calculated from live market data. For informational purposes only. Not financial advice.</div>
+</div><!-- /mkt-main -->
 </div>
 
 <!-- ═══════════ IPO PAGE ═══════════ -->
@@ -1369,7 +1437,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
 
   <!-- Macro Economic Indicators -->
   <div class="card" style="margin-bottom:16px;">
-    <div class="chdr"><div class="ctitle">Macro Economic Indicators</div></div>
+    <div class="chdr"><div class="ctitle">Macro Indicators</div></div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;" id="macro-grid">
       <div class="sc" style="--sc-t:var(--red)"><div class="sc-l">VIX — Fear Index</div><div class="sc-v" id="mac-vix">--</div><div class="sc-s" id="mac-vix-c">--</div></div>
       <div class="sc" style="--sc-t:var(--blue)"><div class="sc-l">Dollar Index (DXY)</div><div class="sc-v" id="mac-dxy">--</div><div class="sc-s" id="mac-dxy-c">--</div></div>
@@ -1381,7 +1449,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
   <!-- Commodity Prices — KPI Cards with Dropdown Filter -->
   <div class="card" style="margin-bottom:16px;">
     <div class="chdr">
-      <div class="ctitle">Live Commodity Prices</div>
+      <div class="ctitle">Commodity Prices</div>
       <div style="display:flex;gap:8px;align-items:center;">
         <select id="com-filter-select" onchange="filterComFromSelect(this.value)" style="background:var(--bg3);border:1px solid var(--b2);border-radius:8px;padding:6px 12px;color:var(--t1);font-size:12px;font-weight:700;outline:none;cursor:pointer;">
           <option value="all">All Commodities</option>
@@ -1414,7 +1482,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
   <!-- Commodity-Linked Companies — KPI Cards -->
   <div class="card">
     <div class="chdr">
-      <div class="ctitle">Commodity-Linked Companies</div>
+      <div class="ctitle">Commodity Companies</div>
       <select id="comco-filter-select" onchange="filterComCoFromSelect(this.value)" style="background:var(--bg3);border:1px solid var(--b2);border-radius:8px;padding:6px 12px;color:var(--t1);font-size:12px;font-weight:700;outline:none;cursor:pointer;">
         <option value="all">All Companies</option>
         <option value="gold">Gold</option>
@@ -1510,7 +1578,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
         <div class="card"><div class="chdr"><div class="ctitle">Fundamentals</div></div><div class="mgrid" style="grid-template-columns:repeat(3,1fr)" id="fs-fund"></div></div>
       </div>
       <div class="fs2">
-        <div class="card"><div class="chdr"><div class="ctitle">Ownership & Short Interest</div></div><div class="mgrid" style="grid-template-columns:repeat(3,1fr)" id="fs-own"></div></div>
+        <div class="card"><div class="chdr"><div class="ctitle">Ownership</div></div><div class="mgrid" style="grid-template-columns:repeat(3,1fr)" id="fs-own"></div></div>
         <div class="card"><div class="chdr"><div class="ctitle">Dividend Info</div></div><div class="mgrid" style="grid-template-columns:repeat(3,1fr)" id="fs-div"></div></div>
       </div>
     </div>
@@ -1518,7 +1586,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
     <div class="fssec" id="fss-charts">
       <div class="card" style="margin-bottom:14px">
         <div class="chdr">
-          <div class="ctitle">Price History — <span id="fs-tick-lbl" style="color:var(--cyan)"></span></div>
+          <div class="ctitle">Price History <span id="fs-tick-lbl" style="color:var(--t2);margin-left:4px"></span></div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
             <!-- Chart type toggle -->
             <div style="display:flex;gap:3px;background:var(--bg3);border-radius:7px;padding:2px;margin-right:6px;">
@@ -1543,7 +1611,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
 
       <!-- Today's range, and Buy vs Sell (from the 52-week range and analysts' ratings) -->
       <div class="card" id="rg-card" style="margin-bottom:14px">
-        <div class="chdr" style="margin-bottom:12px"><div class="ctitle">Today's Range &amp; Buy / Sell</div></div>
+        <div class="chdr" style="margin-bottom:12px"><div class="ctitle">Today's Range</div></div>
         <div class="rg-grid">
           <div id="rg-day"></div>
           <div id="rg-bs"></div>
@@ -1598,13 +1666,13 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
       <!-- Balance Sheet + P&L Tables -->
       <div class="fs2" style="margin-top:8px;">
         <div class="card">
-          <div class="chdr"><div class="ctitle">Balance Sheet — Latest Annual</div></div>
+          <div class="chdr"><div class="ctitle">Balance Sheet</div></div>
           <div id="fs-balance-sheet">
             <div class="load"><div class="spin"></div>Loading...</div>
           </div>
         </div>
         <div class="card">
-          <div class="chdr"><div class="ctitle">Profit & Loss — Latest Annual</div></div>
+          <div class="chdr"><div class="ctitle">Profit &amp; Loss</div></div>
           <div id="fs-pnl">
             <div class="load"><div class="spin"></div>Loading...</div>
           </div>
@@ -1615,7 +1683,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
     <div class="fssec" id="fss-intelligence">
       <div class="card" style="margin-bottom:16px">
         <div class="chdr">
-          <div class="ctitle">Price Prediction — Past → Today → Future</div>
+          <div class="ctitle">Price Prediction</div>
           <div style="display:flex;gap:6px;align-items:center;">
             <span id="model-badge" style="font-size:10px;font-weight:700;color:var(--cyan);background:rgba(0,212,255,0.1);padding:3px 10px;border-radius:5px;border:1px solid rgba(0,212,255,0.2)"></span>
           </div>
@@ -1669,7 +1737,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
     <div class="fssec" id="fss-earnings">
       <div id="fs-earn"><div class="load"><div class="spin"></div>Loading earnings...</div></div>
       <div class="card" style="margin-top:12px">
-        <div class="chdr"><div class="ctitle">Quarterly Results — Last 8 Quarters</div></div>
+        <div class="chdr"><div class="ctitle">Quarterly Results</div></div>
         <div id="fs-quarterly"><div class="load"><div class="spin"></div>Loading quarterly data...</div></div>
       </div>
     </div>
@@ -1706,7 +1774,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
     <!-- Filings Tab -->
     <div class="fssec" id="fss-filings">
       <div class="card">
-        <div class="chdr" style="margin-bottom:10px"><div class="ctitle">Annual Reports, Meetings &amp; Announcements</div></div>
+        <div class="chdr" style="margin-bottom:10px"><div class="ctitle">Filings &amp; Reports</div></div>
         <div id="fil-body"><div class="load"><div class="spin"></div>Loading filings from the SEC...</div></div>
       </div>
     </div>
@@ -1784,6 +1852,7 @@ let aEarn=[],fEarn=[],earnPg=1;
 const EARN_SZ=10;                          // rows per page in the earnings table
 let aTx=[],txF='all',txKind='all';
 let charts={};
+if(typeof Chart!=='undefined'&&Chart.defaults&&Chart.defaults.font){Chart.defaults.font.family="'Inter', system-ui, sans-serif";Chart.defaults.font.weight='normal';}   // charts use the page's font
 let curTick=null,curPer='3mo';
 let newsTimer=null;
 
@@ -1794,7 +1863,11 @@ const fb=(n)=>{if(n==null)return'--';const a=Math.abs(n);if(a>=1e12)return'$'+(n
 const fv=(n)=>{if(n==null)return'--';if(n>=1e9)return(n/1e9).toFixed(1)+'B';if(n>=1e6)return(n/1e6).toFixed(1)+'M';if(n>=1e3)return(n/1e3).toFixed(0)+'K';return n;};
 const gc=(v)=>v>0?'g':v<0?'r':'';
 const ar=(v)=>v>0?'▲':v<0?'▼':'─';
-const mkRat=(r)=>{if(!r)return'<span class="badge bb">N/A</span>';const m={'strong_buy':'<span class="badge bg">Strong Buy</span>','buy':'<span class="badge bc">Buy</span>','hold':'<span class="badge bb">Hold</span>','sell':'<span class="badge by">Sell</span>','strong_sell':'<span class="badge br">Strong Sell</span>'};return m[r.toLowerCase()]||`<span class="badge bb">${r}</span>`;};
+/** A buy/sell signal's colour: green for any buy, red for any sell, silver for everything else (hold, neutral, n/a). Any case, "strong_buy" too. */
+const sigTone=v=>{const t=String(v||'').toUpperCase();return/SELL|UNDERPERFORM/.test(t)?'var(--red)':/BUY|OUTPERFORM/.test(t)?'var(--green)':'var(--t2)';};
+/** "strong_buy" → "STRONG BUY" */
+const sigText=v=>String(v||'N/A').replace(/_/g,' ').toUpperCase();
+const mkRat=(r)=>{if(!r)return'<span class="badge bn">N/A</span>';const m={'strong_buy':'<span class="badge bg">Strong Buy</span>','buy':'<span class="badge bg">Buy</span>','hold':'<span class="badge bn">Hold</span>','sell':'<span class="badge br">Sell</span>','strong_sell':'<span class="badge br">Strong Sell</span>'};return m[r.toLowerCase()]||`<span class="badge bn">${r}</span>`;};
 
 // Technical signal from RSI + MACD + price vs MA
 const mkTechSignal=(rsi,macd,px,ma50,ma200)=>{
@@ -2194,6 +2267,7 @@ function showPage(n,btn){
   const acct=document.getElementById('nprof-btn');if(acct&&acct.classList)acct.classList[n==='profile'?'add':'remove']('on');     // the account icon is lit while Profile is open
   if(typeof window!=='undefined'&&window.scrollTo)window.scrollTo(0,0);   // a new tab starts at the top, not where the last one was scrolled
   const gs=document.getElementById('gsearch');if(gs&&gs.style)gs.style.display=(n==='home'||n==='market'||n==='commodities')?'':'none';   // search only where it is useful
+  if(n!=='market'&&typeof closeIndex==='function')closeIndex(true);   // an open index belongs to the Market tab
   pageChrome(n);
   if(typeof mktSuggest!=='undefined'&&mktSuggest)mktSuggest.reset();
   if(n==='home'&&typeof loadHome==='function')loadHome();
@@ -2289,7 +2363,7 @@ async function loadDividends(){
     const verdictColor = {
       'strong' :'#00e676',
       'good'   :'#4f8ef7',
-      'ok'     :'#ffc800',
+      'ok'     :'#c0cce0',
       'flat'   :'#8a9bb0',
       'warning':'#ff7043',
       'none'   :'#58697a'
@@ -2297,7 +2371,7 @@ async function loadDividends(){
 
     const streakYrs  = d.streak_years || 0;
     const streakBadge = streakYrs >= 1
-      ? `<span style="margin-left:10px;background:rgba(255,200,0,.15);border:1px solid #ffc800;border-radius:20px;padding:3px 10px;font-size:12px;font-weight:700;color:#ffc800;">${streakYrs} yr streak</span>`
+      ? `<span style="margin-left:10px;background:rgba(192,204,224,.08);border:1px solid rgba(192,204,224,.35);border-radius:20px;padding:3px 10px;font-size:12px;font-weight:700;color:#c0cce0;">${streakYrs} yr streak</span>`
       : '';
 
     // ── KPI values ───────────────────────────────────────────────────────────
@@ -2311,7 +2385,7 @@ async function loadDividends(){
     const payoutNum = d.payout_ratio != null ? parseFloat(d.payout_ratio) : null;
     const payoutColor = payoutNum == null ? 'var(--t1)'
       : payoutNum < 50 ? '#00e676'
-      : payoutNum < 80 ? '#ffc800'
+      : payoutNum < 80 ? 'var(--t1)'
       : '#ff7043';
     const payoutStr = payoutNum != null
       ? `<span style="color:${payoutColor}">${f2(payoutNum)}%</span>`
@@ -2346,8 +2420,8 @@ async function loadDividends(){
         const x   = pad + i*(bW+bGap);
         const y   = H - 18 - bH;
         return `<rect x="${x}" y="${y}" width="${bW}" height="${bH}" rx="3" fill="${color}" opacity=".85"/>
-          <text x="${x+bW/2}" y="${H-3}" text-anchor="middle" fill="#8a93a6" font-size="11" font-family="monospace">${h.year}</text>
-          <text x="${x+bW/2}" y="${y-4}" text-anchor="middle" fill="${color}" font-size="11" font-family="monospace" font-weight="700">$${h.total.toFixed(2)}</text>`;
+          <text x="${x+bW/2}" y="${H-3}" text-anchor="middle" fill="#8a93a6" font-size="11" font-family="Inter, system-ui, sans-serif">${h.year}</text>
+          <text x="${x+bW/2}" y="${y-4}" text-anchor="middle" fill="${color}" font-size="11" font-family="Inter, system-ui, sans-serif">$${h.total.toFixed(2)}</text>`;
       }).join('');
       barChartSvg = `
         <div class="card chartcard" style="margin-bottom:14px;overflow:hidden;">
@@ -2476,14 +2550,14 @@ async function loadCompanyTab(){
           <div style="background:var(--bg3);border:1px solid var(--b1);border-radius:10px;padding:16px;">
             <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--cyan);margin-bottom:12px;">Latest Annual Financials</div>
             <div style="display:grid;gap:8px;">
-              ${d.revenue?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Revenue</span><span style="font-size:12px;font-weight:700;color:var(--t1);font-family:monospace;">${fmt(d.revenue)}</span></div>`:''}
-              ${d.gross_profit?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Gross Profit</span><span style="font-size:12px;font-weight:700;color:var(--green);font-family:monospace;">${fmt(d.gross_profit)}</span></div>`:''}
-              ${d.operating_income?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Operating Income</span><span style="font-size:12px;font-weight:700;color:${d.operating_income>=0?'var(--green)':'var(--red)'};font-family:monospace;">${fmt(d.operating_income)}</span></div>`:''}
-              ${d.net_income?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Net Income</span><span style="font-size:12px;font-weight:700;color:${d.net_income>=0?'var(--green)':'var(--red)'};font-family:monospace;">${fmt(d.net_income)}</span></div>`:''}
+              ${d.revenue?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Revenue</span><span style="font-size:12px;font-weight:700;color:var(--t1);font-family:var(--mono);">${fmt(d.revenue)}</span></div>`:''}
+              ${d.gross_profit?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Gross Profit</span><span style="font-size:12px;font-weight:700;color:var(--green);font-family:var(--mono);">${fmt(d.gross_profit)}</span></div>`:''}
+              ${d.operating_income?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Operating Income</span><span style="font-size:12px;font-weight:700;color:${d.operating_income>=0?'var(--green)':'var(--red)'};font-family:var(--mono);">${fmt(d.operating_income)}</span></div>`:''}
+              ${d.net_income?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Net Income</span><span style="font-size:12px;font-weight:700;color:${d.net_income>=0?'var(--green)':'var(--red)'};font-family:var(--mono);">${fmt(d.net_income)}</span></div>`:''}
               <div style="border-top:1px solid var(--b1);margin:4px 0;"></div>
-              ${d.total_assets?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Total Assets</span><span style="font-size:12px;font-weight:700;color:var(--t1);font-family:monospace;">${fmt(d.total_assets)}</span></div>`:''}
-              ${d.total_debt?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Total Debt</span><span style="font-size:12px;font-weight:700;color:var(--red);font-family:monospace;">${fmt(d.total_debt)}</span></div>`:''}
-              ${d.cash?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Cash on Hand</span><span style="font-size:12px;font-weight:700;color:var(--cyan);font-family:monospace;">${fmt(d.cash)}</span></div>`:''}
+              ${d.total_assets?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Total Assets</span><span style="font-size:12px;font-weight:700;color:var(--t1);font-family:var(--mono);">${fmt(d.total_assets)}</span></div>`:''}
+              ${d.total_debt?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Total Debt</span><span style="font-size:12px;font-weight:700;color:var(--red);font-family:var(--mono);">${fmt(d.total_debt)}</span></div>`:''}
+              ${d.cash?`<div style="display:flex;justify-content:space-between;"><span style="font-size:12px;color:var(--t3);">Cash on Hand</span><span style="font-size:12px;font-weight:700;color:var(--cyan);font-family:var(--mono);">${fmt(d.cash)}</span></div>`:''}
             </div>
           </div>
         </div>
@@ -2499,14 +2573,14 @@ async function loadCompanyTab(){
 
               <!-- Within Company — Insiders -->
               <div style="border-bottom:1px solid var(--b1);padding-bottom:10px;">
-                <div style="font-size:10px;font-weight:800;color:var(--yellow);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Within Company (Insiders)</div>
+                <div style="font-size:10px;font-weight:800;color:var(--t2);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Within Company (Insiders)</div>
                 ${d.insider_pct!=null?`
                 <div style="margin-bottom:6px;">
                   <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
                     <span style="font-size:12px;color:var(--t2);">CEO, Directors & Employees</span>
-                    <span style="font-size:12px;font-weight:800;color:var(--yellow);">${pct(d.insider_pct)}</span>
+                    <span style="font-size:12px;font-weight:800;color:var(--t1);">${pct(d.insider_pct)}</span>
                   </div>
-                  <div style="background:var(--bg2);border-radius:4px;height:6px;"><div style="background:var(--yellow);border-radius:4px;height:100%;width:${Math.min(d.insider_pct*100,100)}%;"></div></div>
+                  <div style="background:var(--bg2);border-radius:4px;height:6px;"><div style="background:#c0cce0;border-radius:4px;height:100%;width:${Math.min(d.insider_pct*100,100)}%;"></div></div>
                   ${d.shares_outstanding?`<div style="font-size:10px;color:var(--t3);margin-top:3px;">${((d.insider_pct||0)*d.shares_outstanding/1e6).toFixed(1)}M shares</div>`:''}
                 </div>`:'<div style="font-size:12px;color:var(--t3);">Data not available</div>'}
               </div>
@@ -2543,7 +2617,7 @@ async function loadCompanyTab(){
               ${d.shares_outstanding?`
               <div style="border-top:1px solid var(--b1);padding-top:8px;display:flex;justify-content:space-between;">
                 <span style="font-size:12px;color:var(--t3);">Total Shares Outstanding</span>
-                <span style="font-size:12px;font-weight:700;color:var(--t1);font-family:monospace;">${(d.shares_outstanding/1e6).toFixed(1)}M</span>
+                <span style="font-size:12px;font-weight:700;color:var(--t1);font-family:var(--mono);">${(d.shares_outstanding/1e6).toFixed(1)}M</span>
               </div>`:''}
             </div>
           </div>
@@ -2557,7 +2631,7 @@ async function loadCompanyTab(){
                   <div>
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
                       <span style="font-size:11px;color:var(--t2);font-weight:600;flex:1;">${h.name}</span>
-                      <span style="font-size:11px;font-weight:800;color:var(--cyan);font-family:monospace;margin-left:8px;">${h.pct_held!=null?(h.pct_held*100).toFixed(2)+'%':'--'}</span>
+                      <span style="font-size:11px;font-weight:800;color:var(--cyan);font-family:var(--mono);margin-left:8px;">${h.pct_held!=null?(h.pct_held*100).toFixed(2)+'%':'--'}</span>
                     </div>
                     <div style="background:var(--bg2);border-radius:3px;height:4px;"><div style="background:var(--cyan);opacity:${1-i*0.1};border-radius:3px;height:100%;width:${h.pct_held!=null?Math.min(h.pct_held*100*5,100):0}%;"></div></div>
                     ${h.shares?`<div style="font-size:10px;color:var(--t3);margin-top:2px;">${(h.shares/1e6).toFixed(1)}M shares</div>`:''}
@@ -2583,16 +2657,152 @@ async function loadSummary(){
   if(d.last_updated)document.getElementById('ms-upd').textContent='Updated '+String(d.last_updated).substring(11,19);
 }
 
+// ── The four US indices: cards at the top of Home and the Market tab, and one index opened in place of the Market tab (openIndex) ──
+const IDX_NAMES={sp500:'S&P 500',nasdaq:'Nasdaq 100',dow:'Dow Jones',russell:'Russell 2000'};
+let idxLevels=null;
+const idxNum=n=>Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+/** The level as written on a card: points for an index, dollars when it is the fund's price instead (Yahoo couldn't be read). */
+const idxLevelText=x=>x.level==null?'--':x.fund?fp(x.level):idxNum(x.level);
+const idxPctText=c=>c==null?'--':(c>=0?'▲ +':'▼ ')+f2(Math.abs(c))+'%';
+const idxPtsText=x=>x.change==null?'':(x.change>=0?'+':'−')+(x.fund?'$':'')+idxNum(Math.abs(x.change))+(x.fund?'':' pts');
 async function loadIndices(){
-  const d=await api('/api/market/indices');if(!d||!d.length)return;
-  const map={SPY:'spy',QQQ:'qqq',DIA:'dia',IWM:'iwm'};
-  d.forEach(s=>{
-    const k=map[s.ticker];if(!k)return;
-    const ve=document.getElementById('i-'+k),ce=document.getElementById('i-'+k+'-c');
-    if(ve)ve.textContent=fp(s.current_price);
-    if(ce){const c=s.price_change_pct;ce.textContent=c!=null?(c>=0?'▲ +':'▼ ')+f2(c)+'%':'--';ce.className='ic-c '+(c>=0?'g':'r');}
-  });
+  const d=await api('/api/market/index-levels');
+  if(d&&Array.isArray(d.indices))idxLevels=d.indices;
+  renderIndexCards('h-idx');renderIndexCards('m-idx');
+  if(ivKey)ivHeader();
 }
+function renderIndexCards(id){
+  const el=document.getElementById(id);if(!el)return;
+  const rows=idxLevels||Object.keys(IDX_NAMES).map(k=>({key:k,level:null}));
+  el.innerHTML=rows.map(x=>{
+    const name=IDX_NAMES[x.key]||x.name||x.key,cls=gc(x.change_pct);
+    return `<button type="button" class="ic idx-card" data-idx="${escapeHtml(x.key)}" onclick="openIndex(this.dataset.idx)" aria-label="Open ${escapeHtml(name)}">
+      <div class="ic-n">${escapeHtml(name)}${x.fund?` <span class="idx-fund">${escapeHtml(x.fund)} fund</span>`:''}</div>
+      <div class="ic-v">${idxLevelText(x)}</div><div class="ic-c ${cls}">${idxPctText(x.change_pct)}</div>
+      <div class="ic-s"><span class="${cls}">${idxPtsText(x)}</span><span class="idx-go">${x.has_list===false?'View chart':'View stocks'} ›</span></div></button>`;
+  }).join('');
+}
+
+let ivKey=null,ivData=null,ivPer='1mo',ivSort={k:'market_cap',dir:-1},ivPg=1,ivQ='',ivSeq=0,ivChartSeq=0;   // the two counters drop answers that arrive too late
+const IV_SZ=10;
+/** Open an index in place of the Market tab (from a card on Home or on the Market tab). */
+function openIndex(key){
+  if(!IDX_NAMES[key])return;
+  if(!can('market')){showUpgrade('market');return;}
+  if(!document.getElementById('page-market').classList.contains('on'))goTab('market');
+  ivKey=key;ivData=null;ivPer='1mo';ivSort={k:'market_cap',dir:-1};ivPg=1;ivQ='';
+  document.getElementById('mkt-main').hidden=true;
+  document.getElementById('idx-view').hidden=false;
+  document.querySelectorAll('#iv-per button').forEach(b=>b.classList.toggle('on',b.dataset.p===ivPer));
+  document.getElementById('iv-body').innerHTML='<div class="load"><div class="spin"></div>Loading the index\'s stocks...</div>';
+  ivHeader();
+  if(window.scrollTo)window.scrollTo(0,0);
+  loadIvChart();
+  loadIvStocks(key);
+}
+/** Back to the Market tab as it was. `quiet`: leaving the tab, so the page isn't scrolled. */
+function closeIndex(quiet){
+  if(!ivKey&&document.getElementById('idx-view').hidden)return;
+  ivKey=null;ivData=null;ivSeq++;ivChartSeq++;
+  document.getElementById('idx-view').hidden=true;
+  document.getElementById('mkt-main').hidden=false;
+  if(charts['iv-chart']){charts['iv-chart'].destroy();delete charts['iv-chart'];}
+  if(!quiet&&window.scrollTo)window.scrollTo(0,0);
+}
+function ivHeader(){
+  const x=(idxLevels||[]).find(r=>r.key===ivKey)||{key:ivKey};
+  document.getElementById('iv-name').textContent=IDX_NAMES[ivKey];
+  document.getElementById('iv-level').textContent=idxLevelText(x);
+  const c=document.getElementById('iv-chg');
+  c.textContent=x.change_pct==null?'':idxPtsText(x)+'  ('+(x.change_pct>=0?'+':'−')+f2(Math.abs(x.change_pct))+'%) today';
+  c.className='idx-chg '+gc(x.change_pct);
+  document.getElementById('iv-note').textContent=x.fund?`The index itself couldn't be read just now, so this is the price of the ${x.fund} fund, which follows it.`:'';
+}
+async function loadIvStocks(key){
+  const seq=++ivSeq;
+  const d=await api('/api/market/index/'+key);
+  if(seq!==ivSeq||ivKey!==key)return;
+  if(!d||!Array.isArray(d.stocks)){document.getElementById('iv-body').innerHTML='<div class="card"><div class="hm-empty">This index\'s stocks couldn\'t be loaded just now. Please try again in a minute.</div></div>';return;}
+  ivData=d;renderIvBody();
+}
+async function loadIvChart(){
+  const key=ivKey,per=ivPer,seq=++ivChartSeq;
+  const msg=document.getElementById('iv-chart-msg');msg.hidden=true;
+  const sym={sp500:'^GSPC',nasdaq:'^NDX',dow:'^DJI',russell:'^RUT'}[key];
+  const d=await api('/api/stocks/'+encodeURIComponent(sym)+'/price-history?period='+per);
+  if(ivKey!==key||ivPer!==per||seq!==ivChartSeq)return;
+  if(charts['iv-chart']){charts['iv-chart'].destroy();delete charts['iv-chart'];}
+  if(!d||!d.length){msg.textContent='The chart couldn\'t be loaded just now.';msg.hidden=false;return;}
+  const intraday=per==='1d'||per==='5d';
+  const labels=d.map(r=>{const t=String(r.date);if(per==='1d')return t.slice(11,16);const day=earnDate(t);return intraday?day.slice(0,-5)+' '+t.slice(11,16):(per==='1mo'||per==='6mo')?day.slice(0,-5):day;});
+  const vals=d.map(r=>r.close),up=vals[vals.length-1]>=vals[0],col=up?'#00e676':'#ff4444';
+  const ctx=document.getElementById('iv-chart');if(!ctx)return;
+  charts['iv-chart']=new Chart(ctx,{type:'line',data:{labels,datasets:[{label:IDX_NAMES[key],data:vals,borderColor:col,backgroundColor:up?'rgba(0,230,118,0.07)':'rgba(255,68,68,0.07)',fill:true,borderWidth:1.8,pointRadius:0,tension:0.1}]},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>IDX_NAMES[key]+': '+idxNum(c.raw)}}},
+      scales:{x:{ticks:{color:'#8a9ab0',maxTicksLimit:7,maxRotation:0},grid:{display:false}},y:{ticks:{color:'#8a9ab0',callback:v=>idxNum(v).replace(/\.00$/,'')},grid:{color:'rgba(28,28,48,0.5)'}}}}});
+}
+function ivSetPeriod(p){ivPer=p;document.querySelectorAll('#iv-per button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));loadIvChart();}
+const ivPct=v=>v==null?'--':(v>=0?'+':'')+f2(v)+'%';
+function ivMovers(list,title){
+  return `<div class="card"><div class="chdr"><div class="ctitle">${title}</div></div><div class="tw"><table class="gltable hm-gl"><thead><tr><th>Ticker</th><th>Company</th><th>Price</th><th>Change</th></tr></thead><tbody>${
+    list.length?list.map(r=>`<tr data-t="${escapeHtml(r.ticker)}" onclick="openStock(this.dataset.t)"><td class="sym">${escapeHtml(r.ticker)}</td><td>${escapeHtml(r.company_name||'--')}</td><td class="num">${fp(r.current_price)}</td><td class="num ${gc(r.price_change_pct)}">${ivPct(r.price_change_pct)}</td></tr>`).join('')
+    :'<tr><td colspan="4" class="empty">Nothing to show yet.</td></tr>'}</tbody></table></div></div>`;
+}
+function renderIvBody(){
+  const d=ivData,body=document.getElementById('iv-body');if(!d||!body)return;
+  if(!d.has_list){
+    body.innerHTML=`<div class="card"><div class="hm-empty">The Russell 2000 is made up of about 2,000 smaller US companies, and there is no free published list of them, so its stocks can't be listed here. Its level and chart are above.</div></div>`;
+    return;
+  }
+  const st=d.stocks,sm=d.summary||{};
+  const priced=st.filter(r=>r.price_change_pct!=null);
+  const gain=[...priced].sort((a,b)=>b.price_change_pct-a.price_change_pct).slice(0,5).filter(r=>r.price_change_pct>0);
+  const lose=[...priced].sort((a,b)=>a.price_change_pct-b.price_change_pct).slice(0,5).filter(r=>r.price_change_pct<0);
+  const missing=d.in_index-st.length;
+  body.innerHTML=`<div class="g4">
+      <div class="sc"><div class="sc-l">Stocks</div><div class="sc-v">${st.length}</div><div class="sc-s">${missing>0?'of '+d.in_index+' in the index':'in the index'}</div></div>
+      <div class="sc"><div class="sc-l">Up today</div><div class="sc-v g">${sm.up??'--'}</div><div class="sc-s">${st.length?Math.round((sm.up||0)/st.length*100)+'% of them':''}</div></div>
+      <div class="sc"><div class="sc-l">Down today</div><div class="sc-v r">${sm.down??'--'}</div><div class="sc-s">${st.length?Math.round((sm.down||0)/st.length*100)+'% of them':''}</div></div>
+      <div class="sc"><div class="sc-l">Average change</div><div class="sc-v ${gc(sm.avg_change_pct)}">${ivPct(sm.avg_change_pct)}</div><div class="sc-s">Today</div></div>
+    </div>
+    <div class="g2">${ivMovers(gain,'Top Gainers')}${ivMovers(lose,'Top Losers')}</div>
+    <div class="card" style="margin-bottom:16px"><div class="chdr"><div class="ctitle">Sectors Today</div></div>
+      <div class="idx-secs">${(d.sectors||[]).map(x=>`<div class="idx-sec"><div class="idx-sec-n">${escapeHtml(x.sector)}</div><div class="idx-sec-v ${gc(x.avg_change_pct)}">${ivPct(x.avg_change_pct)}</div><div class="idx-sec-c">${x.count} stock${x.count===1?'':'s'}</div></div>`).join('')}</div>
+    </div>
+    <div class="card">
+      <div class="chdr"><div class="ctitle">All Stocks</div><input class="srch" style="width:180px" placeholder="Search..." id="iv-srch" aria-label="Search this index's stocks" value="${escapeHtml(ivQ)}" oninput="ivQ=this.value;ivPg=1;renderIvTable()"/></div>
+      <div class="tw"><table class="idx-t"><thead><tr id="iv-head"></tr></thead><tbody id="iv-tb"></tbody></table></div>
+      <div class="pgn" id="iv-pgn"></div>
+      ${missing>0?`<div class="idx-foot">${missing} of the index's ${d.in_index} stocks aren't tracked on Aymetrix yet.</div>`:''}
+      <div class="idx-foot">Index members as of ${escapeHtml(d.as_of||'')}, checked daily.</div>
+    </div>`;
+  renderIvTable();
+}
+const IV_COLS=[['ticker','Ticker',1],['company_name','Company',1],['sector','Sector',1],['current_price','Price',-1],['price_change_pct','Today',-1],['market_cap','Market cap',-1]];
+function ivSortBy(k){const c=IV_COLS.find(x=>x[0]===k);ivSort=ivSort.k===k?{k,dir:-ivSort.dir}:{k,dir:c?c[2]:1};ivPg=1;renderIvTable();}
+function renderIvTable(){
+  const d=ivData,tb=document.getElementById('iv-tb');if(!d||!tb)return;
+  document.getElementById('iv-head').innerHTML=IV_COLS.map(([k,l])=>`<th class="${k==='current_price'||k==='price_change_pct'||k==='market_cap'?'num':''}" aria-sort="${ivSort.k===k?(ivSort.dir>0?'ascending':'descending'):'none'}"><button type="button" class="idx-sort" onclick="ivSortBy('${k}')">${l}${ivSort.k===k?(ivSort.dir>0?' ▲':' ▼'):''}</button></th>`).join('');
+  const q=ivQ.toLowerCase().trim();
+  const rows=d.stocks.filter(r=>!q||r.ticker.toLowerCase().includes(q)||(r.company_name||'').toLowerCase().includes(q)||(r.sector||'').toLowerCase().includes(q));
+  const {k,dir}=ivSort;
+  rows.sort((a,b)=>{const x=a[k],y=b[k];if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return(typeof x==='string'?x.localeCompare(y):x-y)*dir;});
+  const tot=Math.max(1,Math.ceil(rows.length/IV_SZ));ivPg=Math.min(Math.max(1,ivPg),tot);
+  tb.innerHTML=rows.length?rows.slice((ivPg-1)*IV_SZ,ivPg*IV_SZ).map(r=>`<tr data-t="${escapeHtml(r.ticker)}" onclick="openStock(this.dataset.t)">
+      <td class="sym">${escapeHtml(r.ticker)}</td><td class="idx-co">${escapeHtml(r.company_name||'--')}</td><td class="idx-sc">${escapeHtml(r.sector||'--')}</td>
+      <td class="num">${fp(r.current_price)}</td><td class="num ${gc(r.price_change_pct)}">${ivPct(r.price_change_pct)}</td><td class="num">${fb(r.market_cap)}</td></tr>`).join('')
+    :'<tr><td colspan="6" class="empty">No stocks match your search.</td></tr>';
+  const pg=document.getElementById('iv-pgn');
+  if(!rows.length){pg.innerHTML='';return;}
+  let h=`<span class="pginfo">${rows.length} stock${rows.length===1?'':'s'}</span>`;
+  if(ivPg>1)h+=`<button class="pgbtn" onclick="ivGo(${ivPg-1})">← Prev</button>`;
+  for(let i=Math.max(1,ivPg-2);i<=Math.min(tot,ivPg+2);i++)h+=`<button class="pgbtn ${i===ivPg?'on':''}" onclick="ivGo(${i})">${i}</button>`;
+  if(ivPg<tot)h+=`<button class="pgbtn" onclick="ivGo(${ivPg+1})">Next →</button>`;
+  pg.innerHTML=h;
+}
+function ivGo(p){ivPg=p;renderIvTable();}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#iv-per button');if(b)ivSetPeriod(b.dataset.p);});
 
 async function loadCurrencies(){
   try {
@@ -2681,7 +2891,7 @@ async function loadCharts(){
     const top=aStocks.filter(s=>s.market_cap).sort((a,b)=>b.market_cap-a.market_cap).slice(0,10);
     mkC('mktcap-c',{type:'bar',data:{labels:top.map(s=>s.ticker),datasets:[{data:top.map(s=>+(s.market_cap/1e12).toFixed(2)),backgroundColor:C.slice(0,10),borderRadius:4,borderWidth:0}]},
       options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'$'+c.raw+'T'}}},
-      scales:{x:{ticks:{color:'#58697a',callback:v=>'$'+v+'T'},grid:{color:'rgba(28,28,48,0.7)'}},y:{ticks:{color:'#c0cce0',font:{size:10,weight:'600'}},grid:{display:false}}}}});
+      scales:{x:{ticks:{color:'#58697a',callback:v=>'$'+v+'T'},grid:{color:'rgba(28,28,48,0.7)'}},y:{ticks:{color:'#c0cce0',font:{size:10,weight:'normal'}},grid:{display:false}}}}});
   }
   } catch(e) { console.error('Chart error:', e); }
 
@@ -2751,7 +2961,7 @@ async function loadCharts(){
         onClick:(_,els)=>{if(els[0])openStock(w52f[els[0].index].ticker);},
         plugins:{legend:{display:false},
         tooltip:{callbacks:{label:c=>`${w52f[c.dataIndex].ticker}: -${c.raw}% from 52W High (${fp(w52f[c.dataIndex].current_price)} / ${fp(w52f[c.dataIndex].week_52_high)})`}}},
-        scales:{x:{ticks:{color:'#c0cce0',font:{size:10,weight:'600'}},grid:{display:false}},
+        scales:{x:{ticks:{color:'#c0cce0',font:{size:10,weight:'normal'}},grid:{display:false}},
                 y:{ticks:{color:'#58697a',callback:v=>'-'+v+'%'},grid:{color:'rgba(28,28,48,0.7)'}}}}});
     }
   } catch(e){ console.error('w52 chart error:',e); }
@@ -2773,7 +2983,7 @@ async function loadCharts(){
         onClick:(_,els)=>{if(els[0])openStock(vspike[els[0].index].ticker);},
         plugins:{legend:{display:false},
         tooltip:{callbacks:{label:c=>`${vspike[c.dataIndex].ticker}: ${c.raw}x avg volume | ${(vspike[c.dataIndex].price_change_pct||0)>=0?'+':''}${f2(vspike[c.dataIndex].price_change_pct)}% today`}}},
-        scales:{x:{ticks:{color:'#c0cce0',font:{size:10,weight:'600'}},grid:{display:false}},
+        scales:{x:{ticks:{color:'#c0cce0',font:{size:10,weight:'normal'}},grid:{display:false}},
                 y:{ticks:{color:'#58697a',callback:v=>v+'x'},grid:{color:'rgba(28,28,48,0.7)'}}}}});
     } else {
       ['vspike-c','h-vspike-c'].forEach(id=>{
@@ -2850,7 +3060,7 @@ function renderIntelligence(){
     const upside=s.upside_pct;
     const pred=predMap[s.ticker];
     const pct1m=pred&&pred.target_1m&&s.current_price?((pred.target_1m-s.current_price)/s.current_price*100):null;
-    const sigMap={'Strong Buy':'bg','Buy':'bc','Hold':'bb','Sell':'by','Strong Sell':'br'};
+    const sigMap={'Strong Buy':'bg','Buy':'bg','Hold':'bn','Sell':'br','Strong Sell':'br'};
     return`<div class="accard" onclick="openStockIntel('${s.ticker}')">
       <div style="display:flex;justify-content:space-between;align-items:start">
         <div><div class="acsym">${s.ticker}</div><div class="acname">${s.company_name||''}</div></div>
@@ -2911,13 +3121,13 @@ function renderPredictions(){
   document.getElementById('mi-grid').innerHTML=page.length?page.map(s=>{
     const pct1m=s.target_1m&&s.current_price?((s.target_1m-s.current_price)/s.current_price*100):0;
     const up=pct1m>=0;
-    const sigMap={'Strong Buy':'bg','Buy':'bc','Hold':'bb','Sell':'by','Strong Sell':'br'};
+    const sigMap={'Strong Buy':'bg','Buy':'bg','Hold':'bn','Sell':'br','Strong Sell':'br'};
     return`<div class="accard" onclick="openStock('${s.ticker}')">
       <div class="acsym">${s.ticker}</div>
       <div class="acname">${s.company_name||''}</div>
       <div class="acpx ${gc(s.price_change_pct)}">${fp(s.current_price)}</div>
       <div style="display:flex;gap:4px;flex-wrap:wrap;margin:4px 0">
-        <span class="badge ${sigMap[s.buy_signal]||'bb'}">${s.buy_signal||'Hold'}</span>
+        <span class="badge ${sigMap[s.buy_signal]||'bn'}">${s.buy_signal||'Hold'}</span>
         <span style="font-size:10px;font-weight:700;color:var(--t3)">${s.trend||''}</span>
       </div>
       <div class="actgt">
@@ -3178,7 +3388,7 @@ function renderPeriodView(d,range){
   if(d.benchmark)datasets.push({label:(d.benchmark_name||'S&P 500')+' (from the same starting price)',data:d.benchmark,borderColor:'#ffc800',borderWidth:1.8,borderDash:[6,4],pointRadius:0,tension:0.1});
   if(ctx)charts['period-c']=new Chart(ctx,{type:'line',data:{labels:d.dates,datasets},
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
-      plugins:{legend:{labels:{color:'#c0cce0',font:{size:11,weight:'700'}}},
+      plugins:{legend:{labels:{color:'#c0cce0',font:{size:11,weight:'normal'}}},
         tooltip:{filter:item=>item.raw!=null,callbacks:{label:c=>c.dataset.spikes?periodSpikeLines(c.dataset.spikes[c.dataIndex]):c.dataset.label+': '+fp(c.raw)}}},
       scales:{x:{ticks:{color:'#58697a',maxTicksLimit:8},grid:{display:false}},y:{ticks:{color:'#58697a',callback:v=>fp(v)},grid:{color:'rgba(28,28,48,0.5)'}}}}});
 }
@@ -3402,7 +3612,7 @@ async function loadPeerChart(tickers){
   dc('peer-px-c');const ctx=document.getElementById('peer-px-c').getContext('2d');
   charts['peer-px-c']=new Chart(ctx,{type:'line',data:{labels:d.dates,datasets:names.map((t,i)=>({label:t,data:d.series[t],borderColor:C[i%C.length],borderWidth:t===tickers[0]?3:1.8,pointRadius:0,tension:0.1}))},
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
-      plugins:{legend:{labels:{color:'#c0cce0',font:{size:11,weight:'700'}}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+f2(c.raw,1)}}},
+      plugins:{legend:{labels:{color:'#c0cce0',font:{size:11,weight:'normal'}}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+f2(c.raw,1)}}},
       scales:{x:{ticks:{color:'#58697a',maxTicksLimit:8},grid:{display:false}},y:{ticks:{color:'#58697a'},grid:{color:'rgba(28,28,48,0.5)'}}}}});
 }
 async function loadPeerVerdict(){
@@ -3458,7 +3668,7 @@ async function renderPeerTable(){
   setTimeout(()=>loadPeerChart(T),0);
   body.innerHTML=`<div class="tw"><table class="peer-table"><thead>${head}</thead><tbody>${rows}</tbody></table></div>
     <div class="peer-legend">★ best in row &nbsp;·&nbsp; ▲ ▼ ≈ ${escapeHtml(tgt)} better / worse / in line with the peer median &nbsp;·&nbsp; "—" = not available or not meaningful (for example a negative P/E)</div>${missing}
-    <div class="card" style="margin-top:14px"><div class="chdr"><div class="ctitle" id="peer-chart-title">Price performance (rebased to 100)</div></div>
+    <div class="card" style="margin-top:14px"><div class="chdr"><div class="ctitle" id="peer-chart-title">Price Performance</div></div>
       <div class="period-bar peer-period" id="peer-period">${peerPeriodInner()}</div>
       <div class="peer-perf" id="peer-perf"></div>
       <div id="peer-chart-msg"><div class="load"><div class="spin"></div>Loading prices...</div></div>
@@ -3566,7 +3776,7 @@ function switchCalTab(tab){
   document.getElementById('earn-tab-content').style.display = isEco ? 'none' : 'block';
   document.getElementById('eco-tab-content').style.display  = isEco ? 'block' : 'none';
   document.getElementById('earn-cal-title').textContent =
-    isEco ? 'Economic Events Calendar' : 'Earnings Calendar — All Sectors';
+    isEco ? 'Economic Events' : 'Earnings Calendar';
   if(isEco && !ecoDataCache[ecoCurrentMonth]) loadEcoCalendar(ecoCurrentMonth);
   else if(isEco) renderEcoEvents();
 }
@@ -3581,8 +3791,9 @@ function ecoInitMonth(){
   ecoCurrentMonth = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
 }
 
-async function loadEcoCalendar(month){
+async function loadEcoCalendar(month,keepPage){
   if(!month){ ecoInitMonth(); month = ecoCurrentMonth; }
+  if(!keepPage){ ecoPage = null; ecoExpandedEvent = null; }
   ecoCurrentMonth = month;
   // Show spinner
   document.getElementById('eco-calendar-body').innerHTML =
@@ -3609,8 +3820,9 @@ function refreshEcoCalendar(){
   loadEcoCalendar(ecoCurrentMonth);
 }
 
-function applyEcoFilter(){ renderEcoEvents(); }
+function applyEcoFilter(){ ecoPage = null; ecoExpandedEvent = null; renderEcoEvents(); }
 
+function ecoPickMonth(k){ ecoPage = null; ecoExpandedEvent = null; if(ecoDataCache[k]){ ecoCurrentMonth = k; renderEcoEvents(); } else loadEcoCalendar(k); }
 function buildMonthTabs(){
   // Build 6 months of tabs centered on today
   const now = new Date();
@@ -3624,7 +3836,7 @@ function buildMonthTabs(){
   const wrap = document.getElementById('eco-month-tabs');
   if(!wrap) return;
   wrap.innerHTML = tabs.map(t => `
-    <button onclick="loadEcoCalendar('${t.key}')"
+    <button onclick="ecoPickMonth('${t.key}')"
       id="eco-tab-${t.key}"
       style="padding:5px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:6px;border:1px solid var(--b2);
              background:${t.key===ecoCurrentMonth?'var(--cyan)':'var(--bg3)'};
@@ -3633,83 +3845,69 @@ function buildMonthTabs(){
     </button>`).join('');
 }
 
+// The events as a table: 5 dates per page, each date with all its events. Next on the month's last page goes on to the next month,
+// and Prev on its first page back to the previous one (as far as the month buttons reach).
+let ecoPage=null;               // page within the month; null = the page with today (or the first), -1 = the last page
+const ECO_DAYS=5;
+function ecoMonthKeys(){const now=new Date(),out=[];for(let i=-1;i<=4;i++){const d=new Date(now.getFullYear(),now.getMonth()+i,1);out.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`);}return out;}
+function ecoGo(step){
+  const keys=ecoMonthKeys(),m=keys.indexOf(ecoCurrentMonth);
+  const days=ecoDaysNow();
+  const pages=Math.max(1,Math.ceil(days.length/ECO_DAYS));
+  const next=(ecoPage||0)+step;
+  if(next>=0&&next<pages){ecoPage=next;ecoExpandedEvent=null;renderEcoEvents();return;}
+  const to=keys[m+step];if(!to)return;
+  ecoPage=step>0?0:-1;ecoExpandedEvent=null;
+  if(ecoDataCache[to]){ecoCurrentMonth=to;renderEcoEvents();}else loadEcoCalendar(to,true);
+}
+function ecoDaysNow(){
+  const impactFilter=(document.getElementById('eco-impact-filter')||{}).value||'all';
+  const events=(ecoDataCache[ecoCurrentMonth]||[]).filter(e=>impactFilter==='high'?e.impact==='high':impactFilter==='medium'?(e.impact==='high'||e.impact==='medium'):true);
+  const days=[];
+  events.forEach((e,idx)=>{const last=days[days.length-1];if(last&&last.date===e.date)last.events.push({e,idx});else days.push({date:e.date,events:[{e,idx}]});});
+  return days;
+}
 function renderEcoEvents(){
   buildMonthTabs();
-  const events = ecoDataCache[ecoCurrentMonth] || [];
-  const impactFilter = (document.getElementById('eco-impact-filter')||{}).value || 'all';
-
-  let filtered = events.filter(e => {
-    if(impactFilter === 'high')   return e.impact === 'high';
-    if(impactFilter === 'medium') return e.impact === 'high' || e.impact === 'medium';
-    return true;
+  const body=document.getElementById('eco-calendar-body');
+  const days=ecoDaysNow();
+  const keys=ecoMonthKeys(),m=keys.indexOf(ecoCurrentMonth);
+  const pages=Math.max(1,Math.ceil(days.length/ECO_DAYS));
+  const todayStr=new Date().toISOString().split('T')[0];
+  if(ecoPage==null){const t=days.findIndex(d=>d.date>=todayStr);ecoPage=t>0?Math.floor(t/ECO_DAYS):0;}
+  if(ecoPage<0||ecoPage>=pages)ecoPage=ecoPage<0?pages-1:Math.min(ecoPage,pages-1);
+  const IC={high:{cls:'high',label:'High'},medium:{cls:'med',label:'Medium'},low:{cls:'low',label:'Low'}};
+  const RS={beat:{cls:'g',label:'Beat'},miss:{cls:'r',label:'Miss'},inline:{cls:'',label:'In line'}};
+  const val=v=>(v==null||v===''||v==='—')?'—':escapeHtml(String(v));
+  const shown=days.slice(ecoPage*ECO_DAYS,(ecoPage+1)*ECO_DAYS);
+  let rows='';
+  shown.forEach(day=>{
+    const isToday=day.date===todayStr;
+    const dLabel=new Date(day.date+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
+    day.events.forEach(({e,idx},k)=>{
+      const ic=IC[e.impact]||IC.low,hasActual=e.actual&&e.actual!=='—',rs=hasActual&&e.result?RS[e.result]:null,open=ecoExpandedEvent===idx;
+      rows+=`<tr class="eco-tr${k===0?' first':''}${isToday?' today':''}${open?' open':''}" onclick="toggleEcoEvent(${idx})">
+        ${k===0?`<td class="eco-td-date" rowspan="${day.events.length+(day.events.some(x=>x.idx===ecoExpandedEvent)?1:0)}">${escapeHtml(dLabel)}${isToday?'<span class="eco-today">Today</span>':''}</td>`:''}
+        <td class="eco-time">${val(e.time)}</td>
+        <td class="eco-name">${val(e.event)}</td>
+        <td class="eco-impc"><span class="eco-imp ${ic.cls}"><span class="idot"></span>${ic.label}</span></td>
+        <td class="num">${hasActual?val(e.actual):'—'}${rs?` <span class="eco-res ${rs.cls}">${rs.label}</span>`:''}</td>
+        <td class="num">${val(e.estimate)}</td>
+        <td class="num">${val(e.previous)}</td></tr>`;
+      if(open){
+        const u=e.unit?' '+escapeHtml(e.unit):'';
+        rows+=`<tr class="eco-detail-tr"><td colspan="6"><div class="eco-desc">${val(e.description)}</div>${u?`<div class="eco-k">Figures in${u}</div>`:''}</td></tr>`;
+      }
+    });
   });
-
-  if(!filtered.length){
-    document.getElementById('eco-calendar-body').innerHTML =
-      '<div class="empty" style="padding:24px;text-align:center">No events for this period / filter.</div>';
-    return;
-  }
-
-  // Impact is shown only by a small coloured tag; names and numbers stay plain white on a dark row so nothing blends.
-  const IC = {
-    high:   {cls:'high', label:'High'},
-    medium: {cls:'med',  label:'Medium'},
-    low:    {cls:'low',  label:'Low'},
-  };
-  const RESULT_STYLE = {
-    beat:   {cls:'g', label:'Beat'},
-    miss:   {cls:'r', label:'Miss'},
-    inline: {cls:'',  label:'In line'},
-  };
-  const val = v => (v==null || v==='') ? '—' : escapeHtml(String(v));
-
-  const todayStr = new Date().toISOString().split('T')[0];
-  let html = '';
-  let lastDate = '';
-
-  filtered.forEach((e, idx) => {
-    const ic = IC[e.impact] || IC.low;
-    const isToday   = e.date === todayStr;
-    const isExpanded = (ecoExpandedEvent === idx);
-    const hasActual  = e.actual && e.actual !== '—';
-    const rs = hasActual && e.result ? RESULT_STYLE[e.result] : null;
-
-    // One block per day
-    if(e.date !== lastDate){
-      if(lastDate) html += '</div>';
-      lastDate = e.date;
-      const dateObj = new Date(e.date + 'T12:00:00');
-      const dLabel = dateObj.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'});
-      html += `<div class="eco-day${isToday?' today':''}"><div class="eco-dh"><span>${dLabel}</span>${isToday?'<span class="eco-today">Today</span>':''}</div>`;
-    }
-
-    html += `
-      <div class="eco-row${isExpanded?' open':''}" onclick="toggleEcoEvent(${idx})">
-        <div class="eco-when"><span class="eco-imp ${ic.cls}"><span class="idot"></span>${ic.label}</span><span class="eco-time">${val(e.time)}</span></div>
-        <div class="eco-name">${val(e.event)}</div>
-        <div class="eco-num"><span class="eco-k">${hasActual?'Actual':'Forecast'}</span><span class="eco-v">${hasActual?val(e.actual):val(e.estimate)}</span>${rs?`<span class="eco-res ${rs.cls}">${rs.label}</span>`:''}</div>
-        <div class="eco-num"><span class="eco-k">Previous</span><span class="eco-v">${val(e.previous)}</span></div>
-      </div>`;
-
-    if(isExpanded){
-      const u = e.unit ? ' '+escapeHtml(e.unit) : '';
-      html += `
-        <div class="eco-detail">
-          <div class="eco-desc">${val(e.description)}</div>
-          <div class="eco-facts">
-            ${hasActual ? `<div><span class="eco-k">Actual</span><span class="eco-v">${val(e.actual)}${u}</span></div>` : ''}
-            <div><span class="eco-k">Forecast</span><span class="eco-v">${val(e.estimate)}${u}</span></div>
-            <div><span class="eco-k">Previous</span><span class="eco-v">${val(e.previous)}${u}</span></div>
-            <div><span class="eco-k">Date &amp; time</span><span class="eco-v">${val(e.date)} · ${val(e.time)}</span></div>
-            ${rs ? `<div><span class="eco-k">Result</span><span class="eco-v ${rs.cls}">${rs.label}</span></div>` : ''}
-          </div>
-        </div>`;
-    }
-  });
-
-  if(lastDate) html += '</div>';
-  // Each day is a small block; days sit side by side (3-4 across on a wide screen, 1 on a phone)
-  document.getElementById('eco-calendar-body').innerHTML = `<div class="eco-grid">${html}</div>`;
+  const first=days.length?new Date(shown[0].date+'T12:00:00'):null,last=days.length?new Date(shown[shown.length-1].date+'T12:00:00'):null;
+  const fmt=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
+  const canPrev=ecoPage>0||m>0,canNext=ecoPage<pages-1||m<keys.length-1;
+  body.innerHTML=(days.length?`<div class="tw"><table class="eco-t"><thead><tr><th>Date</th><th>Time</th><th>Event</th><th class="eco-impc">Impact</th><th class="num">Actual</th><th class="num">Forecast</th><th class="num">Previous</th></tr></thead><tbody>${rows}</tbody></table></div>`
+      :'<div class="empty" style="padding:24px;text-align:center">No events for this month with this filter.</div>')
+    +`<div class="pgn eco-pgn"><span class="pginfo">${days.length?`${fmt(first)} – ${fmt(last)} · page ${ecoPage+1} of ${pages}`:''}</span>
+      <button class="pgbtn" type="button" onclick="ecoGo(-1)" ${canPrev?'':'disabled'}>← Prev</button>
+      <button class="pgbtn" type="button" onclick="ecoGo(1)" ${canNext?'':'disabled'}>Next →</button></div>`;
 }
 
 function toggleEcoEvent(idx){
@@ -4760,7 +4958,7 @@ async function openStock(ticker){
       ${mi('Volatility',d.volatility?f2(d.volatility)+'%':'--')}
       ${mi('Golden Cross',d.golden_cross?'Yes':'No',d.golden_cross?'g':'r')}
     </div>
-    <div style="font-size:11px;font-weight:600;color:var(--t3);padding:10px 14px;background:var(--bg2);border-radius:8px;border-left:3px solid var(--yellow)">
+    <div style="font-size:11px;font-weight:600;color:var(--t3);padding:10px 14px;background:var(--bg2);border-radius:8px;border:1px solid var(--b1)">
       Analyst ratings = real Wall Street consensus (Yahoo Finance). Technical signal = calculated from live RSI, MACD and moving averages. Combined view for informed analysis. Past performance does not guarantee future results. Not financial advice.
     </div>`;
 
@@ -4782,7 +4980,7 @@ async function openStock(ticker){
       <div class="chdr"><div class="ctitle">5-Year Financial Summary</div></div>
       <div class="tw"><table>
         <thead><tr><th>Year</th><th>Revenue</th><th>Net Income</th><th>EBITDA</th><th>Operating Income</th></tr></thead>
-        <tbody>${hist.map(h=>`<tr><td class="num y">${h.year}</td><td class="num">${fb(h.revenue)}</td><td class="num ${(h.net_income||0)>=0?'g':'r'}">${fb(h.net_income)}</td><td class="num">${fb(h.ebitda)}</td><td class="num">${fb(h.operating_income)}</td></tr>`).join('')}</tbody>
+        <tbody>${hist.map(h=>`<tr><td class="num">${h.year}</td><td class="num">${fb(h.revenue)}</td><td class="num ${(h.net_income||0)>=0?'g':'r'}">${fb(h.net_income)}</td><td class="num">${fb(h.ebitda)}</td><td class="num">${fb(h.operating_income)}</td></tr>`).join('')}</tbody>
       </table></div>
     </div>`:''}
     </div>`;
@@ -4881,7 +5079,7 @@ async function loadPxChart(){
       const val = maxP - ((maxP-minP)/6)*i;
       ctx.strokeStyle = 'rgba(88,105,122,0.25)';
       ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(displayW-padR, y); ctx.stroke();
-      ctx.fillStyle = '#58697a'; ctx.font = `${Math.min(11,Math.max(9,11))}px monospace`;
+      ctx.fillStyle = '#58697a'; ctx.font = `${Math.min(11,Math.max(9,11))}px Inter, system-ui, sans-serif`;
       ctx.textAlign = 'right';
       ctx.fillText(fp(val), padL-6, y+4);
     }
@@ -4941,7 +5139,7 @@ async function loadPxChart(){
         const val = maxP - ((maxP-minP)/6)*i;
         ctx.strokeStyle = 'rgba(88,105,122,0.25)'; ctx.lineWidth=0.5;
         ctx.beginPath(); ctx.moveTo(padL,y); ctx.lineTo(displayW-padR,y); ctx.stroke();
-        ctx.fillStyle='#58697a'; ctx.font='11px monospace'; ctx.textAlign='right';
+        ctx.fillStyle='#58697a'; ctx.font='11px Inter, system-ui, sans-serif'; ctx.textAlign='right';
         ctx.fillText(fp(val), padL-6, y+4);
       }
       for(let i=0; i<n; i+=step){
@@ -4972,7 +5170,7 @@ async function loadPxChart(){
       // Price label on Y axis
       const hoverPrice = minP + ((padT+H-my)/H)*(maxP-minP);
       ctx.fillStyle='#00c8ff'; ctx.fillRect(0,my-10,padL-2,20);
-      ctx.fillStyle='#000'; ctx.font='bold 10px monospace'; ctx.textAlign='center';
+      ctx.fillStyle='#000'; ctx.font='10px Inter, system-ui, sans-serif'; ctx.textAlign='center';
       ctx.fillText(fp(hoverPrice), (padL-2)/2, my+4);
 
       // OHLC tooltip box
@@ -4982,7 +5180,7 @@ async function loadPxChart(){
       ctx.fillStyle = 'rgba(13,17,27,0.95)';
       ctx.strokeStyle = isUp3?upCol:dnCol; ctx.lineWidth=1;
       ctx.beginPath(); ctx.roundRect(ttx, padT+5, 180, 80, 6); ctx.fill(); ctx.stroke();
-      ctx.fillStyle='#c0cce0'; ctx.font='bold 11px sans-serif'; ctx.textAlign='left';
+      ctx.fillStyle='#c0cce0'; ctx.font='11px sans-serif'; ctx.textAlign='left';
       ctx.fillText(fd[idx].date, ttx+10, padT+22);
       ctx.fillStyle=isUp3?upCol:dnCol;
       ctx.fillText(`O: ${fp(opens[idx])}  C: ${fp(closes2[idx])}`, ttx+10, padT+40);
@@ -5005,7 +5203,7 @@ async function loadPxChart(){
       data:fd.map(x=>x.close),borderColor:lineCol,borderWidth:2,pointRadius:0,tension:0.05,fill:true,
       backgroundColor:totalChg>=0?'rgba(0,230,118,0.06)':'rgba(255,68,68,0.06)'
     }]},options:{responsive:true,maintainAspectRatio:false,
-      plugins:{legend:{labels:{color:'#c0cce0',font:{size:12,weight:'700'},padding:16}},tooltip:{mode:'index',intersect:false,callbacks:{label:c=>fp(c.raw)}}},
+      plugins:{legend:{labels:{color:'#c0cce0',font:{size:12,weight:'normal'},padding:16}},tooltip:{mode:'index',intersect:false,callbacks:{label:c=>fp(c.raw)}}},
       scales:{x:{ticks:{color:'#58697a',maxTicksLimit:10,font:{size:10}},grid:{color:'rgba(28,28,48,0.6)'}},y:{ticks:{color:'#58697a',callback:v=>fp(v)},grid:{color:'rgba(28,28,48,0.6)'}}},interaction:{mode:'index',intersect:false}}});
   }
 
@@ -5046,7 +5244,7 @@ function setPer(p,btn){curPer=p;document.querySelectorAll('#fss-charts .fbtn').f
 function drawHistCharts(){
   const hist=window._hist;if(!hist||!hist.length)return;
   const years=hist.map(h=>h.year);
-  const bOpt=()=>({responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'$'+f2(c.raw,2)+'B'}}},scales:{x:{ticks:{color:'#c0cce0',font:{size:11,weight:'600'}},grid:{color:'rgba(28,28,48,0.5)'}},y:{ticks:{color:'#58697a',callback:v=>'$'+v+'B'},grid:{color:'rgba(28,28,48,0.5)'}}}});
+  const bOpt=()=>({responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'$'+f2(c.raw,2)+'B'}}},scales:{x:{ticks:{color:'#c0cce0',font:{size:11,weight:'normal'}},grid:{color:'rgba(28,28,48,0.5)'}},y:{ticks:{color:'#58697a',callback:v=>'$'+v+'B'},grid:{color:'rgba(28,28,48,0.5)'}}}});
   mkC('rev-c',{type:'bar',data:{labels:years,datasets:[{data:hist.map(h=>(h.revenue||0)/1e9),backgroundColor:years.map((_,i)=>C[i%C.length]),borderRadius:5,borderWidth:0}]},options:bOpt()});
   mkC('inc-c',{type:'bar',data:{labels:years,datasets:[{data:hist.map(h=>(h.net_income||0)/1e9),backgroundColor:hist.map(h=>(h.net_income||0)>=0?'rgba(0,230,118,0.7)':'rgba(255,68,68,0.7)'),borderRadius:5,borderWidth:0}]},options:bOpt()});
   mkC('ebt-c',{type:'bar',data:{labels:years,datasets:[{data:hist.map(h=>(h.ebitda||0)/1e9),backgroundColor:'rgba(165,94,234,0.7)',borderRadius:5,borderWidth:0}]},options:bOpt()});
@@ -5093,13 +5291,13 @@ async function loadBalanceSheetAndPnL(){
     const row = (label, vals) => `
       <div style="display:grid;${grid};gap:4px;padding:7px 0;border-bottom:1px solid var(--b1);">
         <span style="font-size:12px;color:var(--t3);">${label}</span>
-        ${vals.map(v=>`<span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:monospace;">${fmt(v)}</span>`).join('')}
+        ${vals.map(v=>`<span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:var(--mono);">${fmt(v)}</span>`).join('')}
       </div>`;
 
     const pctRow = (label, vals) => `
       <div style="display:grid;${grid};gap:4px;padding:7px 0;border-bottom:1px solid var(--b1);">
         <span style="font-size:12px;color:var(--t3);">${label}</span>
-        ${vals.map(v=>`<span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:monospace;">${v!=null?v.toFixed(1)+'%':'--'}</span>`).join('')}
+        ${vals.map(v=>`<span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:var(--mono);">${v!=null?v.toFixed(1)+'%':'--'}</span>`).join('')}
       </div>`;
 
     const secHdr = label=>`<div style="font-size:10px;font-weight:800;color:var(--cyan);text-transform:uppercase;letter-spacing:1px;padding:10px 0 4px;">${label}</div>`;
@@ -5131,12 +5329,12 @@ async function loadBalanceSheetAndPnL(){
       const bsrow = (label, key) => `
         <div style="display:grid;${bsg};gap:4px;padding:7px 0;border-bottom:1px solid var(--b1);">
           <span style="font-size:12px;color:var(--t3);">${label}</span>
-          ${bsYears.map(y=>`<span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:monospace;">${fmt(y[key])}</span>`).join('')}
+          ${bsYears.map(y=>`<span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:var(--mono);">${fmt(y[key])}</span>`).join('')}
         </div>`;
       const bsratiorow = (label, vals) => `
         <div style="display:grid;${bsg};gap:4px;padding:7px 0;border-bottom:1px solid var(--b1);">
           <span style="font-size:12px;color:var(--t3);">${label}</span>
-          ${vals.map(v=>`<span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:monospace;">${v!=null?v.toFixed(2):'--'}</span>`).join('')}
+          ${vals.map(v=>`<span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:var(--mono);">${v!=null?v.toFixed(2):'--'}</span>`).join('')}
         </div>`;
 
       bsEl.innerHTML = bshdr +
@@ -5158,7 +5356,7 @@ async function loadBalanceSheetAndPnL(){
     } else if(d){
       // Fallback to single year
       const sg = 'grid-template-columns:2fr 1fr';
-      const sr = (label,val) => `<div style="display:grid;${sg};gap:4px;padding:7px 0;border-bottom:1px solid var(--b1);"><span style="font-size:12px;color:var(--t3);">${label}</span><span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:monospace;">${fmt(val)}</span></div>`;
+      const sr = (label,val) => `<div style="display:grid;${sg};gap:4px;padding:7px 0;border-bottom:1px solid var(--b1);"><span style="font-size:12px;color:var(--t3);">${label}</span><span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:var(--mono);">${fmt(val)}</span></div>`;
       bsEl.innerHTML = sr('Total Assets',d.total_assets)+sr('Total Liabilities',d.total_liabilities)+sr('Total Equity',d.total_equity)+sr('Total Debt',d.total_debt)+sr('Cash',d.cash);
     } else {
       bsEl.innerHTML='<div style="color:var(--t3);padding:16px;">No balance sheet data available.</div>';
@@ -5318,7 +5516,7 @@ function renderPredChart(d, futureDays){
     const ctx = canvas.getContext('2d');
     ctx.save();
     const pill = (lastPred.label || '') + '  ' + lastPred.date;
-    ctx.font = 'bold 10px Inter,sans-serif';
+    ctx.font = '10px Inter,sans-serif';
     const tw = ctx.measureText(pill).width + 14;
     const px = point.x, py = point.y - 16;
     ctx.fillStyle = predColor + 'dd';
@@ -5660,7 +5858,7 @@ async function loadPrediction(){
       const ap = livePrice;
       // Compact 12-month scenarios: Bull / Base / Bear / Analyst consensus side by side in one row
       const anUp = (d.analyst_upside!=null && d.analyst_upside!==0) ? d.analyst_upside : pct(d.analyst_target);
-      const scn=(label,val,chg,col,sub)=>`<div style="background:var(--bg3);border:1px solid var(--b1);border-left:3px solid ${col};border-radius:8px;padding:8px 12px;min-width:0;">
+      const scn=(label,val,chg,col,sub)=>`<div style="background:var(--bg3);border:1px solid var(--b1);border-radius:8px;padding:8px 12px;min-width:0;">
           <div style="font-size:9px;font-weight:800;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${label}</div>
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:3px;">
             <span style="font-size:16px;font-weight:900;font-family:var(--mono);color:${col};">${fp(val)}</span>
@@ -5863,7 +6061,7 @@ async function loadPortfolio(){
       backgroundColor:bars.map(x=>!x?'transparent':(x.unrealized_pnl||0)>=0?'rgba(0,230,118,0.7)':'rgba(255,68,68,0.7)'),
       borderColor:bars.map(x=>x&&isCommodity(x)?'#F5A623':'transparent'),borderWidth:bars.map(x=>x&&isCommodity(x)?2:0),borderRadius:4}]},
     options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{filter:i=>bars[i.dataIndex]!=null,callbacks:{label:c=>{const x=bars[c.dataIndex];return x?`${kindLabel(x)}: ${(c.raw>=0?'+':'')+fb(c.raw)}`:'';}}}},
-      scales:{x:{ticks:{color:'#c0cce0',font:{size:10,weight:'600'}},grid:{display:false}},y:{ticks:{color:'#58697a',callback:v=>fb(v)},grid:{color:'rgba(28,28,48,0.5)'}}}}});
+      scales:{x:{ticks:{color:'#c0cce0',font:{size:10,weight:'normal'}},grid:{display:false}},y:{ticks:{color:'#58697a',callback:v=>fb(v)},grid:{color:'rgba(28,28,48,0.5)'}}}}});
 }
 // ── Where your money is: stocks and commodities (from Transactions) + what people add themselves (savings, FD, property...) ──
 const MONEY_COLORS={stocks:'#00c8ff',commodities:'#ffc800',savings:'#00e676',fd:'#a78bfa',real_estate:'#ff6b9d',pension:'#ff9f43',bonds:'#4dd0e1',crypto:'#f368e0',gold:'#d4a017',other:'#7a8ba0'};
@@ -5965,7 +6163,7 @@ function drawAllocDonut(id,emptyId,valueId,items){
   const slices=top.map(x=>({label:holdingName(x),value:x.current_value})).concat(otherValue>0?[{label:`Other (${ranked.length-8})`,value:otherValue}]:[]);
   const ctx=document.getElementById(id)?.getContext('2d');
   if(ctx)charts[id]=new Chart(ctx,{type:'doughnut',data:{labels:slices.map(x=>x.label),datasets:[{data:slices.map(x=>x.value),backgroundColor:slices.map((x,i)=>x.label.startsWith('Other')?'#58697a':C[i%C.length]),borderWidth:0,hoverOffset:6}]},
-    options:{responsive:true,maintainAspectRatio:false,cutout:'65%',plugins:{legend:{position:'right',labels:{color:'#c0cce0',font:{size:11,weight:'700'},padding:8}},tooltip:{callbacks:{label:c=>c.label+': '+fb(c.raw)+' ('+f2(c.raw/total*100)+'%)'}}}}});
+    options:{responsive:true,maintainAspectRatio:false,cutout:'65%',plugins:{legend:{position:'right',labels:{color:'#c0cce0',font:{size:11,weight:'normal'},padding:8}},tooltip:{callbacks:{label:c=>c.label+': '+fb(c.raw)+' ('+f2(c.raw/total*100)+'%)'}}}}});
 }
 function setAllocShow(k){
   document.querySelectorAll('#alloc-card .alloc-pane').forEach(p=>p.classList.toggle('on',p.dataset.pane===k));
@@ -6005,7 +6203,7 @@ async function loadPortfolioPerformance(){
       {label:d.benchmark_name+' (same dollars)',data:d.benchmark,borderColor:'#ffc800',borderWidth:2,borderDash:[6,4],pointRadius:0,tension:0.15},
       {label:'Cost basis',data:d.invested,borderColor:'#58697a',borderWidth:1.5,pointRadius:0,stepped:true}]},
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
-      plugins:{legend:{labels:{color:'#c0cce0',font:{size:11,weight:'700'}}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+fb(c.raw)}}},
+      plugins:{legend:{labels:{color:'#c0cce0',font:{size:11,weight:'normal'}}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+fb(c.raw)}}},
       scales:{x:{ticks:{color:'#58697a',maxTicksLimit:8},grid:{display:false}},y:{ticks:{color:'#58697a',callback:v=>fb(v)},grid:{color:'rgba(28,28,48,0.5)'}}}}});
 }
 
@@ -6097,7 +6295,7 @@ async function loadPortfolioTrend(){
   dc('pft-c');const ctx=document.getElementById('pft-c')?.getContext('2d');
   if(ctx)charts['pft-c']=new Chart(ctx,{type:'line',data:{labels:dates.map(label),datasets},
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
-      plugins:{legend:{labels:{color:'#c0cce0',font:{size:11,weight:'700'},boxWidth:12,boxHeight:3}},
+      plugins:{legend:{labels:{color:'#c0cce0',font:{size:11,weight:'normal'},boxWidth:12,boxHeight:3}},
         tooltip:{callbacks:{label:c=>{const px=c.dataset.prices[c.dataIndex];return c.raw==null||px==null?'':`${c.dataset.name}: ${fp(px)} (${c.raw>=0?'+':''}${f2(c.raw,1)}%)`;}}}},
       scales:{x:{ticks:{color:'#58697a',maxTicksLimit:7,maxRotation:0},grid:{display:false}},
         y:{ticks:{color:'#58697a',callback:v=>(v>0?'+':'')+v+'%'},grid:{color:c=>c.tick&&c.tick.value===0?'rgba(192,204,224,0.35)':'rgba(28,28,48,0.5)'}}}}});
@@ -6134,7 +6332,7 @@ function buildTxCharts(){
   const buys=aTx.filter(t=>t.transaction_type==='BUY').reduce((s,t)=>s+(t.total_value||0),0);
   const sells=aTx.filter(t=>t.transaction_type==='SELL').reduce((s,t)=>s+(t.total_value||0),0);
   dc('bs-c');const c1=document.getElementById('bs-c')?.getContext('2d');
-  if(c1)charts['bs-c']=new Chart(c1,{type:'doughnut',data:{labels:['Buy','Sell'],datasets:[{data:[buys||1,sells||0],backgroundColor:['rgba(0,230,118,0.7)','rgba(255,68,68,0.7)'],borderWidth:0,hoverOffset:6}]},options:{responsive:true,maintainAspectRatio:false,cutout:'60%',plugins:{legend:{labels:{color:'#c0cce0',font:{size:12,weight:'700'},padding:10}}}}});
+  if(c1)charts['bs-c']=new Chart(c1,{type:'doughnut',data:{labels:['Buy','Sell'],datasets:[{data:[buys||1,sells||0],backgroundColor:['rgba(0,230,118,0.7)','rgba(255,68,68,0.7)'],borderWidth:0,hoverOffset:6}]},options:{responsive:true,maintainAspectRatio:false,cutout:'60%',plugins:{legend:{labels:{color:'#c0cce0',font:{size:12,weight:'normal'},padding:10}}}}});
   const mm={};aTx.forEach(t=>{if(!t.transaction_date||t.transaction_type==='DIVIDEND')return;const m=t.transaction_date.substring(0,7);mm[m]=(mm[m]||0)+(t.total_value||0);});
   const months=Object.keys(mm).sort();
   dc('txm-c');const c2=document.getElementById('txm-c')?.getContext('2d');
@@ -6551,7 +6749,7 @@ async function searchWatchlistStocks(q){
         <div onclick="selectWlStock('${s.ticker}','${(s.company_name||'').replace(/'/g,"\\'")}',event)"
           style="padding:10px 14px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--b1);transition:background 0.1s;"
           onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background='transparent'">
-          <span style="font-family:monospace;font-weight:800;color:var(--cyan);font-size:13px;">${s.ticker}</span>
+          <span style="font-family:var(--mono);font-weight:800;color:var(--cyan);font-size:13px;">${s.ticker}</span>
           <span style="color:var(--t2);font-size:12px;font-weight:500;margin-left:12px;flex:1;">${s.company_name||''}</span>
           <span style="font-size:10px;color:var(--t3);margin-left:8px;">${s.sector||''}</span>
         </div>`).join('');
@@ -6776,20 +6974,20 @@ function renderComCo(){
   grid.innerHTML = display.map(c=>{
     const chg=c.price_change_pct||0;
     const signal=c.buy_signal||c.analyst_rating||'N/A';
-    const sigCol=signal==='BUY'||signal==='STRONG BUY'?'var(--green)':signal==='SELL'||signal==='STRONG SELL'?'var(--red)':'var(--yellow)';
+    const sigCol=sigTone(signal);
     const mcap=c.market_cap;
     const mcapStr=mcap?mcap>=1e12?'$'+(mcap/1e12).toFixed(1)+'T':mcap>=1e9?'$'+(mcap/1e9).toFixed(1)+'B':'$'+(mcap/1e6).toFixed(0)+'M':'--';
     return `<div onclick="openFS('${c.ticker}')" style="background:var(--bg3);border:1px solid var(--b2);border-radius:10px;padding:12px 14px;cursor:pointer;transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--cyan)'" onmouseout="this.style.borderColor='var(--b2)'">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
         <div style="display:flex;align-items:center;gap:6px;">
           ${logoImg(c.ticker, c.name, 20)}
-          <span style="font-size:13px;font-weight:900;color:var(--cyan);font-family:monospace;">${c.ticker}</span>
+          <span style="font-size:13px;font-weight:900;color:var(--cyan);font-family:var(--mono);">${c.ticker}</span>
         </div>
-        <span style="font-size:10px;font-weight:800;color:${sigCol};">${signal}</span>
+        <span style="font-size:10px;font-weight:800;color:${sigCol};">${escapeHtml(sigText(signal))}</span>
       </div>
       <div style="font-size:11px;color:var(--t2);font-weight:600;margin-bottom:6px;">${c.name.substring(0,22)}</div>
       <div style="font-size:10px;background:var(--bg2);border-radius:4px;padding:2px 6px;color:var(--cyan);font-weight:700;display:inline-block;margin-bottom:6px;">${c.label}</div>
-      <div style="font-size:18px;font-weight:900;color:var(--t1);font-family:monospace;">${c.current_price?'$'+c.current_price.toFixed(2):'--'}</div>
+      <div style="font-size:18px;font-weight:900;color:var(--t1);font-family:var(--mono);">${c.current_price?'$'+c.current_price.toFixed(2):'--'}</div>
       <div style="font-size:12px;font-weight:700;color:${chg>=0?'var(--green)':'var(--red)'};">${chg>=0?'▲ +':'▼ '}${Math.abs(chg).toFixed(2)}%</div>
       <div style="font-size:10px;color:var(--t3);margin-top:3px;">${mcapStr}</div>
     </div>`;
@@ -6887,7 +7085,7 @@ function renderCommodities(){
     return `<div data-com="${escapeHtml(c.name||'')}" style="background:var(--bg3);border:1px solid var(--b2);border-radius:10px;padding:12px 14px;cursor:default;transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--cyan)'" onmouseout="this.style.borderColor='var(--b2)'">
       <div style="font-size:10px;color:var(--t3);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;">${c.category.replace(/_/g,' ')}</div>
       <div style="font-size:13px;font-weight:800;color:var(--t1);margin-bottom:6px;">${c.name}</div>
-      <div style="font-size:18px;font-weight:900;color:var(--cyan);font-family:monospace;margin-bottom:4px;">${price}</div>
+      <div style="font-size:18px;font-weight:900;color:var(--cyan);font-family:var(--mono);margin-bottom:4px;">${price}</div>
       <div style="font-size:12px;font-weight:700;color:${chg>=0?'var(--green)':'var(--red)'};">${chg>=0?'▲':'▼'} ${chgStr}</div>
     </div>`;
   }).join('');
@@ -7175,9 +7373,9 @@ async function runManualScreener(){
       const rev=s.revenue_growth!=null?(s.revenue_growth*100).toFixed(1)+'%':'--';
       const margin=s.profit_margin!=null?(s.profit_margin*100).toFixed(1)+'%':'--';
       const signal=s.buy_signal||'N/A';
-      const sigColor=signal==='BUY'?'var(--green)':signal==='SELL'?'var(--red)':'var(--yellow)';
+      const sigColor=sigTone(signal);
       const trend=s.trend||'--';
-      const trendColor=trend==='BULLISH'?'var(--green)':trend==='BEARISH'?'var(--red)':'var(--yellow)';
+      const trendColor=trend==='BULLISH'?'var(--green)':trend==='BEARISH'?'var(--red)':'var(--t2)';
       return `<tr onclick="openFS('${s.ticker}')">
         <td class="sym">${s.ticker}</td>
         <td style="color:var(--t2);font-weight:600">${s.company_name||'--'}</td>
@@ -7276,7 +7474,7 @@ async function runAI() {
     (data.top_stocks || []).slice(0, 10).forEach(s => {
       const chg = s.price_change_pct || 0;
       const signal = s.buy_signal || 'N/A';
-      const signalColor = signal === 'BUY' ? 'var(--green)' : signal === 'SELL' ? 'var(--red)' : 'var(--yellow)';
+      const signalColor = sigTone(signal);
       grid.innerHTML += `
         <div class="ai-stock-card" onclick="openFS('${s.ticker}')">
           <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
@@ -7723,7 +7921,7 @@ body.pg-home #bounty-btn,body.pg-home #bounty-win{display:none!important;}   /* 
 .b-stock-list{margin-top:8px;display:flex;flex-direction:column;gap:4px;}
 .b-stock-item{background:var(--bg2);border:1px solid var(--b1);border-radius:8px;padding:7px 10px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;transition:border-color 0.15s;}
 .b-stock-item:hover{border-color:var(--cyan);}
-.b-stock-item .bsi-left .bsi-ticker{font-size:12px;font-weight:800;color:var(--cyan);font-family:monospace;}
+.b-stock-item .bsi-left .bsi-ticker{font-size:12px;font-weight:800;color:var(--cyan);font-family:var(--mono);}
 .b-stock-item .bsi-left .bsi-name{font-size:11px;color:var(--t3);}
 .b-stock-item .bsi-right .bsi-price{font-size:12px;font-weight:700;color:var(--t1);text-align:right;}
 .b-stock-item .bsi-right .bsi-chg{font-size:11px;font-weight:600;text-align:right;}
@@ -7825,6 +8023,18 @@ body.pg-home #bounty-btn,body.pg-home #bounty-win{display:none!important;}   /* 
 .eco-res{font-size:9px;font-weight:800;text-transform:uppercase;color:var(--t2);}
 .eco-res.g,.eco-v.g{color:var(--green);}
 .eco-res.r,.eco-v.r{color:var(--red);}
+.eco-t td,.eco-t th{vertical-align:middle;}
+.eco-t tbody tr.eco-tr{cursor:pointer;}
+.eco-t tbody tr.eco-tr.first td{border-top:1px solid var(--b2);}
+.eco-t tbody tr.eco-tr:hover td:not(.eco-td-date),.eco-t tbody tr.eco-tr.open td:not(.eco-td-date){background:var(--bg3);}
+.eco-td-date{font-size:12px;font-weight:800;color:var(--t1);white-space:nowrap;vertical-align:top!important;border-top:1px solid var(--b2);}
+.eco-td-date .eco-today{display:inline-block;margin-left:6px;}
+.eco-t td.eco-time{white-space:nowrap;}
+.eco-t td.eco-name{min-width:180px;}
+.eco-detail-tr td{background:var(--bg3);padding:10px 12px;}
+.eco-pgn{justify-content:flex-end;}
+.eco-pgn .pginfo{margin-right:auto;}
+@media(max-width:560px){.eco-t .eco-impc{display:none}}
 .eco-detail{padding:10px 12px 12px;background:var(--bg3);border-bottom:1px solid var(--b1);animation:fadeIn .2s ease;}
 .eco-desc{font-size:12px;line-height:1.6;color:var(--t2);margin-bottom:10px;}
 .eco-facts{display:flex;gap:18px;flex-wrap:wrap;}
@@ -8624,11 +8834,11 @@ function earnDateHtml(earn){
 }
 /** Earnings tab: Yahoo's beat-vs-miss table when it is there, otherwise each quarter's EPS from the company's SEC filings. */
 function earnHistoryHtml(earn){
-  if(earn?.history?.length)return `<div class="card"><div class="chdr"><div class="ctitle">Earnings History — Beat vs Miss</div></div><div class="tw"><table>
+  if(earn?.history?.length)return `<div class="card"><div class="chdr"><div class="ctitle">Earnings History</div></div><div class="tw"><table>
       <thead><tr><th>Date</th><th>EPS Estimate</th><th>EPS Actual</th><th>Result</th><th>Surprise %</th></tr></thead>
       <tbody>${earn.history.map(e=>{const beat=e.eps_actual>e.eps_estimate;
-        return `<tr><td class="num y">${escapeHtml(e.date)}</td><td class="num">${e.eps_estimate?'$'+f2(e.eps_estimate):'--'}</td><td class="num ${beat?'g':'r'}">${e.eps_actual?'$'+f2(e.eps_actual):'--'}</td><td><span class="badge ${beat?'bb':'bs'}">${beat?'BEAT':'MISS'}</span></td><td class="num ${gc(e.surprise_pct)}">${e.surprise_pct!=null?(e.surprise_pct>=0?'+':'')+f2(e.surprise_pct)+'%':'--'}</td></tr>`;}).join('')}</tbody></table></div></div>`;
-  const card=body=>`<div class="card"><div class="chdr"><div class="ctitle">Earnings per Share — Recent Quarters</div></div>${body}</div>`;
+        return `<tr><td class="num">${escapeHtml(e.date)}</td><td class="num">${e.eps_estimate?'$'+f2(e.eps_estimate):'--'}</td><td class="num ${beat?'g':'r'}">${e.eps_actual?'$'+f2(e.eps_actual):'--'}</td><td><span class="badge ${beat?'bb':'bs'}">${beat?'BEAT':'MISS'}</span></td><td class="num ${gc(e.surprise_pct)}">${e.surprise_pct!=null?(e.surprise_pct>=0?'+':'')+f2(e.surprise_pct)+'%':'--'}</td></tr>`;}).join('')}</tbody></table></div></div>`;
+  const card=body=>`<div class="card"><div class="chdr"><div class="ctitle">Earnings per Share</div></div>${body}</div>`;
   const q=earn?.eps_history||[];
   if(!q.length){
     const why=earn?.eps_error?escapeHtml(earn.eps_error):earn?.eps_found===false?'No earnings per share for this stock: only companies that report to the US SEC (in US dollars) have it here.':'No earnings per share found for this stock.';
@@ -8636,7 +8846,7 @@ function earnHistoryHtml(earn){
   }
   const derived=q.some(x=>x.derived);
   return card(`<div class="tw"><table><thead><tr><th>Quarter ended</th><th>EPS (diluted)</th><th>vs a year earlier</th></tr></thead><tbody>${q.map(x=>
-      `<tr><td class="num y">${escapeHtml(fmtDay(x.end))}</td><td class="num ${x.eps>=0?'':'r'}">${x.derived?'≈ ':''}${x.eps<0?'-':''}$${f2(Math.abs(x.eps))}</td><td class="num ${gc(x.yoy_pct)}">${x.yoy_pct!=null?(x.yoy_pct>=0?'+':'')+f2(x.yoy_pct,1)+'%':'--'}</td></tr>`).join('')}</tbody></table></div>
+      `<tr><td class="num">${escapeHtml(fmtDay(x.end))}</td><td class="num ${x.eps>=0?'':'r'}">${x.derived?'≈ ':''}${x.eps<0?'-':''}$${f2(Math.abs(x.eps))}</td><td class="num ${gc(x.yoy_pct)}">${x.yoy_pct!=null?(x.yoy_pct>=0?'+':'')+f2(x.yoy_pct,1)+'%':'--'}</td></tr>`).join('')}</tbody></table></div>
     <div class="earn-note">From the company's own SEC filings.${derived?' ≈ = worked out from the company’s yearly figure, because this quarter isn’t reported on its own (it can differ by a cent).':''} Analysts' estimates for past quarters (beat or miss) aren't available from our free sources.</div>`);
 }
 
@@ -9178,6 +9388,7 @@ HOME_ROWS.forEach(id => document.getElementById(id + '-row')?.addEventListener('
 window.addEventListener('resize', () => HOME_ROWS.forEach(id => rowArrows(id)));
 function homeOn(){ return !!document.getElementById('page-home')?.classList.contains('on'); }
 function loadHome(){
+  loadIndices();
   renderRecent();
   renderHomeWatchlist();
   loadHomePortfolio();
