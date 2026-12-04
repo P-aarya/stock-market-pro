@@ -1,4 +1,4 @@
-"""The copyright line in the bottom-right corner of the screen: "Copyright © 2027 YESJ EXPERT LLC. All rights reserved". It is on every page a
+"""The copyright line in the bottom-right corner of the screen: "Copyright © 2027 AYEIM LLC. All rights reserved". It is on every page a
 person can see (the start page, the sign-in and sign-up pages, the dashboard, Settings and the admin page), once each, fixed to the corner, and
 it never blocks a click."""
 import re
@@ -11,7 +11,7 @@ from _accounts import AccountsTestCase, signed_in_client
 import api
 import auth_pages
 
-LINE = "Copyright © 2027 YESJ EXPERT LLC. All rights reserved"
+LINE = "Copyright © 2027 AYEIM LLC. All rights reserved"
 ELEMENT = f'<footer class="copyright">{LINE}</footer>'
 FILES = ("dashboard.html", "settings.html", "admin.html", "public.html")
 
@@ -32,7 +32,8 @@ class TheLine(unittest.TestCase):
         for name in FILES:
             page = read(name)
             self.assertEqual(page.count(ELEMENT), 1, name)
-            self.assertEqual(page.count("YESJ EXPERT LLC"), 1, name)
+            self.assertEqual(page.count("AYEIM LLC"), 1, name)
+            self.assertNotIn("YESJ", page, name)                 # the old company name is gone
 
     def test_it_sits_in_the_bottom_right_corner_of_the_screen_and_lets_clicks_through(self):
         for name in FILES + ("auth_pages.py",):

@@ -4,7 +4,7 @@ import html
 
 import auth                  # only for the lists of choices the sign-up questions offer
 
-COPYRIGHT = '<footer class="copyright">Copyright © 2027 YESJ EXPERT LLC. All rights reserved</footer>'   # the same line sits in the bottom-right corner of every page
+COPYRIGHT = '<footer class="copyright">Copyright © 2027 AYEIM LLC. All rights reserved</footer>'   # the same line sits in the bottom-right corner of every page
 
 _CSS = """
 :root{--bg:#050508;--card:#0c0c16;--line:#1c1c30;--line2:#2e2e50;--text:#fff;--muted:#8a9ab0;--blue:#4f8ef7;--cyan:#00d4ff;--red:#ff5c5c}
