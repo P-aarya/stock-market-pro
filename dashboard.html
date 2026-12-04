@@ -5225,12 +5225,6 @@ async function loadBalanceSheetAndPnL(){
     const years = hist.slice(-3).reverse(); // last 3 years newest first
     const yrs = years.map(h=>h.year);
 
-    if(!yrs.length){
-      pnlEl.innerHTML='<div style="color:var(--t3);padding:16px;">No historical data available.</div>';
-      bsEl.innerHTML='<div style="color:var(--t3);padding:16px;">No historical data available.</div>';
-      return;
-    }
-
     const grid = `grid-template-columns:2fr ${yrs.map(()=>'1fr').join(' ')}`;
 
     const hdr = `<div style="display:grid;${grid};gap:4px;padding:8px 0;border-bottom:2px solid var(--b2);margin-bottom:4px;">
@@ -5252,8 +5246,9 @@ async function loadBalanceSheetAndPnL(){
 
     const secHdr = label=>`<div style="font-size:10px;font-weight:800;color:var(--cyan);text-transform:uppercase;letter-spacing:1px;padding:10px 0 4px;">${label}</div>`;
 
-    // ── P&L 3-Year Comparison ──
-    pnlEl.innerHTML = hdr +
+    // ── P&L 3-Year Comparison (the balance sheet below is drawn either way) ──
+    if(!yrs.length) pnlEl.innerHTML='<div style="color:var(--t3);padding:16px;">No profit and loss history is available for this stock.</div>';
+    else pnlEl.innerHTML = hdr +
       secHdr('Revenue & Profit') +
       row('Total Revenue', years.map(h=>h.revenue)) +
       row('Operating Income', years.map(h=>h.operating_income)) +
@@ -5266,7 +5261,9 @@ async function loadBalanceSheetAndPnL(){
       pctRow('EBITDA Margin', years.map(h=>h.ebitda&&h.revenue?h.ebitda/h.revenue*100:null));
 
     // ── Balance Sheet - Multi-year from company API ──
-    const d = await api(`/api/stocks/${curTick}/company`);
+    const tick = curTick;
+    const d = await api(`/api/stocks/${encodeURIComponent(tick)}/company`);
+    if(curTick!==tick) return;                                   // another stock was opened meanwhile
     const bsYears = d?.balance_sheet_years || [];
 
     if(bsYears.length > 0){
@@ -5287,6 +5284,11 @@ async function loadBalanceSheetAndPnL(){
           ${vals.map(v=>`<span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:var(--mono);">${v!=null?v.toFixed(2):'--'}</span>`).join('')}
         </div>`;
 
+      const bsmoneyrow = (label, vals) => `
+        <div style="display:grid;${bsg};gap:4px;padding:7px 0;border-bottom:1px solid var(--b1);">
+          <span style="font-size:12px;color:var(--t3);">${label}</span>
+          ${vals.map(v=>`<span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:var(--mono);">${fmt(v)}</span>`).join('')}
+        </div>`;
       bsEl.innerHTML = bshdr +
         secHdr('Assets') +
         bsrow('Total Assets', 'total_assets') +
@@ -5299,11 +5301,11 @@ async function loadBalanceSheetAndPnL(){
         bsrow('Total Debt', 'total_debt') +
         secHdr('Equity & Working Capital') +
         bsrow('Total Equity', 'total_equity') +
-        bsratiorow('Working Capital', bsYears.map(y=>y.current_assets&&y.current_liabilities?y.current_assets-y.current_liabilities:null)) +
+        bsmoneyrow('Working Capital', bsYears.map(y=>y.current_assets&&y.current_liabilities?y.current_assets-y.current_liabilities:null)) +
         secHdr('Key Ratios') +
         bsratiorow('Debt to Equity', bsYears.map(y=>y.total_debt&&y.total_equity?y.total_debt/y.total_equity:null)) +
         bsratiorow('Current Ratio', bsYears.map(y=>y.current_assets&&y.current_liabilities?y.current_assets/y.current_liabilities:null));
-    } else if(d){
+    } else if(d&&d.total_assets!=null){
       // Fallback to single year
       const sg = 'grid-template-columns:2fr 1fr';
       const sr = (label,val) => `<div style="display:grid;${sg};gap:4px;padding:7px 0;border-bottom:1px solid var(--b1);"><span style="font-size:12px;color:var(--t3);">${label}</span><span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:var(--mono);">${fmt(val)}</span></div>`;
