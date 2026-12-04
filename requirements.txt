@@ -1,4 +1,7 @@
 fastapi
+# FastAPI needs opentelemetry-api but doesn't cap it. Version 1.46.0 changed get_logger(), and FastAPI 0.165.x then crashes on every request
+# ("TypeError: get_logger() takes 1 positional argument but 3 ..."). Keep it below 1.46 until a FastAPI release works with it.
+opentelemetry-api<1.46
 uvicorn
 mysql-connector-python
 yfinance
