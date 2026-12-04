@@ -155,9 +155,30 @@ class ThePage(unittest.TestCase):
         cls.home = cls.html[cls.html.index('id="page-home"'):cls.html.index('id="page-market"')]
 
     def test_home_order(self):
-        marks = ['id="h-idx"', 'id="hpf-body"', 'id="h-tb-g"', 'id="hrv-row"', 'id="hwl-row"', 'id="hcm-row"', 'id="hnw-row"', 'id="h-g-score"', 'id="h-upside-c"']
+        marks = ['id="h-idx"', 'id="hpf-body"', 'id="h-tb-g"', 'id="hrv-row"', 'id="hwl-row"', 'id="hcm-row"', 'id="hnw-row"', 'id="h-mktcap-c"', 'id="h-upside-c"']
         where = [self.home.index(m) for m in marks]
         self.assertEqual(where, sorted(where), "indices, portfolio, movers, recently viewed, saved + commodities, news, then the charts")
+
+    def test_home_shows_five_charts(self):
+        for gone in ("h-g-score", "h-rsi-d", "h-pe-c", "h-sec-donut", "h-vspike-c", "h-div-c"):
+            self.assertNotIn(f'id="{gone}"', self.html)                         # removed from the site
+        for kept in ("h-mktcap-c", "h-w52-c", "h-vol-c", "h-heatmap-wrap", "h-upside-c"):
+            self.assertIn(f'id="{kept}"', self.home)
+        self.assertIn("const HOME_CHARTS=new Set(['mktcap-c','w52-c','vol-c','upside-c']);", self.html)
+        self.assertNotIn("api('/api/market/pe-vs-growth')", self.html)          # nothing fetched for charts that aren't shown
+        self.assertNotIn("api('/api/market/rsi-distribution')", self.html)
+        self.assertNotIn("api('/api/market/dividend-leaders", self.html)
+
+    def test_back_returns_to_the_tab_the_index_was_opened_from(self):
+        self.assertIn('<button class="idx-back" type="button" onclick="indexBack()">← Back</button>', self.html)
+        self.assertIn("function indexBack(){const to=ivFrom;closeIndex();ivFrom='market';if(to&&to!=='market')goTab(to);}", self.html)
+
+    def test_volume_sits_under_the_price_chart(self):
+        price = self.html.index('<div id="px-wrap"')
+        volume = self.html.index('<canvas id="volh-c">')
+        self.assertLess(price, volume)
+        self.assertLess(volume, self.html.index('id="rg-card"'))                # before the next card, inside the price card
+        self.assertEqual(self.html.count('id="volh-c"'), 1)
 
     def test_the_market_tab_opens_an_index_in_place(self):
         self.assertIn('id="m-idx"', self.html)
