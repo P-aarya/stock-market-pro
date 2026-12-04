@@ -512,3 +512,26 @@ def check(sdk):
     ours = [c for c in (_d(sdk.billing_portal.Configuration.list(active=True, limit=100)).get("data") or []) if (c.get("metadata") or {}).get("app") == PORTAL_MARK]
     lines.append("Customer portal: " + ("ready" if ours else "NOT set up yet: run setup"))
     return lines
+
+
+def check_server() -> list:
+    """What this running copy of the site needs besides Stripe's own settings, without changing anything. Returns lines.
+    Run it where the site runs (Render's Shell tab) to see what the site itself sees. Never shows a secret."""
+    import mailer
+    lines = ["Webhook secret: " + ("set" if webhook_secret() else "NOT set (STRIPE_WEBHOOK_SECRET): Stripe's messages would be refused")]
+    site = mailer.app_url("")
+    lines.append("Site address Stripe sends people back to: " + (site if site else "NOT known (set APP_URL; Render sets RENDER_EXTERNAL_URL itself)"))
+
+    def work(conn):
+        cur = conn.cursor()
+        for table in ("subscriptions", "stripe_events"):
+            cur.execute(f"SELECT 1 FROM {table} LIMIT 1")
+            cur.fetchall()
+    try:
+        auth.store._run(work)
+        lines.append("Database: payment tables ready")
+    except auth.AccountsNotSetUp:
+        lines.append("Database: payment tables NOT created yet. Run: python manage_users.py migrate")
+    except Exception as e:                                       # noqa: BLE001
+        lines.append(f"Database: can't be reached from here ({type(e).__name__}: {str(e)[:120]})")
+    return lines

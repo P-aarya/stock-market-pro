@@ -3146,8 +3146,14 @@ def _billing_request(request: Request, user_id: int, body_plan, make):
         return {"status": "success", "url": make(base)}
     except billing.BillingError as e:
         return agent_error(e.status, e.message)
+    except auth.AuthError as e:                                   # the accounts database said no: its words are fit to show
+        log.warning("Payment page not started: %s", e.message)
+        return agent_error(e.status, e.message)
+    except auth.AccountsNotSetUp:
+        log.error("Payments need the accounts tables: run python manage_users.py migrate")
+        return agent_error(503, "Paying online isn't ready yet. Please try again later.")
     except Exception:
-        log.exception("Could not reach Stripe")
+        log.exception("Could not start the payment page (Stripe, or the database)")
         return agent_error(502, "We couldn't reach our payment provider just now. Please try again in a moment.")
 
 
