@@ -697,6 +697,60 @@ class ACustomerThatIsGone(BillingCase):
         self.assertTrue(billing._missing(odd)); self.assertFalse(billing._missing(odd, "customer"))
 
 
+class WhenPayingIsNotWorking(BillingCase):
+    """On the live site the owner reported 'the payment page does not show up'. What went wrong has to be visible, to the person in words
+    that are true and to the owner in the log and in `manage_stripe.py check`."""
+
+    def buy(self, client, plan=3):
+        return client.post("/api/billing/checkout", json={"plan": plan}, headers=FETCH)
+
+    def test_a_database_that_refuses_is_reported_as_that_and_not_as_the_payment_provider(self):
+        uid, c = self.person()
+        refuse = auth.AuthError("Payments can't be saved just now. Please try again in a minute.", 503)
+        with mock.patch.object(auth.store, "save_subscription", side_effect=refuse):
+            r = self.buy(c)
+        self.assertEqual((r.status_code, r.json()["message"]), (503, refuse.message))
+
+    def test_missing_tables_are_named_in_the_log_and_not_blamed_on_stripe_to_the_person(self):
+        uid, c = self.person()
+        with mock.patch.object(auth.store, "save_subscription", side_effect=auth.AccountsNotSetUp("no table")), self.assertLogs("uvicorn.error", "ERROR") as logs:
+            r = self.buy(c)
+        self.assertEqual(r.status_code, 503); self.assertNotIn("provider", r.json()["message"])
+        self.assertTrue(any("manage_users.py migrate" in line for line in logs.output), logs.output)
+
+    def test_any_other_failure_is_still_logged_with_its_traceback(self):
+        uid, c = self.person()
+        with mock.patch.object(auth.store, "save_subscription", side_effect=RuntimeError("boom")), self.assertLogs("uvicorn.error", "ERROR") as logs:
+            r = self.buy(c)
+        self.assertEqual(r.status_code, 502)
+        self.assertTrue(any("RuntimeError" in line for line in logs.output))
+
+    def test_the_server_check_reports_a_working_setup_without_showing_a_secret(self):
+        ran = []
+        cur = SimpleNamespace(execute=lambda sql: ran.append(sql), fetchall=lambda: [])
+        db = SimpleNamespace(_run=lambda work: work(SimpleNamespace(cursor=lambda: cur)))
+        with mock.patch.object(auth, "store", db):
+            text = "\n".join(billing.check_server())
+        self.assertIn("Webhook secret: set", text); self.assertIn(SITE, text); self.assertIn("payment tables ready", text)
+        self.assertEqual(ran, ["SELECT 1 FROM subscriptions LIMIT 1", "SELECT 1 FROM stripe_events LIMIT 1"])        # reads only
+        self.assertNotIn(HOOK, text); self.assertNotIn(KEY, text)
+
+    def test_the_server_check_names_each_thing_that_is_missing(self):
+        def missing(work):
+            raise auth.AccountsNotSetUp("no table")
+        bare = {k: v for k, v in os.environ.items() if k not in ("APP_URL", "RENDER_EXTERNAL_URL", "STRIPE_WEBHOOK_SECRET")}
+        with mock.patch.dict(os.environ, bare, clear=True), mock.patch.object(auth, "store", SimpleNamespace(_run=missing)):
+            text = "\n".join(billing.check_server())
+        self.assertIn("Webhook secret: NOT set", text); self.assertIn("NOT known", text); self.assertIn("manage_users.py migrate", text)
+
+    def test_the_server_check_says_when_the_database_cannot_be_reached(self):
+        def down(work):
+            raise RuntimeError("Can't connect to MySQL server")
+        with mock.patch.object(auth, "store", SimpleNamespace(_run=down)):
+            text = "\n".join(billing.check_server())
+        self.assertIn("can't be reached", text); self.assertIn("Can't connect", text)
+
+
 class DeletingAnAccount(BillingCase):
     def setUp(self):
         super().setUp()

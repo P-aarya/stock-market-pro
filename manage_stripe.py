@@ -1,7 +1,8 @@
 """
 Set Stripe up for Aymetrix, from the command line. The key is STRIPE_SECRET_KEY, from the environment or the .env file, like the app's.
 
-    python manage_stripe.py check                what exists in Stripe for this app (changes nothing)
+    python manage_stripe.py check                what exists in Stripe for this app, and whether the site's own settings and database are ready
+                                                 for payments (changes nothing; run it in Render's Shell tab to see what the live site sees)
     python manage_stripe.py setup                create a monthly price for every paid plan and the customer portal's settings
     python manage_stripe.py setup --live         the same on the LIVE account
 
@@ -43,9 +44,12 @@ def main(argv=None, sdk=None) -> int:
     if args.live and mode != "live":
         print("--live is only for a live key (sk_live_...). Nothing was changed.")
         return 1
+    real = sdk is None
     sdk = sdk or billing._sdk()
     site = (args.site or os.getenv("APP_URL", "")).strip().rstrip("/")
     lines = billing.check(sdk) if args.command == "check" else billing.setup_plans(sdk, site)
+    if args.command == "check" and real:                         # a real run also looks at the site's own settings and database
+        lines += billing.check_server()
     for line in lines:
         print(" ", line)
     if args.command == "setup":
