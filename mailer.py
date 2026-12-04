@@ -7,7 +7,8 @@ Settings, in .env locally and in Render's Environment tab:
     MAIL_WEBHOOK_URL     the script's web app address (ends in /exec)
     MAIL_WEBHOOK_SECRET  the same secret that is written in the script
     SUPPORT_EMAIL        where new-ticket alerts go (ayeim.noreply@gmail.com)
-    APP_URL              the dashboard's address, used in links (Render fills in RENDER_EXTERNAL_URL by itself)
+    PURCHASE_EMAIL       where "someone bought a plan" notices go; if it isn't set they go to SUPPORT_EMAIL
+    APP_URL             the dashboard's address, used in links (Render fills in RENDER_EXTERNAL_URL by itself)
 
 Emails are sent in the background, so nobody waits for Gmail. If the settings are missing, nothing is sent and the server
 log says so (and, on your own computer only, prints the email so a reset link can still be tested).
@@ -15,6 +16,8 @@ log says so (and, on your own computer only, prints the email so a reset link ca
 import html
 import logging
 import os
+import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
@@ -31,6 +34,11 @@ def configured() -> bool:
 
 def support_inbox() -> str:
     return os.getenv("SUPPORT_EMAIL", "").strip()
+
+
+def purchase_inbox() -> str:
+    """Where "this person bought that plan" notices go: PURCHASE_EMAIL, or else the support inbox."""
+    return os.getenv("PURCHASE_EMAIL", "").strip() or support_inbox()
 
 
 def app_url(request_base: str = "") -> str:
@@ -132,6 +140,46 @@ def new_ticket_alert(ticket: dict, author_email: str, message: str, base: str = 
     paras = [f"From: {author_email}", f"Category: {ticket.get('category_label') or ticket.get('category')}", f"Subject: {ticket['subject']}", message]
     button = ("Open in Admin Center", f"{base}/admin#ticket-{ticket['id']}") if base else None
     return send(to, subject, _text(subject, paras, button), _layout(subject, paras, button, base))
+
+
+def _one_line(value, limit: int = 200) -> str:
+    """Text safe for a subject line or a list line: no line breaks or other control characters, and not unreasonably long."""
+    return "".join(ch if ch.isprintable() else " " for ch in str(value or "")).strip()[:limit]
+
+
+def plan_purchased(email: str, user_id, plan: str, price: float, previous: str = "", status: str = "", customer: str = "",
+                   test: bool = False, when: float = 0):
+    """To the purchase inbox: this person has bought this plan (or, if `previous` is given, moved to it from that one). Sent only once
+    Stripe has confirmed the payment. `test` marks a sandbox payment, so nobody mistakes it for real money."""
+    to = purchase_inbox()
+    if not to:
+        log.warning("PURCHASE_EMAIL and SUPPORT_EMAIL aren't set, so no email was sent about %s buying the %s plan", email, plan)
+        return None
+    who, plan, previous = _one_line(email), _one_line(plan), _one_line(previous)
+    cost = f"${price:,.2f} per month"
+    if previous:
+        subject = f"Plan changed: {who} moved from {previous} to {plan}"
+        headline = f"{who} changed plan from {previous} to {plan}."
+    else:
+        subject = f"Plan purchased: {who} bought the {plan} plan"
+        headline = f"{who} bought the {plan} plan."
+    paras = [headline, f"User: {who} (account #{_one_line(user_id, 20)})", f"Plan: {plan}, {cost}"]
+    if previous:
+        paras.append(f"Previous plan: {previous}")
+    if status and status != "active":
+        paras.append(f"Subscription status: {_one_line(status, 40)}")
+    if when:
+        paras.append("When: " + time.strftime("%d %b %Y, %H:%M UTC", time.gmtime(when)))
+    customer = customer if re.fullmatch(r"cus_[A-Za-z0-9]{1,60}", customer or "") else ""
+    button = None
+    if customer:
+        paras.append(f"Stripe customer: {customer}")
+        button = ("Open in Stripe", f"https://dashboard.stripe.com/{'test/' if test else ''}customers/{customer}")
+    if test:
+        subject = "[TEST] " + subject
+        paras.insert(0, "TEST MODE: this was a test payment in Stripe's sandbox. No real money was charged.")
+    footer = "An automatic notice from Aymetrix. It is sent when Stripe confirms the payment."
+    return send(to, subject, _text(subject, paras, button, footer), _layout(subject, paras, button, footer=footer))
 
 
 def ticket_update(to: str, ticket: dict, message: str = "", status_label: str = "", base: str = ""):

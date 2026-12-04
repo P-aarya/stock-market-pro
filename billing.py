@@ -29,6 +29,7 @@ import time
 import uuid
 
 import auth
+import mailer
 import tiers
 
 log = logging.getLogger("billing")
@@ -336,6 +337,18 @@ def sync_customer(customer_id):
     return apply_state(row, _state_of(_pick(subs)))
 
 
+def _tell_about_purchase(user, row, plan, previous, state, now):
+    """Email the purchase inbox (PURCHASE_EMAIL, else SUPPORT_EMAIL) that this account has bought `plan`, or moved to it from
+    `previous`. Called at the moment the plan goes on, which happens once per purchase however many times Stripe repeats itself.
+    Never raises: the plan is already on, and a failed email must not make Stripe send the message again."""
+    try:
+        mailer.plan_purchased(email=(user or {}).get("email") or f"account #{row['user_id']}", user_id=row["user_id"], plan=plan.name, price=plan.price,
+                              previous=previous.name if previous else "", status=state.get("status") or "", customer=row.get("stripe_customer_id") or "",
+                              test=mode() == "test", when=now)
+    except Exception:                                            # noqa: BLE001
+        log.exception("Could not send the email about account %s buying the %s plan", row.get("user_id"), plan.name)
+
+
 def apply_state(row, state):
     user_id, now = row["user_id"], int(time.time())
     granted = bool(state and state["status"] in GRANTING and state["level"])
@@ -356,9 +369,11 @@ def apply_state(row, state):
             after = tiers.TIERS[state["level"]]
             auth.access_cache.invalidate(user_id)
             if not row["granted"]:
+                _tell_about_purchase(user, row, after, None, state, now)
                 auth.log_event("subscription_started", user_id, user_id, after.name)
                 return f"now on {after.name}"
             if before and before.level != after.level:
+                _tell_about_purchase(user, row, after, before, state, now)
                 auth.log_event("subscription_changed", user_id, user_id, f"{before.name} to {after.name}")
                 return f"changed from {before.name} to {after.name}"
             return "unchanged"
@@ -517,10 +532,12 @@ def check(sdk):
 def check_server() -> list:
     """What this running copy of the site needs besides Stripe's own settings, without changing anything. Returns lines.
     Run it where the site runs (Render's Shell tab) to see what the site itself sees. Never shows a secret."""
-    import mailer
     lines = ["Webhook secret: " + ("set" if webhook_secret() else "NOT set (STRIPE_WEBHOOK_SECRET): Stripe's messages would be refused")]
     site = mailer.app_url("")
     lines.append("Site address Stripe sends people back to: " + (site if site else "NOT known (set APP_URL; Render sets RENDER_EXTERNAL_URL itself)"))
+    inbox = mailer.purchase_inbox()
+    lines.append("Purchase notices go to: " + (inbox if inbox else "NOT set (set PURCHASE_EMAIL, or SUPPORT_EMAIL): no email will be sent when someone buys a plan"))
+    lines.append("Email sending: " + ("set up" if mailer.configured() else "NOT set up (MAIL_WEBHOOK_URL and MAIL_WEBHOOK_SECRET): no email of any kind can be sent"))
 
     def work(conn):
         cur = conn.cursor()

@@ -18,6 +18,7 @@ from _accounts import AccountsTestCase, add_user, signed_in_client
 import api
 import auth
 import billing
+import mailer
 import tiers
 
 try:
@@ -30,7 +31,8 @@ FETCH = {"X-Requested-With": "fetch"}
 SITE = "https://aymetrix.example"
 KEY = "sk_test_" + "0" * 24                           # made up: the tests never talk to Stripe
 HOOK = "whsec_" + "1" * 24
-PW = "correct-horse-9"
+OWNER = "owner@example.com"                           # where the "someone bought a plan" emails go in these tests
+PW ="correct-horse-9"
 PW_HASH = auth.hash_password(PW)
 NAMES = {n: t.name for n, t in REAL.items()}
 
@@ -177,7 +179,11 @@ class BillingCase(AccountsTestCase, unittest.TestCase):
         super().setUp()
         self.fake = FakeStripe().stock_prices()
         mock.patch.dict(tiers.TIERS, REAL, clear=True).start()
-        mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": KEY, "STRIPE_WEBHOOK_SECRET": HOOK, "APP_URL": SITE}).start()
+        mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": KEY, "STRIPE_WEBHOOK_SECRET": HOOK, "APP_URL": SITE,
+                                     "PURCHASE_EMAIL": OWNER, "SUPPORT_EMAIL": ""}).start()
+        self.mails = []                                          # the emails the site would have sent, caught here instead
+        mock.patch.object(mailer, "send", lambda to, subject, text, html_body: self.mails.append(
+            {"to": to, "subject": subject, "text": text, "html": html_body})).start()
         mock.patch.object(billing, "_sdk", lambda: self.fake).start()
         billing._forget(); api._billing_hits.reset()
 
@@ -862,6 +868,141 @@ class TheAdministratorsList(BillingCase):
         for kind in ("subscription_started", "subscription_changed", "subscription_ended", "payment_failed"):
             self.assertIn(kind, auth.EVENT_KINDS)
             self.assertNotEqual(auth.EVENT_KINDS[kind], kind)
+
+
+class TellingTheOwnerAboutAPurchase(BillingCase):
+    """When Stripe confirms that someone bought a plan, the purchase inbox (PURCHASE_EMAIL, else SUPPORT_EMAIL) gets an email saying who bought what.
+    Once per purchase, nothing for a payment that hasn't gone through, and never a reason for the plan or the webhook to fail."""
+    def setUp(self):
+        super().setUp()
+        self.uid, _ = self.person("buyer@example.com")
+
+    def paid_by_webhook(self, kind="customer.subscription.created", eid="evt_1", level=3):
+        auth.store.save_subscription(self.uid, {"stripe_customer_id": "cus_1", "granted": 0, "base_tier": 1}, 0) if not auth.store.get_subscription(self.uid) else None
+        self.fake.subs[:] = [subscription(level)]
+        return self.post_event(event(kind, subscription(level), eid))
+
+    def test_a_first_purchase_emails_the_inbox_who_bought_which_plan(self):
+        self.subscribe(self.uid, 3)
+        self.assertEqual(len(self.mails), 1)
+        mail = self.mails[0]
+        self.assertEqual(mail["to"], OWNER)
+        self.assertEqual(mail["subject"], "[TEST] Plan purchased: buyer@example.com bought the Pro plan")
+        for wanted in ("buyer@example.com", f"account #{self.uid}", "Plan: Pro, $19.99 per month", "Stripe customer: cus_1", "When: ", " UTC",
+                       "https://dashboard.stripe.com/test/customers/cus_1"):
+            self.assertIn(wanted, mail["text"])
+        self.assertIn("buyer@example.com", mail["html"]); self.assertIn("Pro", mail["html"])
+
+    def test_every_paid_plan_is_named_with_its_own_price(self):
+        for level in range(2, 7):
+            uid, _ = self.person(f"plan{level}@example.com")
+            before = len(self.mails)
+            self.subscribe(uid, level, customer=f"cus_{level}")
+            mail = self.mails[before]
+            self.assertIn(f"bought the {NAMES[level]} plan", mail["subject"])
+            self.assertIn(f"Plan: {NAMES[level]}, ${REAL[level].price:,.2f} per month", mail["text"])
+            self.assertEqual(len(self.mails), before + 1)
+
+    def test_it_goes_to_the_inbox_only_never_to_the_buyer(self):
+        self.subscribe(self.uid, 3)
+        self.assertEqual({m["to"] for m in self.mails}, {OWNER})
+        self.assertNotIn("buyer@example.com", [m["to"] for m in self.mails])
+
+    def test_stripe_repeating_itself_or_sending_several_messages_about_one_purchase_gives_one_email(self):
+        self.assertEqual(self.paid_by_webhook("customer.subscription.created", "evt_1").status_code, 200)
+        self.assertEqual(self.paid_by_webhook("checkout.session.completed", "evt_2").status_code, 200)
+        self.assertEqual(self.paid_by_webhook("invoice.paid", "evt_3").status_code, 200)
+        self.assertEqual(self.paid_by_webhook("customer.subscription.created", "evt_1").json()["message"], "already handled")
+        self.assertEqual(self.tier_of(self.uid), 3)
+        self.assertEqual(len(self.mails), 1)
+
+    def test_nothing_is_sent_for_a_payment_that_has_not_gone_through(self):
+        for status in ("incomplete", "incomplete_expired", "unpaid", "canceled", "paused"):
+            auth.store.subscriptions.clear(); self.subscribe(self.uid, 3, status)
+        self.assertEqual((self.mails, self.tier_of(self.uid)), ([], 1))
+
+    def test_a_renewal_a_failed_payment_and_a_cancellation_send_nothing(self):
+        self.subscribe(self.uid, 3); self.mails.clear()
+        self.assertEqual(self.paid_by_webhook("invoice.paid", "evt_r").status_code, 200)
+        self.fake.subs[0]["status"] = "past_due"; billing.sync_customer("cus_1")
+        self.assertEqual(self.post_event(event("invoice.payment_failed", {"customer": "cus_1"}, "evt_f")).status_code, 200)
+        self.fake.subs[0].update(status="active", cancel_at_period_end=True); billing.sync_customer("cus_1")
+        self.fake.subs[0]["status"] = "canceled"; billing.sync_customer("cus_1")
+        self.assertEqual((self.mails, self.tier_of(self.uid)), ([], 1))
+
+    def test_moving_to_another_plan_emails_again_saying_from_which_to_which(self):
+        self.subscribe(self.uid, 3); self.mails.clear()
+        self.subscribe(self.uid, 5)
+        self.assertEqual(len(self.mails), 1)
+        self.assertEqual(self.mails[0]["subject"], "[TEST] Plan changed: buyer@example.com moved from Pro to Deluxe")
+        self.assertIn("Previous plan: Pro", self.mails[0]["text"]); self.assertIn("Plan: Deluxe, $39.99 per month", self.mails[0]["text"])
+
+    def test_buying_again_after_a_plan_ended_is_a_new_purchase_and_emails_again(self):
+        self.subscribe(self.uid, 3)
+        self.fake.subs[0]["status"] = "canceled"; billing.sync_customer("cus_1")
+        self.assertEqual(len(self.mails), 1)
+        self.fake.subs[:] = [subscription(4, sid="sub_2", created=1_850_000_000)]; billing.sync_customer("cus_1")
+        self.assertEqual([m["subject"] for m in self.mails][1:], ["[TEST] Plan purchased: buyer@example.com bought the Pro Plus plan"])
+
+    def test_a_trial_is_mentioned(self):
+        self.subscribe(self.uid, 3, "trialing")
+        self.assertIn("Subscription status: trialing", self.mails[0]["text"])
+        auth.store.subscriptions.clear(); self.mails.clear(); self.subscribe(self.uid, 3, "active")
+        self.assertNotIn("Subscription status", self.mails[0]["text"])
+
+    def test_it_uses_the_support_inbox_when_there_is_no_separate_purchase_address(self):
+        with mock.patch.dict(os.environ, {"PURCHASE_EMAIL": "", "SUPPORT_EMAIL": "help@example.com"}):
+            self.subscribe(self.uid, 3)
+        self.assertEqual([m["to"] for m in self.mails], ["help@example.com"])
+
+    def test_with_no_address_at_all_nothing_is_sent_the_plan_still_goes_on_and_the_log_says_why(self):
+        with mock.patch.dict(os.environ, {"PURCHASE_EMAIL": "", "SUPPORT_EMAIL": ""}), self.assertLogs("mailer", "WARNING") as logs:
+            self.assertEqual(self.subscribe(self.uid, 3), f"now on {NAMES[3]}")
+        self.assertEqual((self.mails, self.tier_of(self.uid)), ([], 3))
+        self.assertTrue(any("PURCHASE_EMAIL" in line for line in logs.output))
+
+    def test_a_failing_email_never_undoes_the_plan_or_makes_stripe_send_the_message_again(self):
+        with mock.patch.object(mailer, "send", side_effect=RuntimeError("mail is down")), self.assertLogs("billing", "ERROR") as logs:
+            r = self.paid_by_webhook()
+        self.assertEqual((r.status_code, r.json()["message"]), (200, "ok"))
+        self.assertEqual(self.tier_of(self.uid), 3)
+        self.assertIn(("subscription_started", self.uid, self.uid, NAMES[3]), auth.store.events)
+        self.assertTrue(any("mail is down" in line for line in logs.output))
+        self.assertEqual(self.paid_by_webhook("invoice.paid", "evt_2").status_code, 200)           # the retry finds the plan already on: nothing to redo
+
+    def test_a_sandbox_payment_is_marked_as_one_and_a_real_one_is_not(self):
+        self.subscribe(self.uid, 3)
+        test = self.mails[0]
+        self.assertTrue(test["subject"].startswith("[TEST] ")); self.assertIn("No real money was charged", test["text"])
+        uid, _ = self.person("real@example.com")
+        with mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": "sk_live_" + "0" * 24}):
+            self.subscribe(uid, 4, customer="cus_2")
+        live = self.mails[1]
+        self.assertEqual(live["subject"], "Plan purchased: real@example.com bought the Pro Plus plan")
+        self.assertNotIn("TEST", live["text"]); self.assertNotIn("No real money", live["text"])
+        self.assertIn("https://dashboard.stripe.com/customers/cus_2", live["text"]); self.assertNotIn("/test/", live["text"])
+
+    def test_nothing_a_person_typed_can_break_the_subject_or_the_page(self):
+        mailer.plan_purchased("a<b>x</b>@example.com\nBcc: evil@example.com", "7\n8", "Pro\r\nX", 19.99, customer='cus_1"><script>alert(1)</script>')
+        mail = self.mails[0]
+        self.assertNotIn("\n", mail["subject"]); self.assertNotIn("\r", mail["subject"])
+        self.assertNotIn("<b>", mail["html"]); self.assertNotIn("<script", mail["html"]); self.assertIn("&lt;b&gt;", mail["html"])
+        self.assertNotIn("dashboard.stripe.com", mail["html"] + mail["text"])                      # something that isn't a Stripe customer id is never linked
+
+    def test_an_account_the_site_cannot_name_is_still_reported_by_its_number(self):
+        auth.store.users[self.uid]["email"] = ""
+        self.subscribe(self.uid, 3)
+        self.assertIn(f"account #{self.uid} bought the Pro plan", self.mails[0]["subject"])
+
+    def test_the_server_check_says_where_purchase_notices_go_and_whether_email_can_be_sent(self):
+        db = SimpleNamespace(_run=lambda work: work(SimpleNamespace(cursor=lambda: SimpleNamespace(execute=lambda sql: None, fetchall=lambda: []))))
+        with mock.patch.object(auth, "store", db):
+            text = "\n".join(billing.check_server())
+            self.assertIn(f"Purchase notices go to: {OWNER}", text); self.assertIn("Email sending: NOT set up", text)
+            with mock.patch.dict(os.environ, {"PURCHASE_EMAIL": "", "SUPPORT_EMAIL": "", "MAIL_WEBHOOK_URL": "https://script.example/exec", "MAIL_WEBHOOK_SECRET": "s3cret-value"}):
+                text = "\n".join(billing.check_server())
+            self.assertIn("Purchase notices go to: NOT set", text); self.assertIn("Email sending: set up", text)
+            self.assertNotIn("s3cret-value", text)
 
 
 class TheRulesAroundIt(unittest.TestCase):

@@ -73,6 +73,8 @@ services:
         sync: false
       - key: SUPPORT_EMAIL
         sync: false
+      - key: PURCHASE_EMAIL              # where "this person bought that plan" emails go; if left empty they go to SUPPORT_EMAIL
+        sync: false
 
   # ── Live prices, every 60 seconds, non-stop ──
   - type: worker
