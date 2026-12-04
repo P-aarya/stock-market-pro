@@ -237,6 +237,7 @@ _RULES = [
     # server can't refuse it to a Free account without emptying Home; the tab itself is padlocked in the page. Its currency-rates
     # card is the one thing nothing else uses, so that is refused here.
     ("GET",  r"/api/market/currencies", "market"),
+    ("GET",  r"/api/market/index/[^/]+", "market"),               # one index's stocks: opened from the Market tab's index cards
     ("GET",  r"/api/market/(commodities|macro)", "commodities"),
     ("POST", r"/api/stocks/batch_commodity", "commodities"),
     ("GET",  r"/api/(ai-predictions|predictions)(/[^/]+)?", "stock_prediction"),
@@ -257,7 +258,7 @@ _RULES = [
     ("GET",  rf"/api/stocks/{_P}", _INITIAL),
     ("GET",  rf"/api/stocks/{_P}/(price-history|intraday|price-range|period|period-spikes|price-spikes|news-sentiment|historical|quarterly|company|dividends|buy-sell)", _INITIAL),
     ("GET",  r"/api/market/(summary|gainers|losers|most-active|sectors|indices|sentiment|pe-vs-growth|rsi-distribution|volume-by-sector|"
-             r"most-volatile|dividend-leaders|52week-proximity|breadth|volume-spikes)", _INITIAL),
+             r"most-volatile|dividend-leaders|52week-proximity|breadth|volume-spikes|index-levels)", _INITIAL),
     ("GET",  r"/api/analyst/(consensus|sectors)", _INITIAL),
     ("GET",  rf"/api/sentiment/{_P}", _INITIAL),
     ("GET",  rf"/api/earnings/{_P}", _INITIAL),                # a ticker, or "calendar"

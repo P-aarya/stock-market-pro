@@ -35,6 +35,9 @@ import auth
 import auth_pages
 import mailer
 import billing
+import index_members
+import company_profile
+from concurrent.futures import ThreadPoolExecutor
 import support
 import tiers
 
@@ -722,7 +725,7 @@ def _shared_json(key, build):
             data = build()
             body = JSONResponse(jsonable_encoder(data)).body
             if data:                  # an empty answer (a database hiccup) is not kept
-                if len(_shared) >= 8:
+                if len(_shared) >= 12:
                     _shared.clear()
                 _shared[key] = (time.time(), body)
     return Response(content=body, media_type="application/json")
@@ -1330,7 +1333,32 @@ def batch_commodity_companies(request: dict = Body(...)):
 
 @app.get("/api/stocks/{ticker}/quarterly")
 def get_quarterly(ticker: str):
-    """Fetch quarterly earnings results from yfinance."""
+    """The last 8 quarters' results: Yahoo's statements where the server may still read them, otherwise Nasdaq's
+    (company_profile.py); each quarter's EPS from the company's SEC filings."""
+    try:
+        results = _quarters_from_yahoo(ticker) or _quarters_from_nasdaq(ticker)
+        return _finish_quarters(ticker, results)
+    except Exception as e:
+        print(f"Quarterly error for {ticker}: {e}")
+        return []
+
+
+def _quarter_row(end, revenue=None, net_income=None, gross_profit=None, operating_income=None):
+    month = int(end[5:7])
+    return {"quarter": f"Q{((month - 1) // 3) + 1} {end[:4]}", "date": end, "revenue": revenue, "net_income": net_income,
+            "gross_profit": gross_profit, "operating_income": operating_income, "eps_actual": None, "eps_estimate": None,
+            "surprise_pct": None, "revenue_yoy": None}
+
+
+def _quarters_from_nasdaq(ticker):
+    t = ticker.upper()
+    if not company_profile.valid(t):
+        return []
+    return [_quarter_row(q["period_ending"], q.get("revenue"), q.get("net_income"), q.get("gross_profit"), q.get("operating_income"))
+            for q in (company_profile.financials(t, quarterly=True) or [])[:8]]
+
+
+def _quarters_from_yahoo(ticker):
     try:
         t = yf.Ticker(ticker.upper())
         stmt = t.quarterly_income_stmt
@@ -1380,172 +1408,76 @@ def get_quarterly(ticker: str):
                     "revenue_yoy": None
                 })
             except: continue
-
-        # EPS for each quarter from the company's SEC filings (Yahoo's earnings history refuses the server). Matched
-        # to the quarter by its end date; estimates and surprise stay empty (no free source works from the server).
-        try:
-            sec = company_info.eps_history(ticker, count=12).get("quarters") or []
-            for r in results:
-                end = datetime.strptime(r["date"], "%Y-%m-%d") if r.get("date") else None
-                match = next((q for q in sec if end and abs((datetime.strptime(q["end"], "%Y-%m-%d") - end).days) <= 10), None)
-                if match:
-                    r["eps_actual"], r["eps_derived"] = match["eps"], match["derived"]
-        except Exception as e:
-            print(f"Quarterly EPS from the SEC for {ticker} failed: {e}")
-
-        # YoY revenue growth
-        for i in range(len(results)):
-            if i + 4 < len(results) and results[i]['revenue'] and results[i+4]['revenue']:
-                results[i]['revenue_yoy'] = round((results[i]['revenue'] - results[i+4]['revenue']) / abs(results[i+4]['revenue']) * 100, 1)
-
         return [r for r in results if r['revenue'] or r['net_income']]
     except Exception as e:
-        print(f"Quarterly error for {ticker}: {e}")
+        print(f"Quarterly statements from Yahoo for {ticker} failed: {e}")
         return []
+
+
+def _finish_quarters(ticker, results):
+    """EPS from the SEC and the growth on the same quarter a year before, added to each quarter."""
+    # EPS for each quarter from the company's SEC filings (Yahoo's earnings history refuses the server). Matched
+    # to the quarter by its end date; estimates and surprise stay empty (no free source works from the server).
+    try:
+        sec = company_info.eps_history(ticker, count=12).get("quarters") or []
+        for r in results:
+            end = datetime.strptime(r["date"], "%Y-%m-%d") if r.get("date") else None
+            match = next((q for q in sec if end and abs((datetime.strptime(q["end"], "%Y-%m-%d") - end).days) <= 10), None)
+            if match:
+                r["eps_actual"], r["eps_derived"] = match["eps"], match["derived"]
+    except Exception as e:
+        print(f"Quarterly EPS from the SEC for {ticker} failed: {e}")
+
+    # YoY revenue growth
+    for i in range(len(results)):
+        if i + 4 < len(results) and results[i]['revenue'] and results[i+4]['revenue']:
+            results[i]['revenue_yoy'] = round((results[i]['revenue'] - results[i+4]['revenue']) / abs(results[i+4]['revenue']) * 100, 1)
+
+    return [r for r in results if r['revenue'] or r['net_income']]
 
 @app.get("/api/stocks/{ticker}/company")
 def get_company_data(ticker: str):
-    """Fetch comprehensive company data including financials and shareholders."""
+    """The stock window's Company section: what the company does, who owns it and its latest yearly figures.
+    Yahoo's company details refuse the server, so this reads Nasdaq's public data (company_profile.py), with our own
+    database for the name, sector, industry and insiders' share. Anything nobody answers is left out."""
+    t = ticker.upper().strip()
+    if not company_profile.valid(t):
+        return agent_error(400, "That isn't a ticker.")
+    out = {"ticker": t}
     try:
-        t = yf.Ticker(ticker.upper())
-        info = t.info or {}
+        rows = query("SELECT l.company_name,l.sector,l.industry,l.market_cap,sm.insider_ownership,sm.institutional_ownership "
+                     "FROM stocks_live l LEFT JOIN stocks_smartmoney sm ON l.ticker=sm.ticker WHERE l.ticker=%s", [t])
+    except Exception:
+        rows = []
+    db = rows[0] if rows else {}
+    with ThreadPoolExecutor(max_workers=3) as pool:               # the three Nasdaq pages at once
+        jobs = {k: pool.submit(f, t) for k, f in (("profile", company_profile.profile), ("holders", company_profile.holders),
+                                                  ("financials", company_profile.financials))}
+        got = {k: j.result() for k, j in jobs.items()}
+    prof, own, years = got["profile"] or {}, got["holders"] or {}, got["financials"] or []
 
-        # Get balance sheet - multi year
-        balance_sheet_years = []
-        try:
-            bs = t.balance_sheet
-            if bs is not None and not bs.empty:
-                for col in bs.columns[:3]:  # last 3 years
-                    year = str(col)[:4]
-                    def safe_get(key):
-                        try: return float(bs.loc[key, col]) if key in bs.index else None
-                        except: return None
-                    ta = safe_get('Total Assets')
-                    ca = safe_get('Current Assets')
-                    balance_sheet_years.append({
-                        "year": year,
-                        "total_assets": ta,
-                        "total_liabilities": safe_get('Total Liabilities Net Minority Interest'),
-                        "total_equity": safe_get('Stockholders Equity'),
-                        "total_debt": safe_get('Total Debt'),
-                        "cash": safe_get('Cash And Cash Equivalents'),
-                        "current_assets": ca,
-                        "current_liabilities": safe_get('Current Liabilities'),
-                        "non_current_assets": (ta-ca) if ta and ca else None,
-                    })
-        except:
-            pass
+    out.update(company_name=db.get("company_name") or prof.get("company_name"), sector=db.get("sector") or prof.get("sector"),
+               industry=db.get("industry") or prof.get("industry"), market_cap=db.get("market_cap"),
+               description=prof.get("description"), address=prof.get("address"), phone=prof.get("phone"),
+               website=prof.get("website"), ceo=prof.get("ceo"), executives=prof.get("executives") or [])
 
-        total_assets = balance_sheet_years[0].get('total_assets') if balance_sheet_years else None
-        total_debt = balance_sheet_years[0].get('total_debt') if balance_sheet_years else None
-        cash = balance_sheet_years[0].get('cash') if balance_sheet_years else None
-        total_liabilities = balance_sheet_years[0].get('total_liabilities') if balance_sheet_years else None
-        total_equity = balance_sheet_years[0].get('total_equity') if balance_sheet_years else None
-        current_assets = balance_sheet_years[0].get('current_assets') if balance_sheet_years else None
-        current_liabilities = balance_sheet_years[0].get('current_liabilities') if balance_sheet_years else None
+    inst = own.get("institution_pct")
+    if inst is None and db.get("institutional_ownership") is not None:
+        inst = float(db["institutional_ownership"])
+    insider = float(db["insider_ownership"]) if db.get("insider_ownership") is not None else None
+    out.update(institution_pct=inst, insider_pct=insider,
+               public_float_pct=max(0.0, 1 - inst - insider) if inst is not None and insider is not None and inst + insider <= 1 else None,
+               shares_outstanding=own.get("shares_outstanding"), holdings_value=own.get("holdings_value"),
+               holders_count=own.get("holders_count"), positions=own.get("positions") or {},
+               top_holders=own.get("top_holders") or [], holders_as_of=own.get("as_of"))
 
-        # Get financials
-        try:
-            fin = t.financials
-            revenue = float(fin.loc['Total Revenue'].iloc[0]) if 'Total Revenue' in fin.index else None
-            gross_profit = float(fin.loc['Gross Profit'].iloc[0]) if 'Gross Profit' in fin.index else None
-            operating_income = float(fin.loc['Operating Income'].iloc[0]) if 'Operating Income' in fin.index else None
-            net_income = float(fin.loc['Net Income'].iloc[0]) if 'Net Income' in fin.index else None
-            cost_of_revenue = float(fin.loc['Cost Of Revenue'].iloc[0]) if 'Cost Of Revenue' in fin.index else None
-            operating_expenses = float(fin.loc['Operating Expense'].iloc[0]) if 'Operating Expense' in fin.index else None
-            ebitda = info.get('ebitda')
-        except:
-            revenue = gross_profit = operating_income = net_income = cost_of_revenue = operating_expenses = ebitda = None
-
-        # Get major holders
-        insider_pct = None
-        institution_pct = None
-        public_float_pct = None
-        try:
-            mh = t.major_holders
-            if mh is not None and not mh.empty:
-                for _, row in mh.iterrows():
-                    val_str = str(row.iloc[0]).replace('%','').strip()
-                    label = str(row.iloc[1]).lower()
-                    try:
-                        val = float(val_str) / 100
-                        if 'insider' in label:
-                            insider_pct = val
-                        elif 'institution' in label:
-                            institution_pct = val
-                        elif 'float' in label:
-                            public_float_pct = val
-                    except:
-                        pass
-        except:
-            pass
-
-        # Get institutional holders with shares
-        top_holders = []
-        try:
-            ih = t.institutional_holders
-            if ih is not None and not ih.empty:
-                for _, row in ih.head(10).iterrows():
-                    top_holders.append({
-                        "name": str(row.get('Holder', row.iloc[0])),
-                        "pct_held": float(row.get('% Out', row.iloc[3])) if len(row) > 3 else None,
-                        "shares": int(row.get('Shares', row.iloc[1])) if len(row) > 1 else None
-                    })
-        except:
-            pass
-
-        # Get CEO from company officers
-        ceo = None
-        try:
-            officers = info.get('companyOfficers', [])
-            for officer in officers:
-                if 'CEO' in officer.get('title', '') or 'Chief Executive' in officer.get('title', ''):
-                    ceo = officer.get('name')
-                    break
-        except:
-            pass
-
-        return {
-            "ticker": ticker.upper(),
-            "company_name": info.get('longName'),
-            "description": info.get('longBusinessSummary'),
-            "sector": info.get('sector'),
-            "industry": info.get('industry'),
-            "country": info.get('country'),
-            "city": info.get('city'),
-            "website": info.get('website'),
-            "employees": info.get('fullTimeEmployees'),
-            "founded": info.get('founded'),
-            "ceo": ceo,
-            "exchange": info.get('exchange'),
-            "shares_outstanding": info.get('sharesOutstanding'),
-            "float_shares": info.get('floatShares'),
-            "revenue": revenue or info.get('totalRevenue'),
-            "gross_profit": gross_profit,
-            "operating_income": operating_income,
-            "net_income": net_income or info.get('netIncomeToCommon'),
-            "cost_of_revenue": cost_of_revenue,
-            "operating_expenses": operating_expenses,
-            "ebitda": ebitda,
-            "total_assets": total_assets,
-            "total_liabilities": total_liabilities,
-            "total_equity": total_equity,
-            "total_debt": total_debt,
-            "cash": cash or info.get('totalCash'),
-            "current_assets": current_assets,
-            "current_liabilities": current_liabilities,
-            "debt_to_equity": info.get('debtToEquity'),
-            "current_ratio": info.get('currentRatio'),
-            "profit_margin": info.get('profitMargins'),
-            "gross_margin": info.get('grossMargins'),
-            "insider_pct": insider_pct or info.get('heldPercentInsiders'),
-            "institution_pct": institution_pct or info.get('heldPercentInstitutions'),
-            "public_float_pct": public_float_pct,
-            "top_holders": top_holders,
-            "balance_sheet_years": balance_sheet_years
-        }
-    except Exception as e:
-        return {"error": str(e)}
+    latest = years[0] if years else {}
+    out.update({k: latest.get(k) for k in ("revenue", "cost_of_revenue", "gross_profit", "operating_expenses", "operating_income",
+                                          "net_income", "total_assets", "total_liabilities", "total_equity", "total_debt", "cash",
+                                          "current_assets", "current_liabilities")})
+    out.update(fiscal_year_end=latest.get("period_ending"), financial_years=years[:4],
+               has_data=bool(out["description"] or out["top_holders"] or latest))
+    return out
 
 @app.get("/api/stocks/batch")
 def get_stocks_batch(tickers: str = ""):
@@ -1584,6 +1516,46 @@ def get_stocks_batch(tickers: str = ""):
     except Exception as e:
         print(f"Batch error: {e}")
         return []
+
+@app.get("/api/market/index-levels")
+def get_index_levels():
+    """The S&P 500, Nasdaq 100, Dow Jones and Russell 2000 today, for the cards at the top of Home and the Market tab (index_members.py)."""
+    def funds():
+        rows = query("SELECT ticker,current_price,price_change,price_change_pct FROM stocks_live WHERE ticker IN ('SPY','QQQ','DIA','IWM') "
+                     "AND current_price IS NOT NULL")
+        return {r["ticker"]: (r["current_price"], r["price_change"], r["price_change_pct"]) for r in rows}
+    return {"indices": index_members.levels(yf, funds)}
+
+
+@app.get("/api/market/index/{key}")
+def get_index(key: str):
+    """One index's stocks with today's prices, how many are up and down, and its sectors. The Russell 2000 has no list (index_members.py)."""
+    key = key.lower()
+    if key not in index_members.INDEXES:
+        return agent_error(404, "There is no such index.")
+    name, symbol, fund = index_members.INDEXES[key]
+
+    def build():
+        tickers = index_members.members(key)
+        out = {"key": key, "name": name, "symbol": symbol, "as_of": index_members.AS_OF, "has_list": tickers is not None,
+               "in_index": len(tickers or []), "stocks": [], "summary": index_members.summary([]), "sectors": []}
+        if not tickers:
+            return out
+        marks = ",".join(["%s"] * len(tickers))
+        rows = query(f"SELECT ticker,company_name,sector,current_price,price_change_pct,market_cap FROM stocks_live "
+                     f"WHERE ticker IN ({marks}) AND current_price IS NOT NULL ORDER BY market_cap DESC", tickers)
+        if not rows:                       # a database hiccup: an empty answer, which is not kept, so the next visit asks again
+            return {}
+        sectors = {}
+        for r in rows:
+            if r.get("price_change_pct") is not None:
+                sectors.setdefault(r.get("sector") or "Other", []).append(r["price_change_pct"])
+        out.update(stocks=rows, summary=index_members.summary(rows),
+                   sectors=sorted(({"sector": k, "count": len(v), "avg_change_pct": round(sum(v) / len(v), 2)} for k, v in sectors.items()),
+                                  key=lambda x: -x["count"]))
+        return out
+    return _shared_json(("index", key), build)
+
 
 @app.get("/api/market/indices")
 def get_indices():

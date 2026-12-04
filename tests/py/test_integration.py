@@ -64,6 +64,8 @@ POST /api/portfolio/add
 POST /api/transactions/add
 """.split("\n")
 ONLY_AARYA_LATER = """
+GET /api/market/index-levels
+GET /api/market/index/{key}
 DELETE /api/account/recent
 DELETE /api/account/recent/{ticker}
 DELETE /api/admin/learn/{item_id}

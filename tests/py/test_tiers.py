@@ -194,7 +194,8 @@ class EveryRouteIsClassified(unittest.TestCase):
     def test_every_one_of_aaryas_second_round_routes_is_classified_and_only_the_ones_the_owner_assigned_need_a_paid_plan(self):
         assigned = {"/api/learn": "learn", "/api/support/tickets": "raise_ticket", "/api/support/tickets/{ticket_id}": "raise_ticket",
                     "/api/support/updates": "raise_ticket", "/api/support/tickets/{ticket_id}/messages": "raise_ticket", "/api/support/updates/seen": "raise_ticket",
-                    "/api/stocks/{ticker}/insiders": "insider_dealings", "/api/stocks/{ticker}/filings": "filings", "/api/stocks/{ticker}/filings/download": "filings"}
+                    "/api/stocks/{ticker}/insiders": "insider_dealings", "/api/stocks/{ticker}/filings": "filings", "/api/stocks/{ticker}/filings/download": "filings",
+                    "/api/market/index/{key}": "market"}                  # an index opens on the Market tab, so it comes with that tab
         assigned.update({path: "personal_finance" for path in (                      # the owner put Your personal finance on Deluxe and up
             "/api/finance", "/api/finance/monthly", "/api/finance/giving", "/api/finance/goals", "/api/finance/goals/{goal_id}",
             "/api/finance/wishlist", "/api/finance/wishlist/{wish_id}", "/api/finance/wishlist-stocks")})
