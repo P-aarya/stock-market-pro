@@ -156,6 +156,10 @@ class Route(unittest.TestCase):
         self.assertEqual(d["fiscal_year_end"], "2026-01-25")
         self.assertEqual(len(d["top_holders"]), 2)
         self.assertTrue(d["has_data"])
+        bs = d["balance_sheet_years"]                                       # the Financials section's balance sheet
+        self.assertEqual([y["year"] for y in bs], ["2026", "2025"])
+        self.assertEqual(bs[0]["total_assets"], 206803000 * 1000)
+        self.assertEqual(bs[1]["total_debt"], 8459000 * 1000)
 
     def test_nothing_known(self):
         mock.patch.object(api, "query", return_value=[]).start()

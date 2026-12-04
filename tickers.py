@@ -68,6 +68,7 @@ SECTORS = {
         "AXSM", "SYRE", "ABVX", "ALKS", "AMRX", "IOVA", "KNSA", "BLTE", "RYTM", "KOD", "CGON", "MIRM", "ERAS",
         "GRFS", "PTCT", "TVTX", "MANE", "RGC", "DFTX", "DNTH", "EWTX", "ABCL", "ADPT", "INDV", "LEGN", "TNGX",
         "RLAY", "OGN", "TLX",
+        "KRSA",   # Korsana Biosciences (was Cyclerion, CYCN, until 9 Sep 2026)
     ],
     "Financials": [
         "JPM", "BAC", "WFC", "GS", "MS", "C", "BLK", "SCHW", "AXP", "COF", "SYF", "ALLY", "OMF", "ENVA",
@@ -180,6 +181,7 @@ SECTORS = {
         "CNH", "SWK", "LTM", "MLI", "GGG", "ALLE", "LII", "INIO", "CART", "CR", "MAIR", "FRO", "UHAL", "IESC",
         "TTMI", "FER", "J", "STRL", "PAC", "TTEK", "STN", "ASR", "FLR", "MWH", "GVA", "KBR", "OMAB", "CAAP",
         "WLDN", "MG",
+        "ZWS",   # Zurn Elkay Water Solutions (was Rexnord's water business)
     ],
     "Aerospace & Defense": [
         "SAIC", "LDOS", "BAH", "CACI", "LMT", "RTX", "NOC", "BA", "GD", "HII", "LHX", "TDG", "HEI", "DRS",

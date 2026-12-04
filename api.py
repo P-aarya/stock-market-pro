@@ -1475,6 +1475,16 @@ def get_company_data(ticker: str):
     out.update({k: latest.get(k) for k in ("revenue", "cost_of_revenue", "gross_profit", "operating_expenses", "operating_income",
                                           "net_income", "total_assets", "total_liabilities", "total_equity", "total_debt", "cash",
                                           "current_assets", "current_liabilities")})
+    bs_years = []                                              # the Financials section's 3-year balance sheet, newest first
+    for y in years[:3]:
+        if y.get("total_assets") is None and y.get("total_equity") is None:
+            continue
+        ta, ca = y.get("total_assets"), y.get("current_assets")
+        bs_years.append({"year": y["period_ending"][:4], "period_ending": y["period_ending"], "total_assets": ta, "current_assets": ca,
+                         "cash": y.get("cash"), "non_current_assets": ta - ca if ta is not None and ca is not None else None,
+                         "total_liabilities": y.get("total_liabilities"), "current_liabilities": y.get("current_liabilities"),
+                         "total_debt": y.get("total_debt"), "total_equity": y.get("total_equity")})
+    out["balance_sheet_years"] = bs_years
     out.update(fiscal_year_end=latest.get("period_ending"), financial_years=years[:4],
                has_data=bool(out["description"] or out["top_holders"] or latest))
     return out

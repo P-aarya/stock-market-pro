@@ -687,6 +687,10 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
 .co-t td.co-holder{max-width:220px;white-space:normal;color:var(--t1);}
 @media(max-width:900px){.co-grid{grid-template-columns:minmax(0,1fr);}}
 @media(max-width:560px){.co-facts,.co-execs,.co-moves{grid-template-columns:minmax(0,1fr);}.co-t th:nth-child(4),.co-t td:nth-child(4){display:none}}
+.px-vol-h{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:14px 0 6px;padding-top:12px;border-top:1px solid var(--b1);}
+.px-vol-k{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--t3);}
+.px-vol-k i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-left:6px;}
+.px-vol-k i.up{background:rgba(0,230,118,0.6);}.px-vol-k i.dn{background:rgba(255,68,68,0.6);}
 </style>
 </head>
 <body>
@@ -806,67 +810,22 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
       <button class="rv-arrow r" type="button" aria-label="Scroll right" onclick="scrollRow('hnw',1)">›</button>
     </div>
   </div>
-  <!-- The charts: the same as the Market tab's, last on Home -->
-  <div class="g3">
-    <div class="card chartcard">
-      <div class="chdr"><div class="ctitle">Market Sentiment</div></div>
-      <div class="gauge">
-        <div class="gscore" id="h-g-score" style="color:var(--t1)">--</div>
-        <div class="glabel" id="h-g-label" style="color:var(--t1)">Loading...</div>
-        <div style="font-size:9px;color:var(--t3);font-weight:600;margin-top:2px">RSI + Breadth Index</div>
-        <div class="gbar"><div class="gneedle" id="h-g-needle" style="left:50%"></div></div>
-        <div style="display:flex;justify-content:space-between;width:100%;margin-top:4px">
-          <span style="font-size:9px;font-weight:700;color:var(--red)">Fear</span>
-          <span style="font-size:9px;font-weight:700;color:var(--green)">Greed</span>
-        </div>
-        <div class="gstats">
-          <div class="gstat"><div class="gstat-l">Score</div><div class="gstat-v" id="h-g-score2">--</div></div>
-          <div class="gstat"><div class="gstat-l">Avg RSI</div><div class="gstat-v" id="h-g-rsi">--</div></div>
-          <div class="gstat"><div class="gstat-l">Avg Chg</div><div class="gstat-v" id="h-g-chg">--</div></div>
-        </div>
-      </div>
-    </div>
-    <div class="card">
-      <div class="chdr"><div class="ctitle">RSI Spread</div></div>
-      <div class="chbox" style="--chmin:210px"><canvas id="h-rsi-d"></canvas></div>
-    </div>
-    <div class="card">
-      <div class="chdr"><div class="ctitle">P/E Ratio vs Market Cap</div></div>
-      <div class="chbox" style="--chmin:210px"><canvas id="h-pe-c"></canvas></div>
-    </div>
-  </div>
-
+  <!-- The charts, last on Home -->
   <div class="g3">
     <div class="card">
       <div class="chdr"><div class="ctitle">Top 10 by Market Cap</div></div>
       <div class="chbox" style="--chmin:260px"><canvas id="h-mktcap-c"></canvas></div>
     </div>
     <div class="card">
-      <div class="chdr"><div class="ctitle">Sector Cap Split</div></div>
-      <div class="chbox" style="--chmin:260px"><canvas id="h-sec-donut"></canvas></div>
-    </div>
-    <div class="card">
       <div class="chdr"><div class="ctitle">52-Week Range</div></div>
       <div class="chbox" style="--chmin:260px"><canvas id="h-w52-c"></canvas></div>
     </div>
-  </div>
-
-  <div class="g3">
     <div class="card">
       <div class="chdr"><div class="ctitle">Most Volatile</div></div>
       <div class="chbox" style="--chmin:200px"><canvas id="h-vol-c"></canvas></div>
     </div>
-    <div class="card">
-      <div class="chdr"><div class="ctitle">Top Dividends</div></div>
-      <div class="chbox" style="--chmin:200px"><canvas id="h-div-c"></canvas></div>
-    </div>
-    <div class="card hm-last">
-      <div class="chdr"><div class="ctitle">Volume Spikes</div></div>
-      <div class="chbox" style="--chmin:200px"><canvas id="h-vspike-c"></canvas></div>
-    </div>
   </div>
 
-  <!-- Sector heatmap and analyst upside, side by side -->
   <div class="g2 hm-pair">
     <div class="card chartcard">
       <div class="chdr"><div class="ctitle">Sectors Today</div></div>
@@ -886,7 +845,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
 
 <!-- One index, opened from an index card on Home or here: its chart, how its stocks are doing today, its sectors and every stock in it -->
 <section class="idx-view" id="idx-view" hidden aria-labelledby="iv-name">
-  <button class="idx-back" type="button" onclick="closeIndex()">← Back to market</button>
+  <button class="idx-back" type="button" onclick="indexBack()">← Back</button>
   <div class="card idx-head-card">
     <div class="idx-head">
       <div>
@@ -1647,6 +1606,9 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
         <div id="px-wrap" style="height:320px;display:flex;align-items:center;justify-content:center">
           <div class="load"><div class="spin"></div>Loading price data...</div>
         </div>
+        <!-- Volume: how many shares changed hands in each period, under the price for the same dates -->
+        <div class="px-vol-h"><span class="ctitle">Volume</span><span class="px-vol-k"><i class="up"></i>Price rose <i class="dn"></i>Price fell</span></div>
+        <div style="height:120px"><canvas id="volh-c"></canvas></div>
       </div>
 
       <!-- Today's range, and Buy vs Sell (from the 52-week range and analysts' ratings) -->
@@ -1692,7 +1654,6 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
         <div class="card"><div class="chdr"><div class="ctitle">RSI (14-day)</div></div><div style="height:155px"><canvas id="rsi-c"></canvas></div></div>
         <div class="card"><div class="chdr"><div class="ctitle">MACD</div></div><div style="height:155px"><canvas id="macd-c"></canvas></div></div>
       </div>
-      <div class="card"><div class="chdr"><div class="ctitle">Volume</div></div><div style="height:130px"><canvas id="volh-c"></canvas></div></div>
     </div>
 
     <div class="fssec" id="fss-financials">
@@ -1931,7 +1892,7 @@ const mkTechSignal=(rsi,macd,px,ma50,ma200)=>{
 const rsic=(v)=>!v?'':(v>=70?'r':v<=30?'g':'y');
 const dc=(id)=>{if(charts[id]){charts[id].destroy();delete charts[id];}};
 // The Market charts that the Home tab shows too: each is drawn again on the Home canvas "h-<id>", from its own copy of the settings
-const HOME_CHARTS=new Set(['rsi-d','pe-c','mktcap-c','sec-donut','w52-c','vol-c','div-c','vspike-c','upside-c']);
+const HOME_CHARTS=new Set(['mktcap-c','w52-c','vol-c','upside-c']);   // the charts Home shows too
 /** A copy of a chart's settings: Chart.js changes the object it is given, so two charts can't share one. Functions are kept as they are. */
 function cloneCfg(o){
   if(Array.isArray(o))return o.map(cloneCfg);
@@ -2406,8 +2367,8 @@ async function loadDividends(){
       'ok'     :'#c0cce0',
       'flat'   :'#8a9bb0',
       'warning':'#ff7043',
-      'none'   :'#58697a'
-    }[d.verdict_type] || '#58697a';
+      'none'   :'#9aa3b0'
+    }[d.verdict_type] || '#9aa3b0';
 
     const streakYrs  = d.streak_years || 0;
     const streakBadge = streakYrs >= 1
@@ -2672,12 +2633,14 @@ function renderIndexCards(id){
   }).join('');
 }
 
-let ivKey=null,ivData=null,ivPer='1mo',ivSort={k:'market_cap',dir:-1},ivPg=1,ivQ='',ivSeq=0,ivChartSeq=0;   // the two counters drop answers that arrive too late
+let ivFrom='market',ivKey=null,ivData=null,ivPer='1mo',ivSort={k:'market_cap',dir:-1},ivPg=1,ivQ='',ivSeq=0,ivChartSeq=0;   // the two counters drop answers that arrive too late
 const IV_SZ=10;
 /** Open an index in place of the Market tab (from a card on Home or on the Market tab). */
 function openIndex(key){
   if(!IDX_NAMES[key])return;
   if(!can('market')){showUpgrade('market');return;}
+  const on=document.querySelector('.page.on');
+  if(!ivKey)ivFrom=on&&on.id!=='page-market'?on.id.replace('page-',''):'market';   // where Back goes
   if(!document.getElementById('page-market').classList.contains('on'))goTab('market');
   ivKey=key;ivData=null;ivPer='1mo';ivSort={k:'market_cap',dir:-1};ivPg=1;ivQ='';
   document.getElementById('mkt-main').hidden=true;
@@ -2698,6 +2661,9 @@ function closeIndex(quiet){
   if(charts['iv-chart']){charts['iv-chart'].destroy();delete charts['iv-chart'];}
   if(!quiet&&window.scrollTo)window.scrollTo(0,0);
 }
+/** The Back button: closes the index and returns to the tab it was opened from (Home or the Market tab). */
+function indexBack(){const to=ivFrom;closeIndex();ivFrom='market';if(to&&to!=='market')goTab(to);}
+
 function ivHeader(){
   const x=(idxLevels||[]).find(r=>r.key===ivKey)||{key:ivKey};
   document.getElementById('iv-name').textContent=IDX_NAMES[ivKey];
@@ -2816,6 +2782,7 @@ async function loadCurrencies(){
 }
 
 async function loadSentiment(){
+  if(!document.getElementById('g-score')&&!document.getElementById('h-g-score'))return;   // no sentiment gauge on the page any more
   const d=await api('/api/market/sentiment');if(!d)return;
   const score=d.score||50;
   const col=score>=60?'var(--green)':score>=45?'var(--yellow)':score>=30?'var(--orange)':'var(--red)';
@@ -2880,14 +2847,12 @@ async function loadCharts(){
     const top=aStocks.filter(s=>s.market_cap).sort((a,b)=>b.market_cap-a.market_cap).slice(0,10);
     mkC('mktcap-c',{type:'bar',data:{labels:top.map(s=>s.ticker),datasets:[{data:top.map(s=>+(s.market_cap/1e12).toFixed(2)),backgroundColor:C.slice(0,10),borderRadius:4,borderWidth:0}]},
       options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'$'+c.raw+'T'}}},
-      scales:{x:{ticks:{color:'#58697a',callback:v=>'$'+v+'T'},grid:{color:'rgba(28,28,48,0.7)'}},y:{ticks:{color:'#c0cce0',font:{size:10,weight:'normal'}},grid:{display:false}}}}});
+      scales:{x:{ticks:{color:'#9aa3b0',callback:v=>'$'+v+'T'},grid:{color:'rgba(28,28,48,0.7)'}},y:{ticks:{color:'#c0cce0',font:{size:10,weight:'normal'}},grid:{display:false}}}}});
   }
   } catch(e) { console.error('Chart error:', e); }
 
-  const [pe,rsi,vols,divs]=await Promise.all([
-    api('/api/market/pe-vs-growth'),api('/api/market/rsi-distribution'),
-    api('/api/market/most-volatile?limit=12'),api('/api/market/dividend-leaders?limit=12')
-  ]);
+  // P/E vs market cap, RSI spread and top dividends are no longer shown, so only the most volatile stocks are fetched
+  const [pe,rsi,vols,divs]=[null,null,await api('/api/market/most-volatile?limit=12'),null];
   try {
 
   if(pe&&pe.length){
@@ -2895,8 +2860,8 @@ async function loadCharts(){
     mkC('pe-c',{type:'scatter',data:{datasets:Object.entries(sMap).map(([sec,col])=>({label:sec,data:pe.filter(s=>s.sector===sec).map(s=>({x:+(s.pe_ratio).toFixed(1),y:+(s.market_cap/1e9).toFixed(0),t:s.ticker})),backgroundColor:col+'99',pointRadius:4,pointHoverRadius:7}))},
       options:{responsive:true,maintainAspectRatio:false,
       onClick:(_,els)=>{if(els[0]){const sec=Object.keys(sMap)[els[0].datasetIndex];const match=pe.filter(s=>s.sector===sec)[els[0].index];if(match)openStock(match.ticker);}},
-      plugins:{legend:{labels:{color:'#58697a',font:{size:9},padding:4,boxWidth:7}},tooltip:{callbacks:{label:c=>`${c.raw.t}: P/E ${c.raw.x}`}}},
-      scales:{x:{title:{display:true,text:'P/E Ratio',color:'#58697a'},ticks:{color:'#58697a'},grid:{color:'rgba(28,28,48,0.7)'}},y:{title:{display:true,text:'Mkt Cap ($B)',color:'#58697a'},ticks:{color:'#58697a'},grid:{color:'rgba(28,28,48,0.7)'}}}}});
+      plugins:{legend:{labels:{color:'#9aa3b0',font:{size:9},padding:4,boxWidth:7}},tooltip:{callbacks:{label:c=>`${c.raw.t}: P/E ${c.raw.x}`}}},
+      scales:{x:{title:{display:true,text:'P/E Ratio',color:'#9aa3b0'},ticks:{color:'#9aa3b0'},grid:{color:'rgba(28,28,48,0.7)'}},y:{title:{display:true,text:'Mkt Cap ($B)',color:'#9aa3b0'},ticks:{color:'#9aa3b0'},grid:{color:'rgba(28,28,48,0.7)'}}}}});
   }
   } catch(e) { console.error('Chart error:', e); }
 
@@ -2905,7 +2870,7 @@ async function loadCharts(){
   if(rsi&&rsi.length){
     mkC('rsi-d',{type:'bar',data:{labels:rsi.map(r=>r.rsi_zone),datasets:[{data:rsi.map(r=>r.stock_count),backgroundColor:rsi.map(r=>r.rsi_zone.includes('Overbought')?'rgba(255,68,68,0.7)':r.rsi_zone.includes('Oversold')?'rgba(0,230,118,0.7)':'rgba(79,142,247,0.6)'),borderRadius:4,borderWidth:0}]},
       options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.raw+' stocks'}}},
-      scales:{x:{ticks:{color:'#58697a',font:{size:9}},grid:{display:false}},y:{ticks:{color:'#58697a'},grid:{color:'rgba(28,28,48,0.7)'}}}}});
+      scales:{x:{ticks:{color:'#9aa3b0',font:{size:9}},grid:{display:false}},y:{ticks:{color:'#9aa3b0'},grid:{color:'rgba(28,28,48,0.7)'}}}}});
   }
   } catch(e) { console.error('Chart error:', e); }
 
@@ -2915,7 +2880,7 @@ async function loadCharts(){
     mkC('vol-c',{type:'bar',data:{labels:vols.map(v=>v.ticker),datasets:[{data:vols.map(v=>+v.volatility.toFixed(1)),backgroundColor:vols.map(v=>v.volatility>60?'rgba(255,68,68,0.75)':v.volatility>40?'rgba(255,200,0,0.75)':'rgba(79,142,247,0.65)'),borderRadius:4,borderWidth:0}]},
       options:{responsive:true,maintainAspectRatio:false,onClick:(_,els)=>{if(els[0])openStock(vols[els[0].index].ticker);},
       plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.raw+'% annual'}}},
-      scales:{x:{ticks:{color:'#c0cce0',font:{size:10}},grid:{display:false}},y:{ticks:{color:'#58697a',callback:v=>v+'%'},grid:{color:'rgba(28,28,48,0.7)'}}}}});
+      scales:{x:{ticks:{color:'#c0cce0',font:{size:10}},grid:{display:false}},y:{ticks:{color:'#9aa3b0',callback:v=>v+'%'},grid:{color:'rgba(28,28,48,0.7)'}}}}});
   }
   } catch(e) { console.error('Chart error:', e); }
 
@@ -2925,7 +2890,7 @@ async function loadCharts(){
     mkC('div-c',{type:'bar',data:{labels:divs.map(d=>d.ticker),datasets:[{data:divs.map(d=>+(+d.dividend_yield).toFixed(2)),backgroundColor:'rgba(0,230,118,0.65)',borderRadius:4,borderWidth:0}]},
       options:{responsive:true,maintainAspectRatio:false,onClick:(_,els)=>{if(els[0])openStock(divs[els[0].index].ticker);},
       plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.raw+'% yield'}}},
-      scales:{x:{ticks:{color:'#c0cce0',font:{size:10}},grid:{display:false}},y:{ticks:{color:'#58697a',callback:v=>v+'%'},grid:{color:'rgba(28,28,48,0.7)'}}}}});
+      scales:{x:{ticks:{color:'#c0cce0',font:{size:10}},grid:{display:false}},y:{ticks:{color:'#9aa3b0',callback:v=>v+'%'},grid:{color:'rgba(28,28,48,0.7)'}}}}});
   }
   } catch(e) { console.error('Chart error:', e); }
 
@@ -2951,7 +2916,7 @@ async function loadCharts(){
         plugins:{legend:{display:false},
         tooltip:{callbacks:{label:c=>`${w52f[c.dataIndex].ticker}: -${c.raw}% from 52W High (${fp(w52f[c.dataIndex].current_price)} / ${fp(w52f[c.dataIndex].week_52_high)})`}}},
         scales:{x:{ticks:{color:'#c0cce0',font:{size:10,weight:'normal'}},grid:{display:false}},
-                y:{ticks:{color:'#58697a',callback:v=>'-'+v+'%'},grid:{color:'rgba(28,28,48,0.7)'}}}}});
+                y:{ticks:{color:'#9aa3b0',callback:v=>'-'+v+'%'},grid:{color:'rgba(28,28,48,0.7)'}}}}});
     }
   } catch(e){ console.error('w52 chart error:',e); }
 
@@ -2973,7 +2938,7 @@ async function loadCharts(){
         plugins:{legend:{display:false},
         tooltip:{callbacks:{label:c=>`${vspike[c.dataIndex].ticker}: ${c.raw}x avg volume | ${(vspike[c.dataIndex].price_change_pct||0)>=0?'+':''}${f2(vspike[c.dataIndex].price_change_pct)}% today`}}},
         scales:{x:{ticks:{color:'#c0cce0',font:{size:10,weight:'normal'}},grid:{display:false}},
-                y:{ticks:{color:'#58697a',callback:v=>v+'x'},grid:{color:'rgba(28,28,48,0.7)'}}}}});
+                y:{ticks:{color:'#9aa3b0',callback:v=>v+'x'},grid:{color:'rgba(28,28,48,0.7)'}}}}});
     } else {
       ['vspike-c','h-vspike-c'].forEach(id=>{
         const el=document.getElementById(id);
@@ -2993,7 +2958,7 @@ async function loadCharts(){
       plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${upside[c.dataIndex].ticker}: +${c.raw}% analyst upside
 Target: ${fp(upside[c.dataIndex].target_price)}
 ${upside[c.dataIndex].num_analysts} analysts`}}},
-      scales:{x:{ticks:{color:'#c0cce0',font:{size:10}},grid:{display:false}},y:{ticks:{color:'#58697a',callback:v=>'+'+v+'%'},grid:{color:'rgba(28,28,48,0.7)'}}}}});
+      scales:{x:{ticks:{color:'#c0cce0',font:{size:10}},grid:{display:false}},y:{ticks:{color:'#9aa3b0',callback:v=>'+'+v+'%'},grid:{color:'rgba(28,28,48,0.7)'}}}}});
   }
 
   // Sector heatmap
@@ -3379,7 +3344,7 @@ function renderPeriodView(d,range){
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
       plugins:{legend:{labels:{color:'#c0cce0',font:{size:11,weight:'normal'}}},
         tooltip:{filter:item=>item.raw!=null,callbacks:{label:c=>c.dataset.spikes?periodSpikeLines(c.dataset.spikes[c.dataIndex]):c.dataset.label+': '+fp(c.raw)}}},
-      scales:{x:{ticks:{color:'#58697a',maxTicksLimit:8},grid:{display:false}},y:{ticks:{color:'#58697a',callback:v=>fp(v)},grid:{color:'rgba(28,28,48,0.5)'}}}}});
+      scales:{x:{ticks:{color:'#9aa3b0',maxTicksLimit:8},grid:{display:false}},y:{ticks:{color:'#9aa3b0',callback:v=>fp(v)},grid:{color:'rgba(28,28,48,0.5)'}}}}});
 }
 
 /** Tooltip lines for one big move: the move, earnings, market or company, and the headline from around that day. */
@@ -3602,7 +3567,7 @@ async function loadPeerChart(tickers){
   charts['peer-px-c']=new Chart(ctx,{type:'line',data:{labels:d.dates,datasets:names.map((t,i)=>({label:t,data:d.series[t],borderColor:C[i%C.length],borderWidth:t===tickers[0]?3:1.8,pointRadius:0,tension:0.1}))},
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
       plugins:{legend:{labels:{color:'#c0cce0',font:{size:11,weight:'normal'}}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+f2(c.raw,1)}}},
-      scales:{x:{ticks:{color:'#58697a',maxTicksLimit:8},grid:{display:false}},y:{ticks:{color:'#58697a'},grid:{color:'rgba(28,28,48,0.5)'}}}}});
+      scales:{x:{ticks:{color:'#9aa3b0',maxTicksLimit:8},grid:{display:false}},y:{ticks:{color:'#9aa3b0'},grid:{color:'rgba(28,28,48,0.5)'}}}}});
 }
 async function loadPeerVerdict(){
   const btn=document.getElementById('peer-verdict-btn'),out=document.getElementById('peer-verdict');
@@ -5068,14 +5033,14 @@ async function loadPxChart(){
       const val = maxP - ((maxP-minP)/6)*i;
       ctx.strokeStyle = 'rgba(88,105,122,0.25)';
       ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(displayW-padR, y); ctx.stroke();
-      ctx.fillStyle = '#58697a'; ctx.font = `${Math.min(11,Math.max(9,11))}px Inter, system-ui, sans-serif`;
+      ctx.fillStyle = '#9aa3b0'; ctx.font = `${Math.min(11,Math.max(9,11))}px Inter, system-ui, sans-serif`;
       ctx.textAlign = 'right';
       ctx.fillText(fp(val), padL-6, y+4);
     }
 
     // X axis labels
     const step = Math.max(1, Math.floor(n/10));
-    ctx.fillStyle = '#58697a'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#9aa3b0'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
     for(let i=0; i<n; i+=step){
       ctx.fillText((intraday?pxLbl(fd[i].date):fd[i].date.slice(5)), toX(i), displayH-8);
     }
@@ -5128,11 +5093,11 @@ async function loadPxChart(){
         const val = maxP - ((maxP-minP)/6)*i;
         ctx.strokeStyle = 'rgba(88,105,122,0.25)'; ctx.lineWidth=0.5;
         ctx.beginPath(); ctx.moveTo(padL,y); ctx.lineTo(displayW-padR,y); ctx.stroke();
-        ctx.fillStyle='#58697a'; ctx.font='11px Inter, system-ui, sans-serif'; ctx.textAlign='right';
+        ctx.fillStyle='#9aa3b0'; ctx.font='11px Inter, system-ui, sans-serif'; ctx.textAlign='right';
         ctx.fillText(fp(val), padL-6, y+4);
       }
       for(let i=0; i<n; i+=step){
-        ctx.fillStyle='#58697a'; ctx.font='10px sans-serif'; ctx.textAlign='center';
+        ctx.fillStyle='#9aa3b0'; ctx.font='10px sans-serif'; ctx.textAlign='center';
         ctx.fillText((intraday?pxLbl(fd[i].date):fd[i].date.slice(5)), toX(i), displayH-8);
       }
 
@@ -5193,7 +5158,7 @@ async function loadPxChart(){
       backgroundColor:totalChg>=0?'rgba(0,230,118,0.06)':'rgba(255,68,68,0.06)'
     }]},options:{responsive:true,maintainAspectRatio:false,
       plugins:{legend:{labels:{color:'#c0cce0',font:{size:12,weight:'normal'},padding:16}},tooltip:{mode:'index',intersect:false,callbacks:{label:c=>fp(c.raw)}}},
-      scales:{x:{ticks:{color:'#58697a',maxTicksLimit:10,font:{size:10}},grid:{color:'rgba(28,28,48,0.6)'}},y:{ticks:{color:'#58697a',callback:v=>fp(v)},grid:{color:'rgba(28,28,48,0.6)'}}},interaction:{mode:'index',intersect:false}}});
+      scales:{x:{ticks:{color:'#9aa3b0',maxTicksLimit:10,font:{size:10}},grid:{color:'rgba(28,28,48,0.6)'}},y:{ticks:{color:'#9aa3b0',callback:v=>fp(v)},grid:{color:'rgba(28,28,48,0.6)'}}},interaction:{mode:'index',intersect:false}}});
   }
 
   const closes=fd.map(x=>x.close);
@@ -5202,7 +5167,7 @@ async function loadPxChart(){
     {label:'RSI',data:rsiData,borderColor:'#a55eea',borderWidth:1.5,pointRadius:0,tension:0.1,fill:false},
     {label:'70',data:fd.map(()=>70),borderColor:'rgba(255,68,68,0.3)',borderWidth:1,pointRadius:0,borderDash:[4,4],fill:false},
     {label:'30',data:fd.map(()=>30),borderColor:'rgba(0,230,118,0.3)',borderWidth:1,pointRadius:0,borderDash:[4,4],fill:false},
-  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#c0cce0',font:{size:10},padding:8}}},scales:{x:{ticks:{color:'#58697a',maxTicksLimit:8,font:{size:9}},grid:{color:'rgba(28,28,48,0.5)'}},y:{min:0,max:100,ticks:{color:'#58697a'},grid:{color:'rgba(28,28,48,0.5)'}}}}});
+  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#c0cce0',font:{size:10},padding:8}}},scales:{x:{ticks:{color:'#9aa3b0',maxTicksLimit:8,font:{size:9}},grid:{color:'rgba(28,28,48,0.5)'}},y:{min:0,max:100,ticks:{color:'#9aa3b0'},grid:{color:'rgba(28,28,48,0.5)'}}}}});
 
   const ema=(data,p)=>{const k=2/(p+1);let prev=data.slice(0,p).reduce((a,b)=>a+b,0)/p;return data.map((v,i)=>i<p?null:(prev=v*k+prev*(1-k)));};
   const e12=ema(closes,12),e26=ema(closes,26);
@@ -5214,10 +5179,10 @@ async function loadPxChart(){
     {type:'line',label:'MACD',data:ml,borderColor:'#4f8ef7',borderWidth:1.5,pointRadius:0,tension:0.1,fill:false,order:1},
     {type:'line',label:'Signal',data:sl2,borderColor:'#ffc800',borderWidth:1.5,pointRadius:0,tension:0.1,fill:false,order:2},
     {type:'bar',label:'Hist',data:hl,backgroundColor:hl.map(v=>v!=null?v>=0?'rgba(0,230,118,0.6)':'rgba(255,68,68,0.6)':'transparent'),borderWidth:0,order:3},
-  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#c0cce0',font:{size:10},padding:8}}},scales:{x:{ticks:{color:'#58697a',maxTicksLimit:8,font:{size:9}},grid:{color:'rgba(28,28,48,0.5)'}},y:{ticks:{color:'#58697a'},grid:{color:'rgba(28,28,48,0.5)'}}}}});
+  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#c0cce0',font:{size:10},padding:8}}},scales:{x:{ticks:{color:'#9aa3b0',maxTicksLimit:8,font:{size:9}},grid:{color:'rgba(28,28,48,0.5)'}},y:{ticks:{color:'#9aa3b0'},grid:{color:'rgba(28,28,48,0.5)'}}}}});
 
-  mkC('volh-c',{type:'bar',data:{labels:fd.map(x=>pxLbl(x.date)),datasets:[{data:fd.map(x=>x.volume),backgroundColor:'rgba(79,142,247,0.45)',borderWidth:0}]},
-    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#58697a',maxTicksLimit:10,font:{size:9}},grid:{display:false}},y:{ticks:{color:'#58697a',callback:v=>fv(v)},grid:{color:'rgba(28,28,48,0.5)'}}}}});
+  mkC('volh-c',{type:'bar',data:{labels:fd.map(x=>pxLbl(x.date)),datasets:[{data:fd.map(x=>x.volume),backgroundColor:fd.map((x,i)=>{const prev=i?fd[i-1].close:x.open;return x.close>=prev?'rgba(0,230,118,0.45)':'rgba(255,68,68,0.45)';}),borderWidth:0}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#9aa3b0',maxTicksLimit:10,font:{size:9}},grid:{display:false}},y:{afterFit:sc=>{const px=charts['px-c'];if(px&&px.scales&&px.scales.y)sc.width=px.scales.y.width;},ticks:{color:'#9aa3b0',callback:v=>fv(v)},grid:{color:'rgba(28,28,48,0.5)'}}}}});   // same left margin as the price chart, so each bar sits under its date
 }
 let curChartType = 'line';
 function setChartType(type, btn){
@@ -5233,7 +5198,7 @@ function setPer(p,btn){curPer=p;document.querySelectorAll('#fss-charts .fbtn').f
 function drawHistCharts(){
   const hist=window._hist;if(!hist||!hist.length)return;
   const years=hist.map(h=>h.year);
-  const bOpt=()=>({responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'$'+f2(c.raw,2)+'B'}}},scales:{x:{ticks:{color:'#c0cce0',font:{size:11,weight:'normal'}},grid:{color:'rgba(28,28,48,0.5)'}},y:{ticks:{color:'#58697a',callback:v=>'$'+v+'B'},grid:{color:'rgba(28,28,48,0.5)'}}}});
+  const bOpt=()=>({responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'$'+f2(c.raw,2)+'B'}}},scales:{x:{ticks:{color:'#c0cce0',font:{size:11,weight:'normal'}},grid:{color:'rgba(28,28,48,0.5)'}},y:{ticks:{color:'#9aa3b0',callback:v=>'$'+v+'B'},grid:{color:'rgba(28,28,48,0.5)'}}}});
   mkC('rev-c',{type:'bar',data:{labels:years,datasets:[{data:hist.map(h=>(h.revenue||0)/1e9),backgroundColor:years.map((_,i)=>C[i%C.length]),borderRadius:5,borderWidth:0}]},options:bOpt()});
   mkC('inc-c',{type:'bar',data:{labels:years,datasets:[{data:hist.map(h=>(h.net_income||0)/1e9),backgroundColor:hist.map(h=>(h.net_income||0)>=0?'rgba(0,230,118,0.7)':'rgba(255,68,68,0.7)'),borderRadius:5,borderWidth:0}]},options:bOpt()});
   mkC('ebt-c',{type:'bar',data:{labels:years,datasets:[{data:hist.map(h=>(h.ebitda||0)/1e9),backgroundColor:'rgba(165,94,234,0.7)',borderRadius:5,borderWidth:0}]},options:bOpt()});
@@ -5264,12 +5229,6 @@ async function loadBalanceSheetAndPnL(){
     const years = hist.slice(-3).reverse(); // last 3 years newest first
     const yrs = years.map(h=>h.year);
 
-    if(!yrs.length){
-      pnlEl.innerHTML='<div style="color:var(--t3);padding:16px;">No historical data available.</div>';
-      bsEl.innerHTML='<div style="color:var(--t3);padding:16px;">No historical data available.</div>';
-      return;
-    }
-
     const grid = `grid-template-columns:2fr ${yrs.map(()=>'1fr').join(' ')}`;
 
     const hdr = `<div style="display:grid;${grid};gap:4px;padding:8px 0;border-bottom:2px solid var(--b2);margin-bottom:4px;">
@@ -5291,8 +5250,9 @@ async function loadBalanceSheetAndPnL(){
 
     const secHdr = label=>`<div style="font-size:10px;font-weight:800;color:var(--cyan);text-transform:uppercase;letter-spacing:1px;padding:10px 0 4px;">${label}</div>`;
 
-    // ── P&L 3-Year Comparison ──
-    pnlEl.innerHTML = hdr +
+    // ── P&L 3-Year Comparison (the balance sheet below is drawn either way) ──
+    if(!yrs.length) pnlEl.innerHTML='<div style="color:var(--t3);padding:16px;">No profit and loss history is available for this stock.</div>';
+    else pnlEl.innerHTML = hdr +
       secHdr('Revenue & Profit') +
       row('Total Revenue', years.map(h=>h.revenue)) +
       row('Operating Income', years.map(h=>h.operating_income)) +
@@ -5305,7 +5265,9 @@ async function loadBalanceSheetAndPnL(){
       pctRow('EBITDA Margin', years.map(h=>h.ebitda&&h.revenue?h.ebitda/h.revenue*100:null));
 
     // ── Balance Sheet - Multi-year from company API ──
-    const d = await api(`/api/stocks/${curTick}/company`);
+    const tick = curTick;
+    const d = await api(`/api/stocks/${encodeURIComponent(tick)}/company`);
+    if(curTick!==tick) return;                                   // another stock was opened meanwhile
     const bsYears = d?.balance_sheet_years || [];
 
     if(bsYears.length > 0){
@@ -5326,6 +5288,11 @@ async function loadBalanceSheetAndPnL(){
           ${vals.map(v=>`<span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:var(--mono);">${v!=null?v.toFixed(2):'--'}</span>`).join('')}
         </div>`;
 
+      const bsmoneyrow = (label, vals) => `
+        <div style="display:grid;${bsg};gap:4px;padding:7px 0;border-bottom:1px solid var(--b1);">
+          <span style="font-size:12px;color:var(--t3);">${label}</span>
+          ${vals.map(v=>`<span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:var(--mono);">${fmt(v)}</span>`).join('')}
+        </div>`;
       bsEl.innerHTML = bshdr +
         secHdr('Assets') +
         bsrow('Total Assets', 'total_assets') +
@@ -5338,11 +5305,11 @@ async function loadBalanceSheetAndPnL(){
         bsrow('Total Debt', 'total_debt') +
         secHdr('Equity & Working Capital') +
         bsrow('Total Equity', 'total_equity') +
-        bsratiorow('Working Capital', bsYears.map(y=>y.current_assets&&y.current_liabilities?y.current_assets-y.current_liabilities:null)) +
+        bsmoneyrow('Working Capital', bsYears.map(y=>y.current_assets&&y.current_liabilities?y.current_assets-y.current_liabilities:null)) +
         secHdr('Key Ratios') +
         bsratiorow('Debt to Equity', bsYears.map(y=>y.total_debt&&y.total_equity?y.total_debt/y.total_equity:null)) +
         bsratiorow('Current Ratio', bsYears.map(y=>y.current_assets&&y.current_liabilities?y.current_assets/y.current_liabilities:null));
-    } else if(d){
+    } else if(d&&d.total_assets!=null){
       // Fallback to single year
       const sg = 'grid-template-columns:2fr 1fr';
       const sr = (label,val) => `<div style="display:grid;${sg};gap:4px;padding:7px 0;border-bottom:1px solid var(--b1);"><span style="font-size:12px;color:var(--t3);">${label}</span><span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:var(--mono);">${fmt(val)}</span></div>`;
@@ -5487,8 +5454,8 @@ function renderPredChart(d, futureDays){
         }}
     },
     scales:{
-      x:{ticks:{color:'#58697a',maxTicksLimit:8,font:{size:10}},grid:{color:'rgba(28,28,48,0.4)'}},
-      y:{ticks:{color:'#58697a',callback:v=>'$'+v.toFixed(0)},grid:{color:'rgba(28,28,48,0.4)'}}
+      x:{ticks:{color:'#9aa3b0',maxTicksLimit:8,font:{size:10}},grid:{color:'rgba(28,28,48,0.4)'}},
+      y:{ticks:{color:'#9aa3b0',callback:v=>'$'+v.toFixed(0)},grid:{color:'rgba(28,28,48,0.4)'}}
     }
   }});
 
@@ -6050,7 +6017,7 @@ async function loadPortfolio(){
       backgroundColor:bars.map(x=>!x?'transparent':(x.unrealized_pnl||0)>=0?'rgba(0,230,118,0.7)':'rgba(255,68,68,0.7)'),
       borderColor:bars.map(x=>x&&isCommodity(x)?'#F5A623':'transparent'),borderWidth:bars.map(x=>x&&isCommodity(x)?2:0),borderRadius:4}]},
     options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{filter:i=>bars[i.dataIndex]!=null,callbacks:{label:c=>{const x=bars[c.dataIndex];return x?`${kindLabel(x)}: ${(c.raw>=0?'+':'')+fb(c.raw)}`:'';}}}},
-      scales:{x:{ticks:{color:'#c0cce0',font:{size:10,weight:'normal'}},grid:{display:false}},y:{ticks:{color:'#58697a',callback:v=>fb(v)},grid:{color:'rgba(28,28,48,0.5)'}}}}});
+      scales:{x:{ticks:{color:'#c0cce0',font:{size:10,weight:'normal'}},grid:{display:false}},y:{ticks:{color:'#9aa3b0',callback:v=>fb(v)},grid:{color:'rgba(28,28,48,0.5)'}}}}});
 }
 // ── Where your money is: stocks and commodities (from Transactions) + what people add themselves (savings, FD, property...) ──
 const MONEY_COLORS={stocks:'#00c8ff',commodities:'#ffc800',savings:'#00e676',fd:'#a78bfa',real_estate:'#ff6b9d',pension:'#ff9f43',bonds:'#4dd0e1',crypto:'#f368e0',gold:'#d4a017',other:'#7a8ba0'};
@@ -6151,7 +6118,7 @@ function drawAllocDonut(id,emptyId,valueId,items){
   const top=ranked.slice(0,8),otherValue=ranked.slice(8).reduce((sum,x)=>sum+x.current_value,0);
   const slices=top.map(x=>({label:holdingName(x),value:x.current_value})).concat(otherValue>0?[{label:`Other (${ranked.length-8})`,value:otherValue}]:[]);
   const ctx=document.getElementById(id)?.getContext('2d');
-  if(ctx)charts[id]=new Chart(ctx,{type:'doughnut',data:{labels:slices.map(x=>x.label),datasets:[{data:slices.map(x=>x.value),backgroundColor:slices.map((x,i)=>x.label.startsWith('Other')?'#58697a':C[i%C.length]),borderWidth:0,hoverOffset:6}]},
+  if(ctx)charts[id]=new Chart(ctx,{type:'doughnut',data:{labels:slices.map(x=>x.label),datasets:[{data:slices.map(x=>x.value),backgroundColor:slices.map((x,i)=>x.label.startsWith('Other')?'#9aa3b0':C[i%C.length]),borderWidth:0,hoverOffset:6}]},
     options:{responsive:true,maintainAspectRatio:false,cutout:'65%',plugins:{legend:{position:'right',labels:{color:'#c0cce0',font:{size:11,weight:'normal'},padding:8}},tooltip:{callbacks:{label:c=>c.label+': '+fb(c.raw)+' ('+f2(c.raw/total*100)+'%)'}}}}});
 }
 function setAllocShow(k){
@@ -6190,10 +6157,10 @@ async function loadPortfolioPerformance(){
   if(ctx)charts['perf-c']=new Chart(ctx,{type:'line',data:{labels:d.dates,datasets:[
       {label:'Your portfolio',data:d.portfolio,borderColor:'#00c8ff',backgroundColor:'rgba(0,200,255,0.08)',borderWidth:2,pointRadius:0,fill:true,tension:0.15},
       {label:d.benchmark_name+' (same dollars)',data:d.benchmark,borderColor:'#ffc800',borderWidth:2,borderDash:[6,4],pointRadius:0,tension:0.15},
-      {label:'Cost basis',data:d.invested,borderColor:'#58697a',borderWidth:1.5,pointRadius:0,stepped:true}]},
+      {label:'Cost basis',data:d.invested,borderColor:'#9aa3b0',borderWidth:1.5,pointRadius:0,stepped:true}]},
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
       plugins:{legend:{labels:{color:'#c0cce0',font:{size:11,weight:'normal'}}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+fb(c.raw)}}},
-      scales:{x:{ticks:{color:'#58697a',maxTicksLimit:8},grid:{display:false}},y:{ticks:{color:'#58697a',callback:v=>fb(v)},grid:{color:'rgba(28,28,48,0.5)'}}}}});
+      scales:{x:{ticks:{color:'#9aa3b0',maxTicksLimit:8},grid:{display:false}},y:{ticks:{color:'#9aa3b0',callback:v=>fb(v)},grid:{color:'rgba(28,28,48,0.5)'}}}}});
 }
 
 // ── Last 3 months: up to 5 of your holdings as lines of % change since the start (the 5 biggest to begin with) ──
@@ -6286,8 +6253,8 @@ async function loadPortfolioTrend(){
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
       plugins:{legend:{labels:{color:'#c0cce0',font:{size:11,weight:'normal'},boxWidth:12,boxHeight:3}},
         tooltip:{callbacks:{label:c=>{const px=c.dataset.prices[c.dataIndex];return c.raw==null||px==null?'':`${c.dataset.name}: ${fp(px)} (${c.raw>=0?'+':''}${f2(c.raw,1)}%)`;}}}},
-      scales:{x:{ticks:{color:'#58697a',maxTicksLimit:7,maxRotation:0},grid:{display:false}},
-        y:{ticks:{color:'#58697a',callback:v=>(v>0?'+':'')+v+'%'},grid:{color:c=>c.tick&&c.tick.value===0?'rgba(192,204,224,0.35)':'rgba(28,28,48,0.5)'}}}}});
+      scales:{x:{ticks:{color:'#9aa3b0',maxTicksLimit:7,maxRotation:0},grid:{display:false}},
+        y:{ticks:{color:'#9aa3b0',callback:v=>(v>0?'+':'')+v+'%'},grid:{color:c=>c.tick&&c.tick.value===0?'rgba(192,204,224,0.35)':'rgba(28,28,48,0.5)'}}}}});
 }
 
 // Transactions
@@ -6325,7 +6292,7 @@ function buildTxCharts(){
   const mm={};aTx.forEach(t=>{if(!t.transaction_date||t.transaction_type==='DIVIDEND')return;const m=t.transaction_date.substring(0,7);mm[m]=(mm[m]||0)+(t.total_value||0);});
   const months=Object.keys(mm).sort();
   dc('txm-c');const c2=document.getElementById('txm-c')?.getContext('2d');
-  if(c2)charts['txm-c']=new Chart(c2,{type:'bar',data:{labels:months,datasets:[{data:months.map(m=>mm[m]),backgroundColor:'rgba(79,142,247,0.65)',borderRadius:4,borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#58697a',font:{size:10}},grid:{color:'rgba(28,28,48,0.5)'}},y:{ticks:{color:'#58697a',callback:v=>fb(v)},grid:{color:'rgba(28,28,48,0.5)'}}}}});
+  if(c2)charts['txm-c']=new Chart(c2,{type:'bar',data:{labels:months,datasets:[{data:months.map(m=>mm[m]),backgroundColor:'rgba(79,142,247,0.65)',borderRadius:4,borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#9aa3b0',font:{size:10}},grid:{color:'rgba(28,28,48,0.5)'}},y:{ticks:{color:'#9aa3b0',callback:v=>fb(v)},grid:{color:'rgba(28,28,48,0.5)'}}}}});
 }
 function resetTxForm(){
   txEditId=null;
