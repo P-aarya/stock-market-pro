@@ -68,6 +68,10 @@ body{background:var(--bg0);color:var(--t1);font-family:var(--sans);font-variant-
 .pv-exit{background:var(--cyan);color:#041018;border:0;border-radius:7px;padding:7px 11px;font-size:12px;font-weight:800;font-family:inherit;cursor:pointer;}
 .pv-exit:hover{filter:brightness(1.1);}
 .pv-admin{color:var(--cyan);font-weight:800;text-decoration:none;white-space:nowrap;}
+/* The copyright line: fixed in the bottom-right corner of the screen, small, and never in the way of a click. It sits just under the Bounty chat button,
+   above the full-screen stock view (z-index 1000) and below the pop-ups. On a phone it moves up above the tab bar (see the 960px rule). */
+.copyright{position:fixed;right:calc(10px + env(safe-area-inset-right));bottom:calc(4px + env(safe-area-inset-bottom));z-index:1001;max-width:calc(100vw - 20px);padding:1px 8px;
+  border-radius:6px;background:rgba(8,8,14,0.8);color:var(--t3);font-size:11px;line-height:1.5;pointer-events:none;}
 .pv-admin:hover{text-decoration:underline;}
 .pv-msg{flex-basis:100%;color:#ff8080;font-weight:700;}.pv-msg:empty{display:none;}
 .nadmin{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;color:var(--cyan);text-decoration:none;white-space:nowrap;padding:5px 10px;border:1px solid rgba(0,212,255,0.3);border-radius:7px;}
@@ -8185,6 +8189,7 @@ button,select,.ntab,.fstab,.stab,.fbtn,.pgbtn{touch-action:manipulation;-webkit-
   .nsignout,.nmenu-item{padding:11px 6px;min-height:44px;}
   .pvbar{left:calc(10px + env(safe-area-inset-left));right:calc(76px + env(safe-area-inset-right));bottom:calc(68px + env(safe-area-inset-bottom));max-width:none;}   /* above the tab bar, beside the Bounty button */
   .pvbar select,.pv-exit{min-height:40px;}
+  .copyright{bottom:calc(60px + env(safe-area-inset-bottom));z-index:340;font-size:10px;line-height:1.3;}   /* just above the tab bar (59px tall) and just under the Bounty button; under the plan-preview bar (350) if both show */
   .nav-r .ntime{font-size:11px;}
   .lpill{padding:3px 9px;font-size:11px;}
   /* the tabs become a bottom bar, in easy reach of a thumb */
@@ -8327,6 +8332,8 @@ button,select,.ntab,.fstab,.stab,.fbtn,.pgbtn{touch-action:manipulation;-webkit-
   thead th:hover{color:var(--t3);}
 }
 </style>
+
+<footer class="copyright">Copyright © 2027 YESJ EXPERT LLC. All rights reserved</footer>
 
 <!-- Bounty Button -->
 <button id="bounty-btn" data-feature-hide="ai_interaction" onclick="toggleBounty()" title="Chat with Bounty AI">

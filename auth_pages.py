@@ -4,6 +4,8 @@ import html
 
 import auth                  # only for the lists of choices the sign-up questions offer
 
+COPYRIGHT = '<footer class="copyright">Copyright © 2027 YESJ EXPERT LLC. All rights reserved</footer>'   # the same line sits in the bottom-right corner of every page
+
 _CSS = """
 :root{--bg:#050508;--card:#0c0c16;--line:#1c1c30;--line2:#2e2e50;--text:#fff;--muted:#8a9ab0;--blue:#4f8ef7;--cyan:#00d4ff;--red:#ff5c5c}
 *{box-sizing:border-box}
@@ -11,6 +13,9 @@ body{margin:0;min-height:100vh;min-height:100dvh;display:flex;align-items:center
   font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
 /* The picture behind the page. A fixed layer rather than background-attachment, which phones handle badly; it stays put while the page scrolls. */
 body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--bg) center/cover no-repeat}
+/* The copyright line: fixed in the bottom-right corner of the screen, small, and never in the way of a click. */
+.copyright{position:fixed;right:calc(10px + env(safe-area-inset-right));bottom:calc(4px + env(safe-area-inset-bottom));z-index:40;max-width:calc(100vw - 20px);padding:1px 8px;
+  border-radius:6px;background:rgba(5,5,8,.8);color:var(--muted);font-size:11px;line-height:1.5;pointer-events:none}
 body.bg-login::before{background-image:url(/bg-login.svg)}
 body.bg-register::before{background-image:url(/bg-register.svg)}
 /* The box and the notice are nearly opaque, so text stays easy to read over the picture. */
@@ -203,7 +208,7 @@ def _page(title: str, body: str, below: str = "", backdrop: str = "login") -> st
 <link rel="icon" type="image/png" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
 <title>{html.escape(title)} · Aymetrix</title><style>{_CSS}</style></head><body class="bg-{backdrop}"><div class="wrap">
 <main class="card"><div class="brand"><img src="/icon-192.png" alt=""><div><b>Aymetrix</b><small>by AYEIM Ventures</small></div></div>
-{body}</main>{below}</div></body></html>"""
+{body}</main>{below}</div>{COPYRIGHT}</body></html>"""
 
 
 def _error(message: str) -> str:

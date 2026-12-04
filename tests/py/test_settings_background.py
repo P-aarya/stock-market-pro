@@ -97,8 +97,9 @@ class ThePageStaysReadable(unittest.TestCase):
         # backdrop-filter makes a panel the reference for anything fixed inside it, which would drag it out of place: the toast is outside
         html = read(_path.ROOT, "settings.html")
         fixed = re.findall(r"([^{}\n]+)\{[^}]*position:fixed", self.css)
-        self.assertEqual(sorted(s.strip() for s in fixed), [".toast", "body::before"])
+        self.assertEqual(sorted(s.strip() for s in fixed), [".copyright", ".toast", "body::before"])             # the copyright line is the corner notice
         self.assertGreater(html.index('<div class="toast"'), html.index("</main>"))
+        self.assertGreater(html.index('<footer class="copyright"'), html.index("</main>"))
 
 
 if __name__ == "__main__":

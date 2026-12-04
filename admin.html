@@ -86,6 +86,9 @@ code{font-family:var(--mono);background:var(--bg3);border:1px solid var(--b1);bo
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;transition:.2s;pointer-events:none;
   background:var(--bg3);border:1px solid var(--b2);border-radius:9px;padding:11px 16px;font-weight:700;font-size:13px;max-width:calc(100vw - 32px);z-index:50;box-shadow:0 8px 28px rgba(0,0,0,.5)}
 .toast.show{opacity:1;transform:translateX(-50%)}
+/* The copyright line: fixed in the bottom-right corner of the screen, small, and never in the way of a click. */
+.copyright{position:fixed;right:calc(10px + env(safe-area-inset-right));bottom:calc(4px + env(safe-area-inset-bottom));z-index:40;max-width:calc(100vw - 20px);padding:1px 8px;
+  border-radius:6px;background:rgba(8,8,14,.8);color:var(--t3);font-size:11px;line-height:1.5;pointer-events:none}
 .toast.err{border-color:rgba(255,68,68,.5);color:#ff8d8d}.toast.ok{border-color:rgba(0,230,118,.4)}
 
 /* Admin Center sections */
@@ -351,6 +354,7 @@ h1,h2,h3,th,.head,.thead,.pv-sub,.tile .l{font-weight:700!important;}
   </form>
 </div>
 <div class="toast" id="toast" role="status"></div>
+<footer class="copyright">Copyright © 2027 YESJ EXPERT LLC. All rights reserved</footer>
 
 <script>
 const FILTERS = [['pending', 'Pending'], ['approved', 'Approved'], ['blocked', 'Blocked'], ['deleted', 'Deleted'], ['all', 'All']];

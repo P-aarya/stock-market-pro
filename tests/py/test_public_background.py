@@ -132,8 +132,10 @@ class TheStartPage(unittest.TestCase):
         self.assertEqual(re.findall(r'href="([^"]+)"', bar), ["/login", "/register"])
         self.assertIn("justify-content:flex-end", self.rule(".bar"))
 
-    def test_nothing_is_fixed_in_place(self):
-        self.assertNotIn("position:fixed", self.css)
+    def test_nothing_is_fixed_in_place_except_the_copyright_line(self):
+        fixed = re.findall(r"([^{}\n]+)\{[^}]*position:fixed", self.css)
+        self.assertEqual([s.strip() for s in fixed], [".copyright"])
+        self.assertGreater(self.page.index('<footer class="copyright"'), self.page.index("</main>"))     # outside the page's own content
 
 
 if __name__ == "__main__":
