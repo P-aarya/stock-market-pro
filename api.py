@@ -96,6 +96,7 @@ _APP_ASSETS = {
     "/bg-settings.svg": ("bg-settings.svg", "image/svg+xml"),             # the picture behind the Settings page (artwork, nothing private)
     "/bg-public.svg": ("bg-public.svg", "image/svg+xml"),                 # the picture behind the old public price list (the start page no longer uses it)
     "/fonts/montserrat-800.woff2": ("montserrat-800.woff2", "font/woff2"),  # the start page's "Aymetrix" name (Montserrat, SIL Open Font License)
+    "/intro-dashboard.webp": ("intro-dashboard.webp", "image/webp"),     # the start page's laptop: a screenshot of the dashboard with sample data
 }
 _OPEN_PATHS = {"/login", "/register", "/restore", "/logout", "/forgot-password", "/reset-password", "/confirm-email", "/health", "/api/auth/status", "/favicon.ico",
                "/api/billing/webhook"} | set(_APP_ASSETS)         # the webhook is Stripe calling, not a person: it proves itself with a signature

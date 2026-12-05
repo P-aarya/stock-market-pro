@@ -474,7 +474,7 @@ class Visitors(AccountsTestCase, unittest.TestCase):
     def test_the_start_page_features_say_ai_assistant_not_bounty(self):
         text = self.c.get("/").text
         feats = re.findall(r"<b>([^<]+)</b><span>", text)
-        self.assertEqual(feats, ["Live prices &amp; charts", "AI price predictions", "Portfolio tracking", "Market news", "AI assistant", "Personal finance"])
+        self.assertEqual(feats, ["Live prices &amp; charts", "AI price predictions", "Your portfolio", "Market news", "AI assistant"])
         self.assertNotIn("Bounty", text)
 
     def test_the_real_stock_directory_is_not_capped_by_the_public_limit(self):

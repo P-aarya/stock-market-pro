@@ -108,11 +108,31 @@ class TheStartPage(unittest.TestCase):
         self.assertIn("/fonts/montserrat-800.woff2", api._OPEN_PATHS)
         self.assertTrue(os.path.exists(os.path.join(_path.ROOT, "static", "montserrat-800.woff2")))
 
-    def test_card_titles_are_light_blue_and_section_headings_stay_grey(self):
+    def test_card_titles_are_light_blue_and_box_headings_white(self):
         self.assertIn("--title:#93c5fd", self.rule(":root"))
         self.assertIn("color:var(--title)", self.rule(".feat b"))
         self.assertIn("color:var(--title)", self.rule(".plans .pn"))
-        self.assertIn("color:var(--muted)", self.rule("h2"))
+        self.assertIn("color:#fff", self.rule(".get h2"))
+        self.assertIn("color:#fff", self.rule(".plans-h h2"))
+
+    def test_the_tagline_and_no_start_button_menu_or_contact_lines(self):
+        self.assertIn('<p class="tag">Your markets, your portfolio, one place.</p>', self.page)
+        for gone in ("Start exploring", "Start Exploring", "contact@", "www.", "BUILDING A SMARTER", "<nav"):
+            self.assertNotIn(gone, self.page)
+
+    def test_what_you_get_has_five_lines_with_your_portfolio_and_the_ai_assistant(self):
+        feat = re.search(r'<ul class="feat">(.*?)</ul>', self.page, re.S).group(1)
+        self.assertEqual(re.findall(r"<b>(.*?)</b>", feat),
+                         ["Live prices &amp; charts", "AI price predictions", "Your portfolio", "Market news", "AI assistant"])
+
+    def test_the_laptop_shows_a_real_dashboard_screenshot(self):
+        self.assertIn('src="/intro-dashboard.webp"', self.page)
+        self.assertIn("/intro-dashboard.webp", api._OPEN_PATHS)                  # loads before signing in
+        self.assertTrue(os.path.exists(os.path.join(_path.ROOT, "static", "intro-dashboard.webp")))
+
+    def test_it_fits_one_laptop_screen(self):
+        self.assertIn("min-height:100vh", self.rule(".wrap"))
+        self.assertIn("@media(max-height:820px) and (min-width:1101px)", self.css)
 
     def test_the_introduction(self):
         self.assertIn("Explore every sector, keep up with news on your stocks and global markets, and follow upcoming IPOs "
@@ -123,8 +143,8 @@ class TheStartPage(unittest.TestCase):
         self.assertIn("align-items:center", self.rule(".name"))                  # the small line is centred under the word, not the logo too
         self.assertIn("font-size:60px", self.rule(".name h1"))
 
-    def test_features_three_a_row_and_plans_six_a_row_on_a_computer(self):
-        self.assertIn("grid-template-columns:repeat(3,minmax(0,1fr))", self.rule(".feat"))
+    def test_laptop_name_and_box_in_a_row_and_plans_six_a_row_on_a_computer(self):
+        self.assertEqual(self.rule(".top").count("minmax("), 3)
         self.assertIn("grid-template-columns:repeat(6,minmax(0,1fr))", self.rule(".plans"))
 
     def test_sign_in_and_create_account_are_top_right(self):

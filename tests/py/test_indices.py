@@ -159,10 +159,17 @@ class ThePage(unittest.TestCase):
         where = [self.home.index(m) for m in marks]
         self.assertEqual(where, sorted(where), "indices, portfolio, movers, recently viewed, saved + commodities, news, then the charts")
 
-    def test_home_shows_five_charts(self):
-        for gone in ("h-g-score", "h-rsi-d", "h-pe-c", "h-sec-donut", "h-vspike-c", "h-div-c"):
+    def test_sector_heatmap_is_on_market_before_earnings(self):
+        market = self.html[self.html.index('id="page-market"'):self.html.index('id="page-ipos"')]
+        self.assertIn('id="heatmap-wrap"', market)
+        self.assertLess(market.index('id="top5-card"'), market.index('id="heatmap-wrap"'))
+        self.assertLess(market.index('id="heatmap-wrap"'), market.index('id="earn-cal-title"'))
+        self.assertNotIn("homeSector", self.html)
+
+    def test_home_shows_four_charts(self):
+        for gone in ("h-g-score", "h-rsi-d", "h-pe-c", "h-sec-donut", "h-vspike-c", "h-div-c", "h-heatmap-wrap"):
             self.assertNotIn(f'id="{gone}"', self.html)                         # removed from the site
-        for kept in ("h-mktcap-c", "h-w52-c", "h-vol-c", "h-heatmap-wrap", "h-upside-c"):
+        for kept in ("h-mktcap-c", "h-w52-c", "h-vol-c", "h-upside-c"):
             self.assertIn(f'id="{kept}"', self.home)
         self.assertIn("const HOME_CHARTS=new Set(['mktcap-c','w52-c','vol-c','upside-c']);", self.html)
         self.assertNotIn("api('/api/market/pe-vs-growth')", self.html)          # nothing fetched for charts that aren't shown
