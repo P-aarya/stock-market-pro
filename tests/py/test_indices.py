@@ -155,9 +155,23 @@ class ThePage(unittest.TestCase):
         cls.home = cls.html[cls.html.index('id="page-home"'):cls.html.index('id="page-market"')]
 
     def test_home_order(self):
-        marks = ['id="h-idx"', 'id="hpf-body"', 'id="h-tb-g"', 'id="hrv-row"', 'id="hwl-row"', 'id="hcm-row"', 'id="hnw-row"', 'id="h-mktcap-c"', 'id="h-upside-c"']
+        marks = ['id="hpf-body"', 'id="h-idx"', 'id="h-tb-g"', 'id="hrv-row"', 'id="hwl-row"', 'id="hcm-row"', 'id="hnw-row"', 'id="h-mktcap-c"', 'id="h-upside-c"']
         where = [self.home.index(m) for m in marks]
-        self.assertEqual(where, sorted(where), "indices, portfolio, movers, recently viewed, saved + commodities, news, then the charts")
+        self.assertEqual(where, sorted(where), "portfolio, indices, movers, recently viewed, saved + commodities, news, then the charts")
+
+    def test_search_bar_stays_under_the_top_bar(self):
+        rule = re.search(r"\.msearch\{[^}]*\}", self.html).group(0)
+        self.assertIn("position:sticky", rule)
+        self.assertIn("top:var(--navh,62px)", rule)
+        self.assertIn("function stickyHeights()", self.html)            # measures the top bar, which is taller on phones
+
+    def test_no_data_source_line_only_the_short_notice(self):
+        self.assertNotIn("Yahoo Finance", self.html)
+        self.assertNotIn("Wall Street consensus", self.html)
+        notices = re.findall(r'<div class="disclaimer"[^>]*>(.*?)</div>', self.html)
+        self.assertGreaterEqual(len(notices), 5)
+        for n in notices:
+            self.assertTrue(n.endswith("For informational purposes only. Not financial advice."), n)
 
     def test_sector_heatmap_is_on_market_before_earnings(self):
         market = self.html[self.html.index('id="page-market"'):self.html.index('id="page-ipos"')]

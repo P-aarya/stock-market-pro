@@ -743,14 +743,14 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
 <!-- ═══════════ HOME PAGE: a quick look at everything (view only; changes are made in each tab) ═══════════ -->
 <div class="page on" id="page-home">
 
-  <!-- The four US indices today: the first thing on Home. A card opens that index on the Market tab. -->
-  <div class="g4 idx-row" id="h-idx" aria-label="US indices today"></div>
-
-  <!-- Portfolio: the four summary numbers -->
+  <!-- Portfolio: the four summary numbers, first on Home -->
   <div class="card hm-sec">
     <div class="chdr"><div class="ctitle">Your Portfolio</div><button class="hm-link" type="button" onclick="goTab('portfolio')">View portfolio →</button></div>
     <div id="hpf-body"><div class="load"><div class="spin"></div>Loading...</div></div>
   </div>
+
+  <!-- The four US indices today, under the portfolio. A card opens that index's own page. -->
+  <div class="g4 idx-row" id="h-idx" aria-label="US indices today"></div>
 
   <!-- Top movers: three separate tables -->
   <div class="g3 hm-movers">
@@ -832,7 +832,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
     </div>
   </div>
 
-  <div class="disclaimer">Data sourced from Yahoo Finance. For informational purposes only. Not financial advice.</div>
+  <div class="disclaimer">For informational purposes only. Not financial advice.</div>
 </div>
 
 <!-- ═══════════ MARKET PAGE ═══════════ -->
@@ -1050,7 +1050,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
     </table></div>
     <div class="pgn" id="pgn"></div>
   </div>
-  <div class="disclaimer">Data sourced from Yahoo Finance. Analyst ratings are real Wall Street consensus. Technical signals calculated from live market data. For informational purposes only. Not financial advice.</div>
+  <div class="disclaimer">For informational purposes only. Not financial advice.</div>
 </div><!-- /mkt-main -->
 </div>
 
@@ -1081,7 +1081,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
         <input class="srch" style="width:150px" placeholder="Search company..." id="ipo-srch" oninput="renderIPOs()"/>
       </div>
     </div>
-    <div class="info-note" id="ipo-note">IPO dates from Yahoo Finance; price range and share count from Nasdaq when announced. Terms are usually set only days before pricing, and dates change often. Not investment advice.</div>
+    <div class="info-note" id="ipo-note">Price range and share count appear once announced. Terms are usually set only days before pricing, and dates change often. For informational purposes only. Not financial advice.</div>
     <div class="tw"><table>
       <thead><tr><th>Date</th><th>Company</th><th>Ticker</th><th>Exchange</th><th>Price range</th><th>Shares</th><th>Deal size</th><th>Status</th></tr></thead>
       <tbody id="tb-ipo"><tr><td colspan="8"><div class="load"><div class="spin"></div>Loading...</div></td></tr></tbody>
@@ -1804,7 +1804,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
       <div id="fs-company-content"><div class="load"><div class="spin"></div>Loading company data...</div></div>
     </div>
 
-    <div class="disclaimer">Data from Yahoo Finance. Analyst ratings = real Wall Street consensus. Technical signals = calculated from live data. Not financial advice.</div>
+    <div class="disclaimer">For informational purposes only. Not financial advice.</div>
   </div>
 </div>
 
@@ -2269,6 +2269,7 @@ function showPage(n,btn){
   const acct=document.getElementById('nprof-btn');if(acct&&acct.classList)acct.classList[n==='profile'?'add':'remove']('on');     // the account icon is lit while Profile is open
   if(typeof window!=='undefined'&&window.scrollTo)window.scrollTo(0,0);   // a new tab starts at the top, not where the last one was scrolled
   const gs=document.getElementById('gsearch');if(gs&&gs.style)gs.style.display=(n==='home'||n==='market'||n==='commodities')?'':'none';   // search only where it is useful
+  if(typeof stickyHeights==='function')stickyHeights();   // the search bar's height counts only on tabs that show it
   if(n!=='market'&&typeof closeIndex==='function')closeIndex(true);   // an open index belongs to the Market tab
   pageChrome(n);
   if(typeof mktSuggest!=='undefined'&&mktSuggest)mktSuggest.reset();
@@ -2355,7 +2356,7 @@ async function loadDividends(){
             <strong style="color:var(--t1);">No dividend</strong> means the company keeps its profits to reinvest in growth, pay down debt, or buy back shares. This is common for tech companies and high-growth stocks. It doesn't mean the company is doing poorly — it just means you won't receive regular cash payments for holding the stock.
           </div>
         </div>
-        <div class="disclaimer" style="margin-top:14px;">Dividend data sourced from Yahoo Finance. Not financial advice.</div>`;
+        <div class="disclaimer" style="margin-top:14px;">For informational purposes only. Not financial advice.</div>`;
       return;
     }
 
@@ -2510,7 +2511,7 @@ async function loadDividends(){
         ${guideHtml}
       </div>
 
-      <div class="disclaimer" style="margin-top:4px;">Dividend data sourced from Yahoo Finance. Past dividend history does not guarantee future payments. Not financial advice.</div>
+      <div class="disclaimer" style="margin-top:4px;">Past dividends do not guarantee future payments. For informational purposes only. Not financial advice.</div>
     `;
   } catch(e){
     console.error('Dividends error:',e);
@@ -3627,7 +3628,7 @@ async function renderPeerTable(){
       <div style="height:260px;display:none" id="peer-chart-box"><canvas id="peer-px-c"></canvas></div></div>
     <div class="card" style="margin-top:14px"><div class="chdr"><div class="ctitle">AI summary</div><button class="linkbtn" id="peer-verdict-btn" onclick="loadPeerVerdict()">Summarize this comparison</button></div>
       <div id="peer-verdict" class="ai-result-text"><span style="color:var(--t3);font-size:12px;font-weight:600">A short written comparison based on the table above.</span></div></div>
-    <div class="peer-legend">Prices as of ${d.prices_as_of?escapeHtml(new Date(d.prices_as_of).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})):'—'}. Fundamentals come from Yahoo Finance and may lag. Not investment advice.</div>`;
+    <div class="peer-legend">Prices as of ${d.prices_as_of?escapeHtml(new Date(d.prices_as_of).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})):'—'}. Company figures may lag. For informational purposes only. Not financial advice.</div>`;
 }
 
 // IPO calendar
@@ -3670,7 +3671,7 @@ function renderIPOs(){
   if(ipoMeta&&ipoMeta.as_of)asof.textContent='Updated '+new Date(ipoMeta.as_of).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
   const note=document.getElementById('ipo-note');
   const warn=(ipoMeta&&ipoMeta.warnings||[]).map(escapeHtml).join(' ');
-  note.innerHTML='IPO dates from Yahoo Finance; price range and share count from Nasdaq when announced. Terms are usually set only days before pricing, and dates change often. Not investment advice.'+(warn?` <span class="r">${warn}</span>`:'');
+  note.innerHTML='Price range and share count appear once announced. Terms are usually set only days before pricing, and dates change often. For informational purposes only. Not financial advice.'+(warn?` <span class="r">${warn}</span>`:'');
 
   // Next 7 days strip (ignores the filters)
   const soon=aIPO.filter(r=>r.days_until>=0&&r.days_until<=7).slice(0,12);
@@ -4911,7 +4912,7 @@ async function openStock(ticker){
       ${mi('Golden Cross',d.golden_cross?'Yes':'No',d.golden_cross?'g':'r')}
     </div>
     <div style="font-size:11px;font-weight:600;color:var(--t3);padding:10px 14px;background:var(--bg2);border-radius:8px;border:1px solid var(--b1)">
-      Analyst ratings = real Wall Street consensus (Yahoo Finance). Technical signal = calculated from live RSI, MACD and moving averages. Combined view for informed analysis. Past performance does not guarantee future results. Not financial advice.
+      Technical signal is calculated from live RSI, MACD and moving averages. Past performance does not guarantee future results. For informational purposes only. Not financial advice.
     </div>`;
 
   // Earnings: the date and EPS come from our own database (filled every Monday); each quarter's EPS from the SEC.
@@ -4945,7 +4946,7 @@ async function openStock(ticker){
           <div style="flex:1;">
             <div class="nt">${escapeHtml(n.title||'No title')}</div>
             <div class="nm">
-              <span class="ns">${escapeHtml(n.source||'Yahoo Finance')}</span>
+              <span class="ns">${escapeHtml(n.source||'News')}</span>
               <span>${n.published ? timeAgo(n.published) : '--'}</span>
             </div>
           </div>
@@ -7929,7 +7930,8 @@ body.pg-home #bounty-btn,body.pg-home #bounty-win{display:none!important;}   /* 
 .ssug-p{font-family:var(--mono);font-weight:700;color:var(--t1);white-space:nowrap;}
 .ssug-c{font-family:var(--mono);font-weight:700;font-size:11px;min-width:58px;text-align:right;white-space:nowrap;}
 .ssug-c.g{color:var(--green);} .ssug-c.r{color:var(--red);}
-.msearch{background:var(--bg1);border-bottom:1px solid var(--b1);padding:8px 28px;position:relative;z-index:190;}
+.msearch{background:var(--bg1);border-bottom:1px solid var(--b1);padding:8px 28px;position:sticky;top:var(--navh,62px);z-index:190;}   /* stays just under the top bar while the page scrolls */
+html{scroll-padding-top:calc(var(--navh,62px) + var(--srchh,0px) + 10px);}   /* a section scrolled into view is not hidden under the top bar and search */
 .msearch-in-row{width:420px;max-width:100%;margin:0;}   /* left side, same left edge as the page content */
 .msearch .ssug-wrap{width:100%;}
 .msearch .msearch-in{border-radius:10px;background:var(--bg2);border:1px solid var(--b2);height:38px;}
@@ -9337,6 +9339,16 @@ function renderRecent(){
   }
 }
 window.addEventListener('resize', () => rowArrows('rv'));
+/** The search bar sticks just under the top bar; the top bar's height changes on phones, so measure both. */
+function stickyHeights(){
+  const nav=document.querySelector('.nav'),gs=document.getElementById('gsearch'),root=document.documentElement;
+  if(!nav||!root||!root.style)return;
+  root.style.setProperty('--navh',nav.offsetHeight+'px');
+  root.style.setProperty('--srchh',(gs&&gs.offsetParent!==null?gs.offsetHeight:0)+'px');
+}
+window.addEventListener('resize',stickyHeights);
+if(typeof ResizeObserver!=='undefined'){const ro=new ResizeObserver(stickyHeights);const nv=document.querySelector('.nav');if(nv)ro.observe(nv);}
+stickyHeights();
 document.getElementById('rv-row')?.addEventListener('wheel', sideScroll, { passive: false });   // the mouse wheel scrolls it sideways
 
 // ═══ HOME TAB: a view-only glimpse of each tab (changes are made in the tabs themselves) ═══
