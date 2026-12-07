@@ -131,7 +131,7 @@ body{background:var(--bg0);color:var(--t1);font-family:var(--sans);font-variant-
 :is(#page-market,#page-home,#page-news) .mlogo-l{width:20px;height:20px;border-radius:50%;background:var(--bg4);border:1px solid var(--b2);color:var(--t1);display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;vertical-align:middle;margin-right:7px;flex-shrink:0;}
 :is(#page-market,#page-home,#page-news) td.sym{white-space:nowrap;}
 :is(#page-market,#page-home,#page-news) .disclaimer{background:var(--bg2)!important;border-color:var(--b1)!important;color:var(--t3)!important;}
-:is(#page-market,#page-home,#page-news) #heatmap-wrap,:is(#page-market,#page-home,#page-news) #h-heatmap-wrap{flex:1 1 auto;grid-auto-rows:1fr;} /* tiles stretch to fill the card - no blank space */
+:is(#page-market,#page-home,#page-news) #heatmap-wrap{flex:1 1 auto;grid-auto-rows:1fr;} /* tiles stretch to fill the card - no blank space */
 .txrow{align-items:stretch;} /* Transactions: cards in a row share one height, no gaps */
 .g31{display:grid;grid-template-columns:3fr 1fr;gap:12px;margin-bottom:16px;align-items:start;}
 
@@ -810,8 +810,8 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
       <button class="rv-arrow r" type="button" aria-label="Scroll right" onclick="scrollRow('hnw',1)">›</button>
     </div>
   </div>
-  <!-- The charts, last on Home -->
-  <div class="g3">
+  <!-- The charts, last on Home: two rows of two -->
+  <div class="g2">
     <div class="card">
       <div class="chdr"><div class="ctitle">Top 10 by Market Cap</div></div>
       <div class="chbox" style="--chmin:260px"><canvas id="h-mktcap-c"></canvas></div>
@@ -820,18 +820,13 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
       <div class="chdr"><div class="ctitle">52-Week Range</div></div>
       <div class="chbox" style="--chmin:260px"><canvas id="h-w52-c"></canvas></div>
     </div>
+  </div>
+  <div class="g2">
     <div class="card">
       <div class="chdr"><div class="ctitle">Most Volatile</div></div>
-      <div class="chbox" style="--chmin:200px"><canvas id="h-vol-c"></canvas></div>
+      <div class="chbox" style="--chmin:240px"><canvas id="h-vol-c"></canvas></div>
     </div>
-  </div>
-
-  <div class="g2 hm-pair">
-    <div class="card chartcard">
-      <div class="chdr"><div class="ctitle">Sectors Today</div></div>
-      <div id="h-heatmap-wrap" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:5px;align-content:start"></div>
-    </div>
-    <div class="card chartcard">
+    <div class="card">
       <div class="chdr"><div class="ctitle">Analyst Upside</div></div>
       <div class="chbox" style="--chmin:240px"><canvas id="h-upside-c"></canvas></div>
     </div>
@@ -942,6 +937,12 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
       <tbody id="tb-top5"><tr><td colspan="8"><div class="load"><div class="spin"></div>Loading...</div></td></tr></tbody>
     </table></div>
     <div class="t5-note">Based on our prediction model, not financial advice. Only stocks with a fresh prediction, a Buy or Strong Buy signal, a market value over $2B and active trading.</div>
+  </div>
+
+  <!-- Sectors today: one tile per sector, coloured by its move; a tile filters All Stocks to that sector -->
+  <div class="card chartcard" style="margin-bottom:16px">
+    <div class="chdr"><div class="ctitle">Sectors Today</div></div>
+    <div id="heatmap-wrap" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:5px;align-content:start"></div>
   </div>
 
   <!-- Earnings + Economic Calendar Card -->
@@ -2296,8 +2297,6 @@ function goTab(n){
   const btn=document.getElementById('ntab-'+n);if(!btn)return;
   showPage(n,btn);
 }
-/** A sector tile on the Home heatmap: the Market tab, filtered to that sector. */
-function homeSector(sector){ goTab('market'); filterBySector(sector); }
 function showSub(g,t,btn){
   ['gainers','losers','active'].forEach(s=>{const el=document.getElementById(g+'-'+s);if(el)el.style.display=s===t?'block':'none';});
   btn.parentElement.querySelectorAll('.stab').forEach(b=>b.classList.remove('on'));
@@ -2979,7 +2978,6 @@ ${upside[c.dataIndex].num_analysts} analysts`}}},
         </div>`;
       }).join('');
     const wrap=document.getElementById('heatmap-wrap');if(wrap)wrap.innerHTML=tiles('filterBySector');
-    const hwrap=document.getElementById('h-heatmap-wrap');if(hwrap)hwrap.innerHTML=tiles('homeSector');
   }
   } catch(e) { console.error('Chart error:', e); }
 }
@@ -8183,7 +8181,7 @@ button,select,.ntab,.fstab,.stab,.fbtn,.pgbtn{touch-action:manipulation;-webkit-
   .card{padding:14px 12px;}
   /* grids with their column count written inline in the markup */
   #currency-grid,#macro-grid{grid-template-columns:repeat(2,1fr)!important;}
-  #heatmap-wrap,#h-heatmap-wrap{grid-template-columns:repeat(3,1fr)!important;}
+  #heatmap-wrap{grid-template-columns:repeat(3,1fr)!important;}
   [style*="repeat(3,1fr)"]{grid-template-columns:repeat(2,1fr)!important;}
   [style*="grid-template-columns:1fr 1fr"]{grid-template-columns:1fr!important;}
   [style*="minmax(300px,1fr)"]{grid-template-columns:minmax(0,1fr)!important;}   /* 300px columns are wider than a very small phone */
