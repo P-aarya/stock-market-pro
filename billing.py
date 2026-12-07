@@ -52,12 +52,20 @@ class BillingError(Exception):
 
 # ── settings ──
 
+def _setting(name: str) -> str:
+    """An environment value without the spaces, or the quote marks, that often get pasted around it (Render keeps them as part of the value)."""
+    value = os.getenv(name, "").strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1].strip()
+    return value
+
+
 def secret_key() -> str:
-    return os.getenv("STRIPE_SECRET_KEY", "").strip()
+    return _setting("STRIPE_SECRET_KEY")
 
 
 def webhook_secret() -> str:
-    return os.getenv("STRIPE_WEBHOOK_SECRET", "").strip()
+    return _setting("STRIPE_WEBHOOK_SECRET")
 
 
 def enabled() -> bool:
@@ -69,6 +77,52 @@ def mode() -> str:
     """'test' or 'live', from the key: so nobody mistakes one for the other."""
     key = secret_key()
     return "live" if key.startswith(("sk_live_", "rk_live_")) else "test" if key.startswith(("sk_test_", "rk_test_")) else "unknown"
+
+
+def key_problem() -> str:
+    """Why the key in STRIPE_SECRET_KEY can't be right, judged from its shape alone (none of it is ever shown). "" when it looks like a secret key."""
+    key = secret_key()
+    if not key:
+        return "STRIPE_SECRET_KEY is empty"
+    if key.startswith("pk_"):
+        return "it is the PUBLISHABLE key (pk_...), but the site needs the SECRET key (sk_...)"
+    if key.startswith("whsec_"):
+        return "it is the webhook signing secret (whsec_...), which belongs in STRIPE_WEBHOOK_SECRET"
+    if re.search(r"\s|[\"']", key):
+        return "it has a space or a quote mark inside it"
+    if mode() == "unknown":
+        return "it doesn't start with sk_test_ or sk_live_"
+    return ""
+
+
+def explain_failure(e) -> tuple:
+    """For a failure nobody planned for while starting a payment: (HTTP status, what to tell the person, what to write in the log).
+    The person gets the truth in general words (never a key, never Stripe's text); the log says exactly what to fix. Stripe's own
+    error classes tell a key it refused from a connection that failed, so a refused key is no longer reported as 'couldn't reach'."""
+    kind, vendor = type(e).__name__, type(e).__module__.split(".")[0]
+    detail = " ".join(str(e).split())[:200]
+    unready = "Paying online isn't set up correctly yet. Please ask an administrator to change your plan."
+    if vendor == "stripe" and kind == "AuthenticationError":
+        problem = key_problem()
+        what = f"The problem: {problem}." if problem else f"It looks like a {mode()} key, so it may have a typo, or have been deleted or rolled in Stripe, or belong to another Stripe account."
+        return 503, unready, (f"Stripe REJECTED the secret key this server uses (STRIPE_SECRET_KEY). {what} To fix it: in Stripe open Developers > API keys, "
+                              f"copy the whole Secret key into STRIPE_SECRET_KEY in Render's Environment tab (no quote marks, no spaces), save, and let Render redeploy. "
+                              f"Stripe said: {detail}")
+    if vendor == "stripe" and kind == "PermissionError":
+        return 503, unready, ("Stripe accepted the key but it isn't allowed to do this. A restricted key (rk_...) needs permission to write Customers and "
+                              f"Checkout Sessions and to read Prices; the standard Secret key (sk_...) has them all. Stripe said: {detail}")
+    if vendor == "stripe" and kind == "APIConnectionError":
+        return 502, "We couldn't reach our payment provider just now. Please try again in a moment.", \
+            f"This server could not connect to Stripe (a network problem, or Stripe is having trouble). Stripe said: {detail}"
+    if vendor == "stripe" and kind == "RateLimitError":
+        return 429, "Payments are very busy right now. Please try again in a minute.", f"Stripe says too many requests were sent. Stripe said: {detail}"
+    if vendor == "stripe":
+        return 502, "We couldn't start the payment just now. Please try again in a moment.", f"Stripe refused the request ({kind}). Stripe said: {detail}"
+    if isinstance(e, ImportError) and getattr(e, "name", "") == "stripe":
+        return 503, "Paying online isn't ready yet. Please try again later.", "The stripe library isn't installed on this server: run pip install -r requirements.txt (Render does this on every deploy)."
+    if vendor == "mysql":
+        return 503, "Your plan can't be saved just now. Please try again in a minute.", f"The database refused or could not be reached ({kind}): {detail}"
+    return 502, "We couldn't start the payment just now. Please try again in a moment.", f"Unexpected {kind}: see the traceback below."
 
 
 def _sdk():

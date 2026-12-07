@@ -688,9 +688,20 @@ class MySQLStore:
 
         def work(conn):
             cur = conn.cursor()
-            sets = ", ".join(f"{c} = VALUES({c})" for c in cols) + ", updated_at = VALUES(updated_at)"
-            cur.execute(f"INSERT INTO subscriptions (user_id, {', '.join(cols)}, updated_at) VALUES (%s, {', '.join(['%s'] * len(cols))}, %s) "
-                        f"ON DUPLICATE KEY UPDATE {sets}", (user_id, *[fields[c] for c in cols], now))
+            if "stripe_customer_id" in fields:                      # a whole row: added the first time, updated after that
+                sets = ", ".join(f"{c} = VALUES({c})" for c in cols) + ", updated_at = VALUES(updated_at)"
+                cur.execute(f"INSERT INTO subscriptions (user_id, {', '.join(cols)}, updated_at) VALUES (%s, {', '.join(['%s'] * len(cols))}, %s) "
+                            f"ON DUPLICATE KEY UPDATE {sets}", (user_id, *[fields[c] for c in cols], now))
+            else:
+                # Only some fields of a row that is already there, so this must be an UPDATE. The insert-or-update form leaves out
+                # stripe_customer_id (NOT NULL, no default), and MySQL's strict mode refuses that with "Field 'stripe_customer_id'
+                # doesn't have a default value" even when the row exists and only an update would have happened.
+                assigns = ", ".join([f"{c} = %s" for c in cols] + ["updated_at = %s"])
+                cur.execute(f"UPDATE subscriptions SET {assigns} WHERE user_id = %s", (*[fields[c] for c in cols], now, user_id))
+                if not cur.rowcount:                                 # nothing changed: either the values were already these, or there is no such row
+                    cur.execute("SELECT 1 FROM subscriptions WHERE user_id = %s", (user_id,))
+                    if cur.fetchone() is None:
+                        raise AuthError("There is no payment record for this account yet.", 409)
             conn.commit()
         return self._run(work)
 
