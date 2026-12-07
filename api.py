@@ -3135,9 +3135,10 @@ def _billing_request(request: Request, user_id: int, body_plan, make):
     except auth.AccountsNotSetUp:
         log.error("Payments need the accounts tables: run python manage_users.py migrate")
         return agent_error(503, "Paying online isn't ready yet. Please try again later.")
-    except Exception:
-        log.exception("Could not start the payment page (Stripe, or the database)")
-        return agent_error(502, "We couldn't reach our payment provider just now. Please try again in a moment.")
+    except Exception as e:
+        status, tell, why = billing.explain_failure(e)         # a refused key, a failed connection, a database problem: each says what it is
+        log.error("Could not start the payment page: %s", why, exc_info=True)
+        return agent_error(status, tell)
 
 
 @app.post("/api/billing/checkout")

@@ -55,6 +55,20 @@ class TheCommandLineTool(unittest.TestCase):
             code, text = run(["setup"], key, sdk)
             self.assertEqual(code, 1, key); self.assertEqual(sdk.calls, [], key); self.assertNotIn("hunter2", text)
 
+    def test_a_key_of_the_wrong_kind_is_named_without_showing_it(self):
+        for key, words in (("pk_test_" + "9" * 24, "PUBLISHABLE"), ("whsec_" + "9" * 24, "webhook signing secret")):
+            code, text = run(["check"], key)
+            self.assertEqual(code, 1, key); self.assertIn(words, text); self.assertNotIn(key, text)
+
+    def test_a_key_stripe_refuses_is_explained_and_is_not_a_traceback(self):
+        sdk = FakeStripe()
+        refused = stripe.AuthenticationError("Invalid API Key provided: sk_test_********************0000", http_status=401)
+        for command in ("check", "setup"):
+            with mock.patch.object(sdk.Price, "list", side_effect=refused):
+                code, text = run([command], "sk_test_" + "0" * 24, sdk)
+            self.assertEqual(code, 1, command); self.assertIn("STRIPE ERROR", text); self.assertIn("REJECTED", text)
+            self.assertIn("Invalid API Key provided", text); self.assertNotIn("Traceback", text)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,6 +8,7 @@ import os
 import re
 import time
 import unittest
+from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest import mock
 
@@ -15,6 +16,7 @@ from fastapi.testclient import TestClient
 
 import _path  # noqa: F401
 from _accounts import AccountsTestCase, add_user, signed_in_client
+from _fakedb import FakeConn
 import api
 import auth
 import billing
@@ -757,6 +759,169 @@ class WhenPayingIsNotWorking(BillingCase):
         self.assertIn("can't be reached", text); self.assertIn("Can't connect", text)
 
 
+@unittest.skipIf(stripe is None, "the stripe package is not installed here")
+class WhenStripeRefusesTheRequest(BillingCase):
+    """On the live site every purchase said 'We couldn't reach our payment provider', whatever had really gone wrong. A key Stripe refused looked
+    exactly like a network failure. Now each kind of failure is told to the person in true, general words, and to the owner in the log with the fix."""
+
+    def buy(self, client, plan=3):
+        return client.post("/api/billing/checkout", json={"plan": plan}, headers=FETCH)
+
+    def fails_with(self, error):
+        uid, c = self.person()
+        with mock.patch.object(self.fake.checkout.Session, "create", side_effect=error), self.assertLogs("uvicorn.error", "ERROR") as logs:
+            r = self.buy(c)
+        return r, "\n".join(logs.output)
+
+    def test_a_key_stripe_refuses_is_not_blamed_on_the_network(self):
+        r, log = self.fails_with(stripe.AuthenticationError("Invalid API Key provided: sk_test_********************0000", http_status=401))
+        self.assertEqual(r.status_code, 503)
+        self.assertIn("ask an administrator", r.json()["message"]); self.assertNotIn("reach", r.json()["message"]); self.assertNotIn("provider", r.json()["message"])
+        self.assertIn("REJECTED", log); self.assertIn("STRIPE_SECRET_KEY", log); self.assertIn("Environment tab", log)
+        self.assertIn("Invalid API Key provided", log)                                  # what Stripe itself said, so the owner can see it
+
+    def test_the_log_says_what_is_wrong_with_the_key_without_showing_it(self):
+        refused = stripe.AuthenticationError("Invalid API Key provided: pk_test_********************aaaa", http_status=401)
+        for key, words in (("pk_test_" + "a" * 24, "PUBLISHABLE"), ("whsec_" + "a" * 24, "webhook signing secret"), ("sk_test_aaaa" + " " + "bbbb", "space or a quote"),
+                           ("gibberish", "doesn't start with sk_test_")):
+            with self.subTest(key=key[:8]), mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": key}):
+                r, log = self.fails_with(refused)
+                self.assertIn(words, log); self.assertEqual(r.status_code, 503)
+                self.assertNotIn(key, r.text); self.assertNotIn(key, log.replace("Invalid API Key provided: pk_test_********************aaaa", ""))
+
+    def test_a_key_that_looks_right_is_told_it_may_still_be_wrong(self):
+        r, log = self.fails_with(stripe.AuthenticationError("Invalid API Key provided: sk_test_********************0000", http_status=401))
+        self.assertIn("looks like a test key", log); self.assertIn("another Stripe account", log)
+
+    def test_a_restricted_key_without_the_right_is_named(self):
+        r, log = self.fails_with(stripe.PermissionError("The provided key does not have the required permissions", http_status=403))
+        self.assertEqual(r.status_code, 503); self.assertNotIn("reach", r.json()["message"])
+        self.assertIn("restricted key", log); self.assertIn("Checkout Sessions", log)
+
+    def test_when_stripe_really_cannot_be_reached_that_is_what_the_person_is_told(self):
+        r, log = self.fails_with(stripe.APIConnectionError("Unexpected error communicating with Stripe."))
+        self.assertEqual(r.status_code, 502); self.assertIn("couldn't reach our payment provider", r.json()["message"])
+        self.assertIn("could not connect to Stripe", log)
+
+    def test_too_many_requests_to_stripe_ask_for_a_wait(self):
+        r, log = self.fails_with(stripe.RateLimitError("Too many requests", http_status=429))
+        self.assertEqual(r.status_code, 429); self.assertIn("minute", r.json()["message"])
+
+    def test_a_request_stripe_finds_invalid_shows_its_reason_in_the_log_only(self):
+        r, log = self.fails_with(stripe.InvalidRequestError("This price has been archived", "price"))
+        self.assertEqual(r.status_code, 502); self.assertNotIn("archived", r.text); self.assertNotIn("reach", r.json()["message"])
+        self.assertIn("This price has been archived", log); self.assertIn("InvalidRequestError", log)
+
+    def test_a_server_without_the_stripe_library_says_so_in_the_log(self):
+        r, log = self.fails_with(ModuleNotFoundError("No module named 'stripe'", name="stripe"))
+        self.assertEqual(r.status_code, 503); self.assertNotIn("reach", r.json()["message"])
+        self.assertIn("pip install -r requirements.txt", log)
+
+    def test_a_database_that_fails_is_not_blamed_on_the_payment_provider(self):
+        import mysql.connector
+        uid, c = self.person()
+        with mock.patch.object(auth.store, "save_subscription", side_effect=mysql.connector.errors.DatabaseError("Can't connect to MySQL server")), \
+                self.assertLogs("uvicorn.error", "ERROR") as logs:
+            r = self.buy(c)
+        self.assertEqual(r.status_code, 503); self.assertNotIn("provider", r.json()["message"])
+        self.assertTrue(any("database" in line and "DatabaseError" in line for line in logs.output), logs.output)
+
+    def test_something_unexpected_is_not_called_a_connection_problem(self):
+        r, log = self.fails_with(RuntimeError("boom"))
+        self.assertEqual(r.status_code, 502); self.assertNotIn("reach", r.json()["message"]); self.assertNotIn("boom", r.text)
+        self.assertIn("Traceback", log); self.assertIn("RuntimeError", log)
+
+    def test_the_portal_buttons_get_the_same_honest_answers(self):
+        uid, c = self.person()
+        self.subscribe(uid, level=3)
+        with mock.patch.object(self.fake.billing_portal.Session, "create", side_effect=stripe.AuthenticationError("Invalid API Key provided", http_status=401)), \
+                self.assertLogs("uvicorn.error", "ERROR") as logs:
+            r = c.post("/api/billing/portal", json={}, headers=FETCH)
+        self.assertEqual(r.status_code, 503); self.assertNotIn("reach", r.json()["message"]); self.assertIn("REJECTED", "\n".join(logs.output))
+
+    def test_quote_marks_and_spaces_pasted_around_the_keys_are_ignored(self):
+        with mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": f'"{KEY}"', "STRIPE_WEBHOOK_SECRET": f" '{HOOK}' "}):
+            self.assertEqual(billing.secret_key(), KEY); self.assertEqual(billing.webhook_secret(), HOOK); self.assertEqual(billing.mode(), "test")
+            self.assertEqual(billing.key_problem(), "")
+        with mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": '"' + KEY}):                      # one stray mark is not a pair: still wrong, and said so
+            self.assertIn("quote mark", billing.key_problem())
+
+    def test_an_empty_key_means_payments_are_simply_off(self):
+        with mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": ""}):
+            self.assertFalse(billing.enabled()); self.assertIn("empty", billing.key_problem())
+
+
+class TheSubscriptionRowsInTheDatabase(unittest.TestCase):
+    """The live database runs in MySQL's strict mode, which refuses an insert that leaves out a NOT NULL column with no default ("Field
+    'stripe_customer_id' doesn't have a default value"), even when the row exists and only an update would have happened. The store saved
+    every partial change that way, so on the live site the first purchase attempt worked and every attempt after it failed, and the step that
+    switches a paid plan on (which also saves a partial change) would have failed too. The in-memory fake the other tests use can't show
+    that, so these tests look at the SQL the real store sends."""
+
+    def store(self, conn):
+        @contextmanager
+        def borrow():
+            yield conn
+        patcher = mock.patch("dbpool.borrow", borrow)
+        patcher.start(); self.addCleanup(patcher.stop)
+        store = auth.MySQLStore()
+        store._schema_ok = True                          # skip the one-time schema step, so only this test's queries are seen
+        return store
+
+    @staticmethod
+    def answers(changed=1, exists=True):
+        def respond(sql, params):
+            if sql.startswith("UPDATE"):
+                return changed
+            return [{"one": 1}] if exists and sql.startswith("SELECT 1 FROM subscriptions") else []
+        return respond
+
+    # what billing.py really saves, as partial changes (no customer id)
+    PARTIAL = ({"base_tier": 2},
+               {"stripe_subscription_id": "sub_1", "status": "active", "tier": 3, "base_tier": 1, "granted": 1, "current_period_end": 1_900_000_000, "cancel_at_period_end": 0},
+               {"status": "canceled", "granted": 0, "tier": None, "cancel_at_period_end": 0, "current_period_end": None, "stripe_subscription_id": None})
+
+    def test_a_partial_change_is_an_update_and_never_an_insert(self):
+        for fields in self.PARTIAL:
+            with self.subTest(fields=sorted(fields)):
+                conn = FakeConn(self.answers())
+                self.store(conn).save_subscription(7, fields, 1000)
+                self.assertEqual(conn.statements("INSERT"), [])
+                (sql, params), = conn.statements("UPDATE subscriptions")
+                self.assertTrue(sql.endswith("WHERE user_id = %s")); self.assertEqual(params[-2:], (1000, 7)); self.assertEqual(len(params), len(fields) + 2)
+                self.assertNotIn("stripe_customer_id", sql); self.assertEqual(conn.commits, 1)
+
+    def test_the_first_purchase_attempt_changes_only_the_plan_to_go_back_to(self):
+        conn = FakeConn(self.answers())
+        self.store(conn).save_subscription(7, {"base_tier": 2}, 1000)
+        self.assertEqual(conn.statements("UPDATE subscriptions"), [("UPDATE subscriptions SET base_tier = %s, updated_at = %s WHERE user_id = %s", (2, 1000, 7))])
+
+    def test_a_whole_row_with_the_customer_is_added_or_updated_in_one_statement(self):
+        conn = FakeConn(self.answers())
+        self.store(conn).save_subscription(7, {"stripe_customer_id": "cus_1", "granted": 0, "base_tier": 1}, 1000)
+        (sql, params), = conn.statements("INSERT INTO subscriptions")
+        self.assertIn("stripe_customer_id", sql); self.assertIn("ON DUPLICATE KEY UPDATE", sql); self.assertIn("cus_1", params)
+        self.assertEqual(conn.statements("UPDATE subscriptions"), []); self.assertEqual(conn.commits, 1)
+
+    def test_no_insert_into_subscriptions_ever_leaves_out_the_customer(self):
+        for fields in self.PARTIAL + ({"stripe_customer_id": "cus_1", "granted": 0}, {"stripe_customer_id": "cus_2", "stripe_subscription_id": None, "status": "none"}):
+            conn = FakeConn(self.answers())
+            self.store(conn).save_subscription(7, fields, 1000)
+            for sql, _ in conn.statements("INSERT INTO subscriptions"):
+                self.assertIn("stripe_customer_id", sql, fields)
+
+    def test_values_that_were_already_there_are_not_an_error(self):
+        conn = FakeConn(self.answers(changed=0, exists=True))                     # MySQL counts only rows whose values changed
+        self.store(conn).save_subscription(7, {"base_tier": 2}, 1000)
+        self.assertEqual(conn.commits, 1)
+
+    def test_a_change_to_an_account_with_no_payment_record_is_refused_not_invented(self):
+        conn = FakeConn(self.answers(changed=0, exists=False))
+        with self.assertRaises(auth.AuthError):
+            self.store(conn).save_subscription(7, {"status": "active"}, 1000)
+        self.assertEqual(conn.statements("INSERT"), []); self.assertEqual(conn.commits, 0)
+
+
 class DeletingAnAccount(BillingCase):
     def setUp(self):
         super().setUp()
@@ -1022,7 +1187,8 @@ class TheRulesAroundIt(unittest.TestCase):
     def test_the_key_is_only_ever_read_from_the_environment(self):
         src = open(f"{_path.ROOT}/billing.py", encoding="utf-8").read()
         self.assertNotRegex(src, r"sk_(live|test)_[A-Za-z0-9]{10,}")
-        self.assertEqual(re.findall(r'getenv\("(STRIPE_[A-Z_]+)"', src), ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"])
+        self.assertEqual(re.findall(r'_setting\("(STRIPE_[A-Z_]+)"', src), ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"])    # the only two, read by one helper
+        self.assertNotRegex(src, r'getenv\("STRIPE_')
 
     def test_the_site_without_a_key_loads_nothing_from_stripe(self):
         with mock.patch.dict(os.environ, {"STRIPE_SECRET_KEY": ""}):

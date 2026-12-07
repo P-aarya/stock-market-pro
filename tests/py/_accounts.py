@@ -160,6 +160,8 @@ class FakeStore:
 
     def save_subscription(self, user_id, fields, now):
         self._check()
+        if user_id not in self.subscriptions and "stripe_customer_id" not in fields:      # like the real store: only a whole row, with its customer, can start one
+            raise auth.AuthError("There is no payment record for this account yet.", 409)
         row = self.subscriptions.setdefault(user_id, {"user_id": user_id, "stripe_customer_id": None, "stripe_subscription_id": None, "status": None, "tier": None,
                                                       "base_tier": None, "granted": False, "current_period_end": None, "cancel_at_period_end": False})
         row.update({k: v for k, v in fields.items() if k in row})

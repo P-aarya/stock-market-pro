@@ -36,7 +36,7 @@ def main(argv=None, sdk=None) -> int:
     mode = billing.mode()
     print(f"Stripe account: {mode.upper()} mode")
     if mode == "unknown":
-        print("That key doesn't look like a Stripe secret key (it should start with sk_test_ or sk_live_). Nothing was changed.")
+        print(f"That key isn't a usable Stripe secret key: {billing.key_problem()}. It should start with sk_test_ or sk_live_. Nothing was changed.")
         return 1
     if args.command == "setup" and mode == "live" and not args.live:
         print("This is a LIVE key. To change the live account, run it again with --live. Nothing was changed.")
@@ -47,11 +47,17 @@ def main(argv=None, sdk=None) -> int:
     real = sdk is None
     sdk = sdk or billing._sdk()
     site = (args.site or os.getenv("APP_URL", "")).strip().rstrip("/")
-    lines = billing.check(sdk) if args.command == "check" else billing.setup_plans(sdk, site)
+    failed = False
+    try:
+        lines = billing.check(sdk) if args.command == "check" else billing.setup_plans(sdk, site)
+    except Exception as e:                                       # noqa: BLE001 - say what Stripe answered, in words, rather than a traceback
+        lines, failed = ["STRIPE ERROR, so payments can't work yet: " + billing.explain_failure(e)[2]], True
     if args.command == "check" and real:                         # a real run also looks at the site's own settings and database
         lines += billing.check_server()
     for line in lines:
         print(" ", line)
+    if failed:
+        return 1
     if args.command == "setup":
         print("Done. Next: add the webhook address <your site>/api/billing/webhook in Stripe and put its signing secret in STRIPE_WEBHOOK_SECRET.")
     return 0
