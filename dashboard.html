@@ -16,6 +16,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"/>
 <title>Aymetrix — by AYEIM Ventures</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="/lightweight-charts.js"></script>   <!-- TradingView Lightweight Charts 4.2.3 (Apache 2.0), served by us: the price, index and commodity charts -->
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
 :root{
@@ -303,6 +304,10 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
 /* Full screen modal */
 .fsm{display:none;position:fixed;inset:0;background:var(--bg0);z-index:1000;overflow-y:auto;}
 .fsm.open{display:block;}
+.cmm{z-index:999;}   /* a stock opened from a commodity's window shows on top of it */
+.cm-note{font-size:12px;color:var(--t3);margin-top:-4px;}
+.cm-card{cursor:pointer;}
+.cm-card:focus-visible{outline:2px solid var(--cyan);outline-offset:2px;}
 .fsnav{background:var(--bg1);border-bottom:1px solid var(--b1);padding:0 28px;display:flex;align-items:center;justify-content:space-between;height:56px;position:sticky;top:0;z-index:10;}
 .fsnav-l{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
 .fssym{font-family:var(--mono);font-weight:900;font-size:22px;color:var(--cyan);}
@@ -687,10 +692,48 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
 .co-t td.co-holder{max-width:220px;white-space:normal;color:var(--t1);}
 @media(max-width:900px){.co-grid{grid-template-columns:minmax(0,1fr);}}
 @media(max-width:560px){.co-facts,.co-execs,.co-moves{grid-template-columns:minmax(0,1fr);}.co-t th:nth-child(4),.co-t td:nth-child(4){display:none}}
-.px-vol-h{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:14px 0 6px;padding-top:12px;border-top:1px solid var(--b1);}
-.px-vol-k{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--t3);}
-.px-vol-k i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-left:6px;}
-.px-vol-k i.up{background:rgba(0,230,118,0.6);}.px-vol-k i.dn{background:rgba(255,68,68,0.6);}
+/* Pulse price charts: the full chart (Price Chart tab, commodity pop-up) and the simple one (Overview) */
+.pxc-bar,.spc-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;}
+.pxc-l{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+.pxc-seg{display:inline-flex;gap:2px;padding:3px;border-radius:9px;background:var(--bg3);border:1px solid var(--b1);}
+.pxc-seg button{padding:4px 10px;border:0;border-radius:6px;background:none;color:var(--t3);font:600 12px var(--font,Inter),system-ui,sans-serif;cursor:pointer;}
+.pxc-seg button.on{background:#00d26a;color:#04130a;}
+.pxc-type button.on{background:#e2e8f0;color:#05070c;}
+.pxc-ind{position:relative;}
+.card.pxc-card{overflow:visible;position:relative;z-index:3;}   /* the Indicators menu may reach below the card */
+.pxc-ibtn{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:9px;border:1px solid var(--b2);background:var(--bg3);color:var(--t1);font:600 12.5px Inter,system-ui,sans-serif;cursor:pointer;}
+.pxc-n{background:#00d26a;color:#04130a;border-radius:999px;padding:0 7px;font-size:11px;}
+.pxc-menu{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:60;width:min(340px,92vw);max-height:min(470px,70vh);overflow:auto;background:#0f141c;border:1px solid #243042;border-radius:14px;padding:10px 12px;box-shadow:0 20px 50px rgba(0,0,0,.6);}
+.pxc-menu.open{display:block;}
+.pxc-mg{margin:10px 4px 4px;font-size:10.5px;letter-spacing:1px;text-transform:uppercase;color:var(--t3);}
+.pxc-mg:first-child{margin-top:2px;}
+.pxc-menu label{display:flex;align-items:center;gap:9px;padding:6px;border-radius:8px;cursor:pointer;font-size:13px;color:var(--t2);}
+.pxc-menu label:hover{background:#151c28;}
+.pxc-menu input{accent-color:#00d26a;width:15px;height:15px;margin:0;}
+.pxc-menu label i{width:14px;height:3px;border-radius:2px;flex:none;}
+.pxc-menu em{font-style:normal;font-size:9.5px;font-weight:700;color:#00d26a;border:1px solid rgba(0,210,106,.4);border-radius:5px;padding:0 5px;}
+.pxc-menu small{margin-left:auto;color:var(--t3);font-size:11px;white-space:nowrap;}
+.pxc-mnote{margin:10px 4px 2px;font-size:11px;color:var(--t3);}
+.pxc-main{position:relative;height:420px;}
+.pxc-chart,.spc-chart{position:absolute;inset:0;}
+.pxc-legend{position:absolute;left:8px;top:6px;right:90px;z-index:5;display:flex;flex-direction:column;gap:4px;pointer-events:none;}
+.pxc-ohlc{font-size:11.5px;color:var(--t2);min-height:15px;}
+.pxc-ohlc.g{color:#00d26a;}.pxc-ohlc.r{color:#ff5a5f;}
+.pxc-chips{display:flex;gap:6px;flex-wrap:wrap;}
+.pxc-chips span{font-size:11px;color:var(--t2);background:rgba(13,13,22,.85);border:1px solid var(--b1);border-radius:6px;padding:1px 7px;}
+.pxc-chips i{display:inline-block;width:9px;height:3px;border-radius:2px;margin-right:5px;vertical-align:3px;}
+.pxc-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--t3);font-size:13px;z-index:6;background:var(--bg2);}
+.pxc-msg[hidden]{display:none;}
+.pxc-strip{margin-top:10px;}
+.pxc-st{font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--t2);margin-bottom:2px;}
+.pxc-sc{position:relative;height:120px;}
+.spc-card{position:relative;margin-bottom:14px;}
+.spc-px{font-size:28px;font-weight:600;letter-spacing:-.5px;line-height:1.1;}
+.spc-ch{font-size:13px;margin-top:2px;}.spc-ch.g{color:#00d26a;}.spc-ch.r{color:#ff5a5f;}
+.spc-chart{position:relative;height:230px;}
+.spc-card .pxc-msg{top:60px;}
+.pxc-credit{margin-top:6px;font-size:11px;color:var(--t3);}
+.pxc-credit a{color:var(--t3);}
 </style>
 </head>
 <body>
@@ -852,7 +895,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
         <button type="button" data-p="1d">1D</button><button type="button" data-p="5d">5D</button><button type="button" data-p="1mo" class="on">1M</button><button type="button" data-p="6mo">6M</button><button type="button" data-p="1y">1Y</button><button type="button" data-p="5y">5Y</button>
       </div>
     </div>
-    <div class="chbox" style="--chmin:260px"><canvas id="iv-chart"></canvas><div class="idx-chart-msg" id="iv-chart-msg" hidden></div></div>
+    <div class="chbox" style="--chmin:260px"><div id="iv-chart" style="position:absolute;inset:0"></div><div class="idx-chart-msg" id="iv-chart-msg" hidden></div></div>
   </div>
   <div id="iv-body"><div class="load"><div class="spin"></div>Loading the index's stocks...</div></div>
 </section>
@@ -1544,6 +1587,36 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
 </div>
 
 <!-- ═══════════ STOCK POPUP ═══════════ -->
+<!-- A commodity's own window (Gold, Oil...): the same price chart as a stock, an overview, and the companies tied to it -->
+<div class="fsm cmm" id="cmm" role="dialog" aria-modal="true" aria-labelledby="cm-name">
+  <div class="fsnav">
+    <div class="fsnav-l">
+      <span class="fssym" id="cm-name">--</span>
+      <span class="fspx" id="cm-px">--</span>
+      <span class="fschg" id="cm-chg"></span>
+      <span class="fsname" id="cm-sub"></span>
+    </div>
+    <button class="fscls" type="button" onclick="closeCommodity()">✕ Close</button>
+  </div>
+  <div class="fsbody">
+    <div class="card pxc-card" style="margin-bottom:14px">
+      <div class="chdr"><div class="ctitle">Price Chart</div></div>
+      <div id="cm-pro" class="pxc"></div>
+      <div class="pxc-credit">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a></div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <div class="chdr"><div class="ctitle">Overview</div></div>
+      <div class="mgrid" id="cm-ov"></div>
+      <div class="cm-note" id="cm-note"></div>
+    </div>
+    <div class="card" id="cm-cos-card">
+      <div class="chdr"><div class="ctitle">Related Companies</div></div>
+      <div class="tw"><table class="gltable"><thead><tr><th>Ticker</th><th>Company</th><th>What they do</th><th>Price</th><th>Change</th></tr></thead><tbody id="cm-cos"></tbody></table></div>
+    </div>
+    <div class="disclaimer">For informational purposes only. Not financial advice.</div>
+  </div>
+</div>
+
 <div class="fsm" id="fsm">
   <div class="fsnav">
     <div class="fsnav-l">
@@ -1572,6 +1645,8 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
     </div>
 
     <div class="fssec on" id="fss-overview">
+      <!-- The price at a glance: a simple Pulse line (green or red for the period); the full chart is on the Price Chart tab -->
+      <div class="card spc-card"><div id="fs-simple"></div></div>
       <div class="mgrid" id="fs-met"></div>
       <div class="fs2">
         <div class="card"><div class="chdr"><div class="ctitle">Technical Indicators</div></div><div class="mgrid" style="grid-template-columns:repeat(3,1fr)" id="fs-tech"></div></div>
@@ -1584,32 +1659,11 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
     </div>
 
     <div class="fssec" id="fss-charts">
-      <div class="card" style="margin-bottom:14px">
-        <div class="chdr">
-          <div class="ctitle">Price History <span id="fs-tick-lbl" style="color:var(--t2);margin-left:4px"></span></div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
-            <!-- Chart type toggle -->
-            <div style="display:flex;gap:3px;background:var(--bg3);border-radius:7px;padding:2px;margin-right:6px;">
-              <button id="chart-line-btn" onclick="setChartType('line',this)" style="padding:4px 10px;border-radius:5px;border:none;background:var(--blue);color:#fff;font-size:11px;font-weight:700;cursor:pointer;">Line</button>
-              <button id="chart-candle-btn" onclick="setChartType('candle',this)" style="padding:4px 10px;border-radius:5px;border:none;background:none;color:var(--t3);font-size:11px;font-weight:700;cursor:pointer;">Candle</button>
-            </div>
-            <!-- Period buttons -->
-            <button class="fbtn" onclick="setPer('1d',this)">1D</button>
-            <button class="fbtn" onclick="setPer('5d',this)">5D</button>
-            <button class="fbtn" onclick="setPer('1mo',this)">1M</button>
-            <button class="fbtn on" onclick="setPer('3mo',this)">3M</button>
-            <button class="fbtn" onclick="setPer('6mo',this)">6M</button>
-            <button class="fbtn" onclick="setPer('1y',this)">1Y</button>
-            <button class="fbtn" onclick="setPer('3y',this)">3Y</button>
-            <button class="fbtn" onclick="setPer('5y',this)">5Y</button>
-          </div>
-        </div>
-        <div id="px-wrap" style="height:320px;display:flex;align-items:center;justify-content:center">
-          <div class="load"><div class="spin"></div>Loading price data...</div>
-        </div>
-        <!-- Volume: how many shares changed hands in each period, under the price for the same dates -->
-        <div class="px-vol-h"><span class="ctitle">Volume</span><span class="px-vol-k"><i class="up"></i>Price rose <i class="dn"></i>Price fell</span></div>
-        <div style="height:120px"><canvas id="volh-c"></canvas></div>
+      <!-- The full price chart: Line or Candle, periods, and the indicators people choose (with volume, RSI and MACD under it) -->
+      <div class="card pxc-card" style="margin-bottom:14px">
+        <div class="chdr"><div class="ctitle">Price Chart</div></div>
+        <div id="fs-pro" class="pxc"></div>
+        <div class="pxc-credit">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a></div>
       </div>
 
       <!-- Today's range, and Buy vs Sell (from the 52-week range and analysts' ratings) -->
@@ -1650,10 +1704,6 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
             <button onclick="saveChartAlert()" style="background:linear-gradient(135deg,var(--cyan),var(--blue));border:none;border-radius:8px;padding:10px 20px;color:#fff;font-size:13px;font-weight:800;cursor:pointer;white-space:nowrap;">Set Alert </button>
           </div>
         </div>
-      </div>
-      <div class="fs2">
-        <div class="card"><div class="chdr"><div class="ctitle">RSI (14-day)</div></div><div style="height:155px"><canvas id="rsi-c"></canvas></div></div>
-        <div class="card"><div class="chdr"><div class="ctitle">MACD</div></div><div style="height:155px"><canvas id="macd-c"></canvas></div></div>
       </div>
     </div>
 
@@ -2658,7 +2708,7 @@ function closeIndex(quiet){
   ivKey=null;ivData=null;ivSeq++;ivChartSeq++;
   document.getElementById('idx-view').hidden=true;
   document.getElementById('mkt-main').hidden=false;
-  if(charts['iv-chart']){charts['iv-chart'].destroy();delete charts['iv-chart'];}
+  if(ivLw){ivLw.remove();ivLw=null;}
   if(!quiet&&window.scrollTo)window.scrollTo(0,0);
 }
 /** The Back button: closes the index and returns to the tab it was opened from (Home or the Market tab). */
@@ -2680,22 +2730,23 @@ async function loadIvStocks(key){
   if(!d||!Array.isArray(d.stocks)){document.getElementById('iv-body').innerHTML='<div class="card"><div class="hm-empty">This index\'s stocks couldn\'t be loaded just now. Please try again in a minute.</div></div>';return;}
   ivData=d;renderIvBody();
 }
+let ivLw=null;   // the index page's chart (Pulse style)
 async function loadIvChart(){
   const key=ivKey,per=ivPer,seq=++ivChartSeq;
   const msg=document.getElementById('iv-chart-msg');msg.hidden=true;
   const sym={sp500:'^GSPC',nasdaq:'^NDX',dow:'^DJI',russell:'^RUT'}[key];
-  const d=await api('/api/stocks/'+encodeURIComponent(sym)+'/price-history?period='+per);
+  const {bars,from,intraday}=await pxBars(sym,per);
   if(ivKey!==key||ivPer!==per||seq!==ivChartSeq)return;
-  if(charts['iv-chart']){charts['iv-chart'].destroy();delete charts['iv-chart'];}
-  if(!d||!d.length){msg.textContent='The chart couldn\'t be loaded just now.';msg.hidden=false;return;}
-  const intraday=per==='1d'||per==='5d';
-  const labels=d.map(r=>{const t=String(r.date);if(per==='1d')return t.slice(11,16);const day=earnDate(t);return intraday?day.slice(0,-5)+' '+t.slice(11,16):(per==='1mo'||per==='6mo')?day.slice(0,-5):day;});
-  const vals=d.map(r=>r.close),up=vals[vals.length-1]>=vals[0],col=up?'#00e676':'#ff4444';
-  const ctx=document.getElementById('iv-chart');if(!ctx)return;
-  charts['iv-chart']=new Chart(ctx,{type:'line',data:{labels,datasets:[{label:IDX_NAMES[key],data:vals,borderColor:col,backgroundColor:up?'rgba(0,230,118,0.07)':'rgba(255,68,68,0.07)',fill:true,borderWidth:1.8,pointRadius:0,tension:0.1}]},
-    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
-      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>IDX_NAMES[key]+': '+idxNum(c.raw)}}},
-      scales:{x:{ticks:{color:'#8a9ab0',maxTicksLimit:7,maxRotation:0},grid:{display:false}},y:{ticks:{color:'#8a9ab0',callback:v=>idxNum(v).replace(/\.00$/,'')},grid:{color:'rgba(28,28,48,0.5)'}}}}});
+  if(ivLw){ivLw.remove();ivLw=null;}
+  const D=bars.slice(from);
+  if(D.length<2||!lwReady()){msg.textContent='The chart couldn\'t be loaded just now.';msg.hidden=false;return;}
+  const box=document.getElementById('iv-chart');if(!box)return;
+  const first=D[0].close,last=D[D.length-1].close,col=last>=first?PULSE.up:PULSE.dn;
+  ivLw=lwChart(box,{intraday,fmt:v=>idxNum(v)});
+  const s=ivLw.addAreaSeries({lineColor:col,lineWidth:2,topColor:pulseA(col,.25),bottomColor:pulseA(col,0),crosshairMarkerBorderColor:'#fff',crosshairMarkerBackgroundColor:col});
+  s.setData(D.map(b=>({time:lwTime(b.date),value:b.close})));
+  s.createPriceLine({price:first,color:PULSE.muted,lineStyle:LightweightCharts.LineStyle.Dotted,lineWidth:1,axisLabelVisible:false});
+  ivLw.timeScale().fitContent();
 }
 function ivSetPeriod(p){ivPer=p;document.querySelectorAll('#iv-per button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));loadIvChart();}
 const ivPct=v=>v==null?'--':(v>=0?'+':'')+f2(v)+'%';
@@ -4791,8 +4842,8 @@ async function openStock(ticker){
   document.getElementById('fs-name').textContent='';
   document.getElementById('fs-badges').innerHTML='';
   document.getElementById('fs-met').innerHTML='<div class="load"><div class="spin"></div>Loading all data...</div>';
-  document.getElementById('fs-tick-lbl').textContent=ticker;
-  document.getElementById('px-wrap').innerHTML='<div class="load"><div class="spin"></div>Loading price data...</div>';
+  window._fsData=null;
+  simpleChartLoad('fs-simple',ticker);              // the Overview chart starts loading at once
   const aw=document.getElementById('pred-accuracy-wrap');if(aw)aw.innerHTML='';
   const sp=document.getElementById('sentiment-panel');if(sp)sp.innerHTML='';
   const pss=document.getElementById('pred-sent-strip');if(pss)pss.innerHTML='';
@@ -4812,6 +4863,7 @@ async function openStock(ticker){
 
   if(!d){document.getElementById('fs-met').innerHTML='<div style="color:var(--red);padding:20px;font-weight:700">Failed to load '+ticker+'</div>';return;}
   addRecent(ticker);
+  window._fsData=d;
   renderRanges(d);
   loadBuySell(ticker);
 
@@ -4959,240 +5011,276 @@ async function openStock(ticker){
   return Promise.resolve();
 }
 
-async function loadPxChart(){
-  if(!curTick)return;
-  dc('px-c');dc('rsi-c');dc('macd-c');dc('volh-c');
-  const data=await api('/api/stocks/'+curTick+'/price-history?period='+curPer);
-  if(!data||!data.length){document.getElementById('px-wrap').innerHTML='<div class="empty">No price history available</div>';return;}
-  const now=new Date(),cut=new Date();
-  // 1D / 5D are intraday: "date" is "YYYY-MM-DD HH:MM". Axis labels show the time (1D) or day + time (5D).
-  const intraday=curPer==='1d'||curPer==='5d';
-  const pxLbl=d=>curPer==='1d'?d.slice(11):intraday?d.slice(5):d;
-  if(intraday)cut.setFullYear(1970);
-  else if(curPer==='1mo')cut.setMonth(now.getMonth()-1);
-  else if(curPer==='1y')cut.setFullYear(now.getFullYear()-1);
-  else if(curPer==='3y')cut.setFullYear(now.getFullYear()-3);
-  else if(curPer==='6mo')cut.setMonth(now.getMonth()-6);
-  else if(curPer==='3mo')cut.setMonth(now.getMonth()-3);
-  else cut.setFullYear(now.getFullYear()-5);
-  // Use string comparison for dates (YYYY-MM-DD format sorts correctly)
-  const cutStr=cut.toISOString().slice(0,10);
-  const fd=data.filter(x=>x.date>=cutStr);
-  // If no data after filter, use all data (fallback for any period)
-  const finalData=fd.length>0?fd:data;
-  if(!finalData.length){document.getElementById('px-wrap').innerHTML='<div class="empty">No price history available for '+curTick+'</div>';return;}
-  const lastPx=fd[fd.length-1]?.close,firstPx=fd[0]?.close;
-  const totalChg=lastPx&&firstPx?((lastPx-firstPx)/firstPx*100):0;
-  const lineCol=totalChg>=0?'#00e676':'#ff4444';
-  document.getElementById('px-wrap').innerHTML='<canvas id="px-c"></canvas>';
-  document.getElementById('px-wrap').style.cssText='height:400px;';
+// ── Pulse price charts (TradingView Lightweight Charts) ───────────────────────────────────────────────────────────
+// The stock pop-up's Price Chart tab and Overview chart, the index page and the commodity pop-up all use these.
+// Green and red only say whether the price went up or down over the period shown.
+const PULSE = {up:'#00d26a', dn:'#ff5a5f', text:'#8693a3', grid:'rgba(255,255,255,0.035)', muted:'#5b6675'};
+const pulseA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`; };
+const lwReady = () => typeof LightweightCharts !== 'undefined';
+/** A "YYYY-MM-DD" day as it is; "YYYY-MM-DD HH:MM" (intraday, the exchange's own clock) as seconds, shown as written. */
+function lwTime(d){
+  const s = String(d||'');
+  if (s.length <= 10) return s;
+  return Date.UTC(+s.slice(0,4), +s.slice(5,7)-1, +s.slice(8,10), +s.slice(11,13), +s.slice(14,16)) / 1000;
+}
+function lwChart(el, o = {}){
+  const LW = LightweightCharts;
+  return LW.createChart(el, { autoSize: true,
+    layout: { background: {type:'solid', color:'transparent'}, textColor: PULSE.text, fontFamily: 'Inter, system-ui, sans-serif', fontSize: 11, attributionLogo: !o.nologo },
+    grid: { vertLines: {visible:false}, horzLines: {visible: !!o.grid, color: PULSE.grid} },
+    rightPriceScale: { borderVisible:false, visible: o.scale !== false },
+    timeScale: { borderVisible:false, visible: o.time !== false, timeVisible: !!o.intraday, secondsVisible:false, rightOffset: o.rightOffset || 0 },
+    crosshair: { mode: LW.CrosshairMode.Normal,
+      vertLine: {color:'#4b5563', labelBackgroundColor:'#1f2937'}, horzLine: {color:'#4b5563', labelBackgroundColor:'#1f2937', visible: o.hline !== false} },
+    handleScroll: !o.fixed, handleScale: !o.fixed,
+    localization: { priceFormatter: o.fmt || (v => fpx(v)) } });
+}
+/** A price with sensible decimals (4 under $10, so cheap commodities don't show as 0.00). */
+function fpx(v){ if (v == null || !isFinite(v)) return '--'; return Math.abs(v) >= 10 ? v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : v.toFixed(4); }
+const pxPrecision = v => Math.abs(v) >= 10 ? 2 : 4;
 
-  if(curChartType === 'candle'){
-    const upCol = '#00e676';
-    const upFill = 'rgba(0,230,118,0.85)';
-    const dnCol = '#ff4444';
-    const dnFill = 'rgba(255,68,68,0.85)';
-    const canvas = document.getElementById('px-c');
-    const ctx = canvas.getContext('2d');
-    const dpr = window.devicePixelRatio || 1;
-    const displayW = canvas.parentElement.offsetWidth || 900;
-    const displayH = 420;
-    canvas.width = displayW * dpr;
-    canvas.height = displayH * dpr;
-    canvas.style.width = displayW + 'px';
-    canvas.style.height = displayH + 'px';
-    ctx.scale(dpr, dpr);
-
-    const opens = fd.map(x=>x.open||x.close);
-    const highs = fd.map(x=>x.high||x.close);
-    const lows = fd.map(x=>x.low||x.close);
-    const closes2 = fd.map(x=>x.close);
-    const n = fd.length;
-
-    // Zoom Y axis to actual price range
-    const minP = Math.min(...lows) * 0.997;
-    const maxP = Math.max(...highs) * 1.003;
-    const padL = 80, padR = 15, padT = 25, padB = 40;
-    const W = displayW - padL - padR;
-    const H = displayH - padT - padB;
-
-    const toY = v => padT + H - ((v - minP) / (maxP - minP)) * H;
-    const toX = i => padL + (i + 0.5) * (W / n);
-    // Make candles wider — minimum 4px, max based on available space
-    const candleW = Math.max(4, Math.min(16, Math.floor(W / n * 0.7)));
-
-    // Background
-    ctx.fillStyle = '#0a0e1a';
-    ctx.fillRect(0, 0, displayW, displayH);
-
-    // Grid lines — horizontal
-    ctx.lineWidth = 0.5;
-    for(let i=0; i<=6; i++){
-      const y = padT + (H/6)*i;
-      const val = maxP - ((maxP-minP)/6)*i;
-      ctx.strokeStyle = 'rgba(88,105,122,0.25)';
-      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(displayW-padR, y); ctx.stroke();
-      ctx.fillStyle = '#9aa3b0'; ctx.font = `${Math.min(11,Math.max(9,11))}px Inter, system-ui, sans-serif`;
-      ctx.textAlign = 'right';
-      ctx.fillText(fp(val), padL-6, y+4);
-    }
-
-    // X axis labels
-    const step = Math.max(1, Math.floor(n/10));
-    ctx.fillStyle = '#9aa3b0'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
-    for(let i=0; i<n; i+=step){
-      ctx.fillText((intraday?pxLbl(fd[i].date):fd[i].date.slice(5)), toX(i), displayH-8);
-    }
-
-    // Draw candles
-    fd.forEach((d,i)=>{
-      const x = toX(i);
-      const isUp = closes2[i] >= opens[i];
-      const bodyTop = toY(Math.max(opens[i], closes2[i]));
-      const bodyBot = toY(Math.min(opens[i], closes2[i]));
-      const bodyH = Math.max(2, bodyBot - bodyTop);
-      const wickTop = toY(highs[i]);
-      const wickBot = toY(lows[i]);
-
-      // Wick (high-low line)
-      ctx.strokeStyle = isUp ? upCol : dnCol;
-      ctx.lineWidth = Math.max(1, candleW * 0.15);
-      ctx.beginPath();
-      ctx.moveTo(x, wickTop);
-      ctx.lineTo(x, wickBot);
-      ctx.stroke();
-
-      // Body
-      ctx.fillStyle = isUp ? upFill : dnFill;
-      ctx.fillRect(x - candleW/2, bodyTop, candleW, bodyH);
-
-      // Body border
-      ctx.strokeStyle = isUp ? upCol : dnCol;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x - candleW/2, bodyTop, candleW, bodyH);
-    });
-
-    // Crosshair + tooltip on hover
-    canvas.style.cursor = 'crosshair';
-    canvas.onmousemove = (e) => {
-      const rect = canvas.getBoundingClientRect();
-      const mx = (e.clientX - rect.left);
-      const my = (e.clientY - rect.top);
-      const idx = Math.round((mx - padL) / (W / n) - 0.5);
-      if(idx < 0 || idx >= n) return;
-
-      // Redraw base
-      ctx.clearRect(0, 0, displayW, displayH);
-      ctx.fillStyle = '#0a0e1a';
-      ctx.fillRect(0, 0, displayW, displayH);
-
-      // Redraw grid
-      for(let i=0; i<=6; i++){
-        const y = padT + (H/6)*i;
-        const val = maxP - ((maxP-minP)/6)*i;
-        ctx.strokeStyle = 'rgba(88,105,122,0.25)'; ctx.lineWidth=0.5;
-        ctx.beginPath(); ctx.moveTo(padL,y); ctx.lineTo(displayW-padR,y); ctx.stroke();
-        ctx.fillStyle='#9aa3b0'; ctx.font='11px Inter, system-ui, sans-serif'; ctx.textAlign='right';
-        ctx.fillText(fp(val), padL-6, y+4);
-      }
-      for(let i=0; i<n; i+=step){
-        ctx.fillStyle='#9aa3b0'; ctx.font='10px sans-serif'; ctx.textAlign='center';
-        ctx.fillText((intraday?pxLbl(fd[i].date):fd[i].date.slice(5)), toX(i), displayH-8);
-      }
-
-      // Redraw candles
-      fd.forEach((d2,i)=>{
-        const x2=toX(i), isUp2=closes2[i]>=opens[i];
-        const bt=toY(Math.max(opens[i],closes2[i])), bb=toY(Math.min(opens[i],closes2[i]));
-        const bh=Math.max(2,bb-bt);
-        ctx.strokeStyle=isUp2?upCol:dnCol; ctx.lineWidth=Math.max(1,candleW*0.15);
-        ctx.beginPath(); ctx.moveTo(x2,toY(highs[i])); ctx.lineTo(x2,toY(lows[i])); ctx.stroke();
-        ctx.fillStyle=isUp2?upFill:dnFill;
-        ctx.fillRect(x2-candleW/2,bt,candleW,bh);
-        ctx.strokeStyle=isUp2?upCol:dnCol; ctx.lineWidth=1;
-        ctx.strokeRect(x2-candleW/2,bt,candleW,bh);
-      });
-
-      // Crosshair
-      const cx = toX(idx);
-      ctx.strokeStyle = 'rgba(0,200,255,0.4)'; ctx.lineWidth=1; ctx.setLineDash([4,4]);
-      ctx.beginPath(); ctx.moveTo(cx,padT); ctx.lineTo(cx,padT+H); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(padL,my); ctx.lineTo(displayW-padR,my); ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Price label on Y axis
-      const hoverPrice = minP + ((padT+H-my)/H)*(maxP-minP);
-      ctx.fillStyle='#00c8ff'; ctx.fillRect(0,my-10,padL-2,20);
-      ctx.fillStyle='#000'; ctx.font='10px Inter, system-ui, sans-serif'; ctx.textAlign='center';
-      ctx.fillText(fp(hoverPrice), (padL-2)/2, my+4);
-
-      // OHLC tooltip box
-      const d = fd[idx];
-      const isUp3 = closes2[idx] >= opens[idx];
-      const ttx = cx > displayW/2 ? cx-190 : cx+10;
-      ctx.fillStyle = 'rgba(13,17,27,0.95)';
-      ctx.strokeStyle = isUp3?upCol:dnCol; ctx.lineWidth=1;
-      ctx.beginPath(); ctx.roundRect(ttx, padT+5, 180, 80, 6); ctx.fill(); ctx.stroke();
-      ctx.fillStyle='#c0cce0'; ctx.font='11px sans-serif'; ctx.textAlign='left';
-      ctx.fillText(fd[idx].date, ttx+10, padT+22);
-      ctx.fillStyle=isUp3?upCol:dnCol;
-      ctx.fillText(`O: ${fp(opens[idx])}  C: ${fp(closes2[idx])}`, ttx+10, padT+40);
-      ctx.fillText(`H: ${fp(highs[idx])}  L: ${fp(lows[idx])}`, ttx+10, padT+57);
-      const chgPct = ((closes2[idx]-opens[idx])/opens[idx]*100).toFixed(2);
-      ctx.fillText(`${isUp3?'▲ +':'▼ '}${Math.abs(chgPct)}%`, ttx+10, padT+74);
-
-      // Update header
-      document.getElementById('fs-tick-lbl').textContent =
-        `${curTick}  O:${fp(opens[idx])}  H:${fp(highs[idx])}  L:${fp(lows[idx])}  C:${fp(closes2[idx])}  ${isUp3?'▲ +':'▼ '}${Math.abs(chgPct)}%`;
-    };
-
-    canvas.onmouseleave = () => {
-      document.getElementById('fs-tick-lbl').textContent = curTick;
-    };
-  } else {
-    // Line chart (default)
-    mkC('px-c',{type:'line',data:{labels:fd.map(x=>pxLbl(x.date)),datasets:[{
-      label:`${curTick} — Now: ${fp(lastPx)} (${totalChg>=0?'+':''}${f2(totalChg)}% over period)`,
-      data:fd.map(x=>x.close),borderColor:lineCol,borderWidth:2,pointRadius:0,tension:0.05,fill:true,
-      backgroundColor:totalChg>=0?'rgba(0,230,118,0.06)':'rgba(255,68,68,0.06)'
-    }]},options:{responsive:true,maintainAspectRatio:false,
-      plugins:{legend:{labels:{color:'#c0cce0',font:{size:12,weight:'normal'},padding:16}},tooltip:{mode:'index',intersect:false,callbacks:{label:c=>fp(c.raw)}}},
-      scales:{x:{ticks:{color:'#9aa3b0',maxTicksLimit:10,font:{size:10}},grid:{color:'rgba(28,28,48,0.6)'}},y:{ticks:{color:'#9aa3b0',callback:v=>fp(v)},grid:{color:'rgba(28,28,48,0.6)'}}},interaction:{mode:'index',intersect:false}}});
+// Price history, kept for 5 minutes. Daily charts fetch more than they show, so the 200-day average is right from the first day shown.
+const _pxCache = {};
+async function pxBars(sym, per){
+  const intraday = per === '1d' || per === '5d';
+  const fetchPer = intraday ? per : (per === '3y' || per === '5y') ? '10y' : '2y';
+  const key = sym + '|' + fetchPer, hit = _pxCache[key];
+  let data = hit && Date.now() - hit.at < 300000 ? hit.data : null;
+  if (!data) {
+    data = await api('/api/stocks/' + encodeURIComponent(sym) + '/price-history?period=' + fetchPer);
+    if (!Array.isArray(data)) data = [];
+    data = data.filter(r => r && r.close != null);
+    if (data.length) _pxCache[key] = {at: Date.now(), data};
   }
-
-  const closes=fd.map(x=>x.close);
-  const rsiData=closes.map((c,i)=>{if(i<14)return null;const sl=closes.slice(i-14,i+1),dl=sl.map((s,j)=>j>0?s-sl[j-1]:0).slice(1);const g=dl.filter(d=>d>0).reduce((a,b)=>a+b,0)/14,l2=Math.abs(dl.filter(d=>d<0).reduce((a,b)=>a+b,0))/14;return l2===0?100:+(100-(100/(1+g/l2))).toFixed(1);});
-  mkC('rsi-c',{type:'line',data:{labels:fd.map(x=>pxLbl(x.date)),datasets:[
-    {label:'RSI',data:rsiData,borderColor:'#a55eea',borderWidth:1.5,pointRadius:0,tension:0.1,fill:false},
-    {label:'70',data:fd.map(()=>70),borderColor:'rgba(255,68,68,0.3)',borderWidth:1,pointRadius:0,borderDash:[4,4],fill:false},
-    {label:'30',data:fd.map(()=>30),borderColor:'rgba(0,230,118,0.3)',borderWidth:1,pointRadius:0,borderDash:[4,4],fill:false},
-  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#c0cce0',font:{size:10},padding:8}}},scales:{x:{ticks:{color:'#9aa3b0',maxTicksLimit:8,font:{size:9}},grid:{color:'rgba(28,28,48,0.5)'}},y:{min:0,max:100,ticks:{color:'#9aa3b0'},grid:{color:'rgba(28,28,48,0.5)'}}}}});
-
-  const ema=(data,p)=>{const k=2/(p+1);let prev=data.slice(0,p).reduce((a,b)=>a+b,0)/p;return data.map((v,i)=>i<p?null:(prev=v*k+prev*(1-k)));};
-  const e12=ema(closes,12),e26=ema(closes,26);
-  const ml=closes.map((_,i)=>e12[i]&&e26[i]?+(e12[i]-e26[i]).toFixed(4):null);
-  let sp2=null,si=0;
-  const sl2=ml.map(v=>{if(!v)return null;if(si<9){si++;if(si===9)sp2=ml.filter(Boolean).slice(0,9).reduce((a,b)=>a+b,0)/9;return null;}const k=2/10;return(sp2=v*k+sp2*(1-k));});
-  const hl=ml.map((v,i)=>v&&sl2[i]?+(v-sl2[i]).toFixed(4):null);
-  mkC('macd-c',{type:'bar',data:{labels:fd.map(x=>pxLbl(x.date)),datasets:[
-    {type:'line',label:'MACD',data:ml,borderColor:'#4f8ef7',borderWidth:1.5,pointRadius:0,tension:0.1,fill:false,order:1},
-    {type:'line',label:'Signal',data:sl2,borderColor:'#ffc800',borderWidth:1.5,pointRadius:0,tension:0.1,fill:false,order:2},
-    {type:'bar',label:'Hist',data:hl,backgroundColor:hl.map(v=>v!=null?v>=0?'rgba(0,230,118,0.6)':'rgba(255,68,68,0.6)':'transparent'),borderWidth:0,order:3},
-  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#c0cce0',font:{size:10},padding:8}}},scales:{x:{ticks:{color:'#9aa3b0',maxTicksLimit:8,font:{size:9}},grid:{color:'rgba(28,28,48,0.5)'}},y:{ticks:{color:'#9aa3b0'},grid:{color:'rgba(28,28,48,0.5)'}}}}});
-
-  mkC('volh-c',{type:'bar',data:{labels:fd.map(x=>pxLbl(x.date)),datasets:[{data:fd.map(x=>x.volume),backgroundColor:fd.map((x,i)=>{const prev=i?fd[i-1].close:x.open;return x.close>=prev?'rgba(0,230,118,0.45)':'rgba(255,68,68,0.45)';}),borderWidth:0}]},
-    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#9aa3b0',maxTicksLimit:10,font:{size:9}},grid:{display:false}},y:{afterFit:sc=>{const px=charts['px-c'];if(px&&px.scales&&px.scales.y)sc.width=px.scales.y.width;},ticks:{color:'#9aa3b0',callback:v=>fv(v)},grid:{color:'rgba(28,28,48,0.5)'}}}}});   // same left margin as the price chart, so each bar sits under its date
+  if (!data.length) return {bars: [], from: 0, intraday};
+  if (intraday) return {bars: data, from: 0, intraday};
+  const cut = new Date(), y = cut.getFullYear(), m = cut.getMonth();
+  ({'1mo':() => cut.setMonth(m-1), '3mo':() => cut.setMonth(m-3), '6mo':() => cut.setMonth(m-6), '1y':() => cut.setFullYear(y-1),
+    '3y':() => cut.setFullYear(y-3), '5y':() => cut.setFullYear(y-5)}[per] || (() => cut.setMonth(m-6)))();
+  const cs = cut.toISOString().slice(0,10);
+  let from = data.findIndex(r => r.date >= cs);
+  if (from < 0) from = Math.max(0, data.length - ({'1mo':22,'3mo':64,'6mo':128,'1y':252,'3y':756,'5y':1260}[per] || 128));   // prices stopped before the period: show the last stretch
+  if (data.length - from < 2) from = Math.max(0, data.length - 2);
+  return {bars: data, from, intraday};
 }
-let curChartType = 'line';
-function setChartType(type, btn){
-  curChartType = type;
-  document.getElementById('chart-line-btn').style.background = type==='line'?'var(--blue)':'none';
-  document.getElementById('chart-line-btn').style.color = type==='line'?'#fff':'var(--t3)';
-  document.getElementById('chart-candle-btn').style.background = type==='candle'?'var(--blue)':'none';
-  document.getElementById('chart-candle-btn').style.color = type==='candle'?'#fff':'var(--t3)';
-  loadPxChart();
+/** The 52-week high and low from the daily prices (a year of trading days). */
+async function px52(sym){
+  const {bars} = await pxBars(sym, '1y'); const yr = bars.slice(-252);
+  if (!yr.length) return null;
+  return {high: Math.max(...yr.map(b => b.high ?? b.close)), low: Math.min(...yr.map(b => b.low ?? b.close))};
 }
-function setPer(p,btn){curPer=p;document.querySelectorAll('#fss-charts .fbtn').forEach(b=>b.classList.remove('on'));btn.classList.add('on');loadPxChart();}
+
+// ── indicator maths (on the full series, so long averages are ready on the first day shown) ──
+const indSMA = (c, n) => c.map((_, i) => { if (i < n-1) return null; let s = 0; for (let j = i-n+1; j <= i; j++) s += c[j]; return s / n; });
+const indEMA = (c, n) => { const k = 2/(n+1); let e = null; return c.map((v, i) => i < n-1 ? null : (e = e == null ? c.slice(0, n).reduce((a, b) => a+b, 0)/n : v*k + e*(1-k))); };
+function indRSI(c, n = 14){ let g = 0, l = 0; return c.map((v, i) => { if (!i) return null; const d = v - c[i-1];
+  if (i <= n) { g += Math.max(d, 0)/n; l += Math.max(-d, 0)/n; return i < n ? null : (l ? 100 - 100/(1 + g/l) : 100); }
+  g = (g*(n-1) + Math.max(d, 0))/n; l = (l*(n-1) + Math.max(-d, 0))/n; return l ? 100 - 100/(1 + g/l) : 100; }); }
+function indMACD(c){ const a = indEMA(c, 12), b = indEMA(c, 26); const m = c.map((_, i) => a[i] != null && b[i] != null ? a[i] - b[i] : null);
+  let s = null, seen = 0; const sig = m.map(v => { if (v == null) return null; seen++; s = s == null ? v : v*0.2 + s*0.8; return seen < 9 ? null : s; });
+  return {m, sig}; }
+function indBoll(c, n = 20){ const mid = indSMA(c, n); return {mid, up: c.map((_, i) => mid[i] == null ? null : mid[i] + 2*Math.sqrt(c.slice(i-n+1, i+1).reduce((a, b) => a + (b-mid[i])**2, 0)/n)),
+  lo: c.map((_, i) => mid[i] == null ? null : mid[i] - 2*Math.sqrt(c.slice(i-n+1, i+1).reduce((a, b) => a + (b-mid[i])**2, 0)/n))}; }
+/** The nearest earlier turning point above (resistance) and below (support) today's price, within the bars shown. */
+function indLevels(bars, last){
+  const hs = bars.map(b => b.high ?? b.close), ls = bars.map(b => b.low ?? b.close), w = 5;
+  const turn = (arr, hi) => arr.filter((v, i) => i >= w && i < arr.length - w && arr.slice(i-w, i+w+1).every(x => hi ? v >= x : v <= x));
+  const res = turn(hs, true).filter(v => v > last).sort((a, b) => a - b)[0];
+  const sup = turn(ls, false).filter(v => v < last).sort((a, b) => b - a)[0];
+  return {res: res ?? null, sup: sup ?? null};
+}
+
+// ── the indicators people can choose (the AUTO ones are on until they change them; the choice is remembered) ──
+const PX_IND = [
+  ['sma20', 'SMA 20', '#38bdf8', 'Moving averages'], ['sma50', 'SMA 50', '#fbbf24', 'Moving averages', 1], ['sma200', 'SMA 200', '#a78bfa', 'Moving averages', 1],
+  ['ema20', 'EMA 20', '#f472b6', 'Moving averages'], ['boll', 'Bollinger Bands', '#94a3b8', 'Volatility'],
+  ['trend', 'Trendline', '#e2e8f0', 'Automatic', 1, 'drawn for you'], ['sr', 'Support & resistance', '#64748b', 'Automatic', 1, 'drawn for you'],
+  ['cross', 'Golden / death cross', '#fbbf24', 'Automatic', 1, 'marks on chart'], ['w52', '52-week high & low', '#cbd5e1', 'Automatic', 1, 'drawn for you'],
+  ['vol', 'Volume', '#475569', 'Below the price', 1], ['rsi', 'RSI (14)', '#a78bfa', 'Below the price'], ['macd', 'MACD (12, 26, 9)', '#38bdf8', 'Below the price'],
+].map(([k, name, color, group, auto, note]) => ({k, name, color, group, auto: !!auto, note: note || ''}));
+const PX_IND_KEY = 'aym-indicators';
+function pxIndOn(){
+  try { const v = JSON.parse(localStorage.getItem(PX_IND_KEY) || 'null'); if (Array.isArray(v)) return new Set(v.filter(k => PX_IND.some(i => i.k === k))); } catch (e) {}
+  return new Set(PX_IND.filter(i => i.auto).map(i => i.k));
+}
+function pxIndSave(on){ try { localStorage.setItem(PX_IND_KEY, JSON.stringify([...on])); } catch (e) {} }
+
+// ── the full chart: Line/Candle, periods, Indicators, RSI/MACD strips ──
+const PX_PERIODS = [['1d','1D'],['5d','5D'],['1mo','1M'],['3mo','3M'],['6mo','6M'],['1y','1Y'],['3y','3Y'],['5y','5Y']];
+const proCharts = {};
+/** Builds the controls inside `rootId` once; then proChartLoad(rootId, symbol, {w52}) draws a symbol. */
+function proChartMount(rootId){
+  const root = document.getElementById(rootId); if (!root || root.dataset.mounted) return;
+  root.dataset.mounted = '1';
+  root.innerHTML = `<div class="pxc-bar">
+      <div class="pxc-l"><div class="pxc-seg pxc-type" role="group" aria-label="Chart type"><button type="button" data-ty="line">Line</button><button type="button" data-ty="candle">Candle</button></div>
+        <div class="pxc-seg pxc-per" role="group" aria-label="Period">${PX_PERIODS.map(([p, l]) => `<button type="button" data-p="${p}">${l}</button>`).join('')}</div></div>
+      <div class="pxc-ind"><button type="button" class="pxc-ibtn" aria-expanded="false" aria-haspopup="true">Indicators <span class="pxc-n"></span></button><div class="pxc-menu" role="menu"></div></div>
+    </div>
+    <div class="pxc-main"><div class="pxc-legend"><span class="pxc-ohlc"></span><span class="pxc-chips"></span></div><div class="pxc-chart"></div><div class="pxc-msg" hidden></div></div>
+    <div class="pxc-below"></div>`;
+  const st = proCharts[rootId] = {root, sym: null, per: '6mo', type: 'line', chart: null, subs: [], seq: 0, w52: null};
+  const menu = root.querySelector('.pxc-menu'), ibtn = root.querySelector('.pxc-ibtn');
+  root.querySelector('.pxc-type').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.type = b.dataset.ty; proChartDraw(rootId); });
+  root.querySelector('.pxc-per').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.per = b.dataset.p; proChartDraw(rootId); });
+  ibtn.addEventListener('click', () => { const open = !menu.classList.contains('open'); menu.classList.toggle('open', open); ibtn.setAttribute('aria-expanded', open); });
+  document.addEventListener('click', e => { if (!root.querySelector('.pxc-ind').contains(e.target)) { menu.classList.remove('open'); ibtn.setAttribute('aria-expanded', 'false'); } });
+  menu.addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; const on = pxIndOn(); e.target.checked ? on.add(k) : on.delete(k); pxIndSave(on); proChartDraw(rootId, true); });
+}
+function proChartMenu(st){
+  const on = pxIndOn(), groups = [...new Set(PX_IND.map(i => i.group))];
+  st.root.querySelector('.pxc-menu').innerHTML = groups.map(g => `<div class="pxc-mg">${g}</div>` + PX_IND.filter(i => i.group === g).map(i =>
+    `<label><input type="checkbox" data-k="${i.k}"${on.has(i.k) ? ' checked' : ''}><i style="background:${i.color}"></i><span>${i.name}</span>${i.auto ? '<em>AUTO</em>' : ''}${i.note ? `<small>${i.note}</small>` : ''}</label>`).join('')).join('')
+    + '<div class="pxc-mnote">AUTO ones are on to start with. Your choice is remembered on this device.</div>';
+  st.root.querySelector('.pxc-n').textContent = on.size;
+}
+async function proChartLoad(rootId, sym, opts = {}){
+  proChartMount(rootId); const st = proCharts[rootId]; if (!st) return;
+  st.sym = sym; st.w52 = opts.w52 || null; st.per = opts.per || st.per;
+  return proChartDraw(rootId);
+}
+async function proChartDraw(rootId, keepView){
+  const st = proCharts[rootId]; if (!st || !st.sym) return;
+  const root = st.root, seq = ++st.seq, sym = st.sym;
+  root.querySelectorAll('.pxc-type button').forEach(b => b.classList.toggle('on', b.dataset.ty === st.type));
+  root.querySelectorAll('.pxc-per button').forEach(b => b.classList.toggle('on', b.dataset.p === st.per));
+  proChartMenu(st);
+  const msg = root.querySelector('.pxc-msg'), box = root.querySelector('.pxc-chart');
+  if (!lwReady()) { msg.textContent = 'The chart couldn\'t be loaded just now.'; msg.hidden = false; return; }
+  if (!keepView) { msg.innerHTML = '<div class="load"><div class="spin"></div>Loading price data...</div>'; msg.hidden = false; }
+  const {bars, from, intraday} = await pxBars(sym, st.per);
+  if (seq !== st.seq || st.sym !== sym) return;
+  if (st.chart) { st.chart.remove(); st.chart = null; } st.subs.forEach(c => c.remove()); st.subs = [];
+  root.querySelector('.pxc-below').innerHTML = ''; root.querySelector('.pxc-chips').innerHTML = ''; root.querySelector('.pxc-ohlc').textContent = '';
+  if (!bars.length || bars.length - from < 2) { msg.textContent = 'No price history available for ' + sym + '.'; msg.hidden = false; return; }
+  msg.hidden = true;
+  const LW = LightweightCharts, on = pxIndOn(), D = bars.slice(from), c = bars.map(b => b.close);
+  const first = D[0].close, last = D[D.length-1].close, col = last >= first ? PULSE.up : PULSE.dn, prec = pxPrecision(last);
+  const T = D.map(b => lwTime(b.date)), at = (vals, i) => vals[from + i];
+  const chart = st.chart = lwChart(box, {grid: true, intraday});
+  const pf = {type: 'price', precision: prec, minMove: 1 / 10**prec};
+  const main = st.type === 'candle'
+    ? chart.addCandlestickSeries({upColor: PULSE.up, downColor: PULSE.dn, borderVisible: false, wickUpColor: PULSE.up, wickDownColor: PULSE.dn, priceFormat: pf})
+    : chart.addAreaSeries({lineColor: col, lineWidth: 2, topColor: pulseA(col, .25), bottomColor: pulseA(col, 0), priceFormat: pf,
+        crosshairMarkerBorderColor: '#fff', crosshairMarkerBackgroundColor: col});
+  main.setData(st.type === 'candle'
+    ? D.map((b, i) => ({time: T[i], open: b.open ?? b.close, high: b.high ?? b.close, low: b.low ?? b.close, close: b.close}))
+    : D.map((b, i) => ({time: T[i], value: b.close})));
+  chart.priceScale('right').applyOptions({scaleMargins: {top: .08, bottom: on.has('vol') ? .2 : .06}});
+  const chips = [];
+  const line = (vals, color, o = {}) => { const s = chart.addLineSeries({color, lineWidth: o.w || 1, lineStyle: o.dash ? LW.LineStyle.Dashed : LW.LineStyle.Solid,
+      priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf});
+    s.setData(D.map((_, i) => at(vals, i) == null ? {time: T[i]} : {time: T[i], value: at(vals, i)})); return s; };
+  const lastOf = v => { for (let i = v.length-1; i >= 0; i--) if (v[i] != null) return v[i]; return null; };
+  for (const [k, n] of [['sma20', 20], ['sma50', 50], ['sma200', 200], ['ema20', 20]]) {
+    if (!on.has(k)) continue; const ind = PX_IND.find(i => i.k === k), v = k === 'ema20' ? indEMA(c, n) : indSMA(c, n);
+    if (v.slice(from).some(x => x != null)) { line(v, ind.color, {w: 1.5}); chips.push([ind.color, ind.name + ' ' + fpx(lastOf(v))]); }
+  }
+  if (on.has('boll')) { const b = indBoll(c); line(b.up, pulseA('#94a3b8', .75)); line(b.lo, pulseA('#94a3b8', .75)); line(b.mid, pulseA('#94a3b8', .5), {dash: true}); chips.push(['#94a3b8', 'Bollinger (20, 2)']); }
+  if (on.has('trend') && D.length > 5) {        // the straight line that fits the prices shown best (least squares)
+    const n = D.length, ys = D.map(b => b.close), mx = (n-1)/2, my = ys.reduce((a, b) => a+b, 0)/n;
+    const slope = ys.reduce((a, y, i) => a + (i-mx)*(y-my), 0) / ys.reduce((a, _, i) => a + (i-mx)**2, 0), a0 = my - slope*mx;
+    const s = chart.addLineSeries({color: '#e2e8f0', lineWidth: 2, lineStyle: LW.LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf});
+    s.setData([{time: T[0], value: a0}, {time: T[n-1], value: a0 + slope*(n-1)}]);
+    const perBar = slope / my * 100;
+    chips.push(['#e2e8f0', 'Trend ' + (slope >= 0 ? 'up ' : 'down ') + (intraday ? Math.abs(perBar*D.length).toFixed(1) + '% over the period' : Math.abs(perBar*21).toFixed(1) + '% a month')]);
+  }
+  if (on.has('sr')) { const lv = indLevels(D, last);
+    if (lv.res != null) main.createPriceLine({price: lv.res, color: pulseA(PULSE.dn, .8), lineWidth: 1, lineStyle: LW.LineStyle.LargeDashed, axisLabelVisible: true, title: 'Resistance'});
+    if (lv.sup != null) main.createPriceLine({price: lv.sup, color: pulseA(PULSE.up, .8), lineWidth: 1, lineStyle: LW.LineStyle.LargeDashed, axisLabelVisible: true, title: 'Support'});
+    if (lv.res != null || lv.sup != null) chips.push(['#64748b', (lv.sup != null ? 'Support ' + fpx(lv.sup) : '') + (lv.sup != null && lv.res != null ? ' · ' : '') + (lv.res != null ? 'Resistance ' + fpx(lv.res) : '')]); }
+  if (on.has('w52')) { const w = st.w52 || await px52(sym);
+    if (seq !== st.seq) return;
+    if (w && w.high != null && w.low != null) {
+      main.createPriceLine({price: +w.high, color: pulseA('#cbd5e1', .55), lineWidth: 1, lineStyle: LW.LineStyle.Dotted, axisLabelVisible: true, title: '52W high'});
+      main.createPriceLine({price: +w.low, color: pulseA('#cbd5e1', .55), lineWidth: 1, lineStyle: LW.LineStyle.Dotted, axisLabelVisible: true, title: '52W low'});
+      chips.push(['#cbd5e1', '52W high ' + fpx(+w.high) + ' · low ' + fpx(+w.low)]); } }
+  if (on.has('cross') && !intraday) { const a = indSMA(c, 50), b = indSMA(c, 200), marks = [];
+    for (let i = Math.max(from, 1); i < c.length; i++) { if (a[i-1] == null || b[i-1] == null) continue; const was = a[i-1] - b[i-1], now = a[i] - b[i];
+      if (was <= 0 && now > 0) marks.push({time: lwTime(bars[i].date), position: 'belowBar', color: '#fbbf24', shape: 'arrowUp', text: 'Golden cross'});
+      if (was >= 0 && now < 0) marks.push({time: lwTime(bars[i].date), position: 'aboveBar', color: '#fb923c', shape: 'arrowDown', text: 'Death cross'}); }
+    main.setMarkers(marks); }
+  if (on.has('vol') && D.some(b => b.volume)) { const v = chart.addHistogramSeries({priceFormat: {type: 'volume'}, priceScaleId: '', lastValueVisible: false, priceLineVisible: false});
+    v.priceScale().applyOptions({scaleMargins: {top: .84, bottom: 0}});
+    v.setData(D.map((b, i) => ({time: T[i], value: b.volume || 0, color: b.close >= (b.open ?? b.close) ? pulseA(PULSE.up, .35) : pulseA(PULSE.dn, .35)}))); }
+  chart.timeScale().fitContent();
+  root.querySelector('.pxc-chips').innerHTML = chips.map(([cl, t]) => `<span><i style="background:${cl}"></i>${escapeHtml(t)}</span>`).join('');
+  // hovering shows that bar's open, high, low, close and change
+  const ohlc = root.querySelector('.pxc-ohlc'), byTime = new Map(D.map((b, i) => [T[i], b]));
+  chart.subscribeCrosshairMove(p => { const b = p && p.time != null ? byTime.get(p.time) : null;
+    if (!b) { ohlc.textContent = ''; ohlc.className = 'pxc-ohlc'; return; }
+    const ch = b.open ? (b.close / b.open - 1) * 100 : 0;
+    ohlc.className = 'pxc-ohlc ' + (ch >= 0 ? 'g' : 'r');
+    ohlc.textContent = `${String(b.date)}  O ${fpx(b.open ?? b.close)}  H ${fpx(b.high ?? b.close)}  L ${fpx(b.low ?? b.close)}  C ${fpx(b.close)}  ${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%`; });
+  // RSI and MACD in strips under the price, on the same dates; moving one moves the others
+  const below = root.querySelector('.pxc-below');
+  const strip = (title, build) => { const w = document.createElement('div'); w.className = 'pxc-strip';
+    w.innerHTML = `<div class="pxc-st">${title}</div><div class="pxc-sc"></div>`; below.appendChild(w);
+    const sc = lwChart(w.querySelector('.pxc-sc'), {grid: true, time: false, nologo: true, intraday, fmt: v => v.toFixed(2)}); build(sc); sc.timeScale().fitContent(); st.subs.push(sc); };
+  if (on.has('rsi')) strip('RSI (14)', sc => { const r = indRSI(c); const s = sc.addLineSeries({color: '#a78bfa', lineWidth: 1.5, priceLineVisible: false});
+    s.setData(D.map((_, i) => at(r, i) == null ? {time: T[i]} : {time: T[i], value: at(r, i)}));
+    s.createPriceLine({price: 70, color: pulseA(PULSE.dn, .5), lineStyle: LW.LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false});
+    s.createPriceLine({price: 30, color: pulseA(PULSE.up, .5), lineStyle: LW.LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false}); });
+  if (on.has('macd')) strip('MACD (12, 26, 9)', sc => { const {m, sig} = indMACD(c);
+    sc.addHistogramSeries({priceLineVisible: false, lastValueVisible: false}).setData(D.map((_, i) => { const h = at(m, i) != null && at(sig, i) != null ? at(m, i) - at(sig, i) : null;
+      return h == null ? {time: T[i]} : {time: T[i], value: h, color: h >= 0 ? pulseA(PULSE.up, .5) : pulseA(PULSE.dn, .5)}; }));
+    sc.addLineSeries({color: '#38bdf8', lineWidth: 1.5, priceLineVisible: false}).setData(D.map((_, i) => at(m, i) == null ? {time: T[i]} : {time: T[i], value: at(m, i)}));
+    sc.addLineSeries({color: '#fbbf24', lineWidth: 1, priceLineVisible: false}).setData(D.map((_, i) => at(sig, i) == null ? {time: T[i]} : {time: T[i], value: at(sig, i)})); });
+  if (st.subs.length) chart.timeScale().subscribeVisibleLogicalRangeChange(r => { if (r) st.subs.forEach(sc => sc.timeScale().setVisibleLogicalRange(r)); });
+}
+
+// ── the simple chart: price line only, green or red for the period, with a dotted line at the starting price ──
+const SIMPLE_PERIODS = [['1d','1D','today'],['5d','1W','past week'],['1mo','1M','past month'],['3mo','3M','past 3 months'],['6mo','6M','past 6 months'],['1y','1Y','past year'],['5y','5Y','past 5 years']];
+const simpleCharts = {};
+function simpleChartLoad(rootId, sym, per){
+  const root = document.getElementById(rootId); if (!root) return;
+  let st = simpleCharts[rootId];
+  if (!st) {
+    root.innerHTML = `<div class="spc-head"><div><div class="spc-px"></div><div class="spc-ch"></div></div>
+      <div class="pxc-seg pxc-per" role="group" aria-label="Period">${SIMPLE_PERIODS.map(([p, l]) => `<button type="button" data-p="${p}">${l}</button>`).join('')}</div></div>
+      <div class="spc-chart"></div><div class="pxc-msg" hidden></div>`;
+    st = simpleCharts[rootId] = {root, sym: null, per: '6mo', chart: null, seq: 0};
+    root.querySelector('.pxc-per').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.per = b.dataset.p; simpleChartDraw(rootId); });
+  }
+  st.sym = sym; if (per) st.per = per;
+  return simpleChartDraw(rootId);
+}
+async function simpleChartDraw(rootId){
+  const st = simpleCharts[rootId]; if (!st || !st.sym) return;
+  const root = st.root, seq = ++st.seq, sym = st.sym;
+  root.querySelectorAll('.pxc-per button').forEach(b => b.classList.toggle('on', b.dataset.p === st.per));
+  const msg = root.querySelector('.pxc-msg');
+  if (!lwReady()) { msg.textContent = 'The chart couldn\'t be loaded just now.'; msg.hidden = false; return; }
+  const {bars, from, intraday} = await pxBars(sym, st.per);
+  if (seq !== st.seq || st.sym !== sym) return;
+  if (st.chart) { st.chart.remove(); st.chart = null; }
+  const D = bars.slice(from);
+  if (D.length < 2) { msg.textContent = 'No price history available for ' + sym + '.'; msg.hidden = false; root.querySelector('.spc-px').textContent = ''; root.querySelector('.spc-ch').textContent = ''; return; }
+  msg.hidden = true;
+  const first = D[0].close, last = D[D.length-1].close, up = last >= first, col = up ? PULSE.up : PULSE.dn, prec = pxPrecision(last);
+  const chart = st.chart = lwChart(root.querySelector('.spc-chart'), {scale: false, hline: false, fixed: true, intraday});
+  const s = chart.addAreaSeries({lineColor: col, lineWidth: 2, topColor: pulseA(col, .26), bottomColor: pulseA(col, 0), priceLineVisible: false, lastValueVisible: false,
+    crosshairMarkerRadius: 5, crosshairMarkerBorderColor: '#fff', crosshairMarkerBackgroundColor: col, priceFormat: {type: 'price', precision: prec, minMove: 1/10**prec}});
+  s.setData(D.map(b => ({time: lwTime(b.date), value: b.close})));
+  s.createPriceLine({price: first, color: PULSE.muted, lineStyle: LightweightCharts.LineStyle.Dotted, lineWidth: 1, axisLabelVisible: false});
+  chart.timeScale().fitContent();
+  const word = (SIMPLE_PERIODS.find(x => x[0] === st.per) || [])[2] || '';
+  const pxEl = root.querySelector('.spc-px'), chEl = root.querySelector('.spc-ch');
+  const show = (price, b) => { const d = price - first; pxEl.textContent = '$' + fpx(price);
+    chEl.className = 'spc-ch ' + (d >= 0 ? 'g' : 'r');
+    chEl.textContent = (d >= 0 ? '+' : '−') + '$' + fpx(Math.abs(d)) + ' (' + (d >= 0 ? '+' : '−') + Math.abs(d / first * 100).toFixed(2) + '%) ' + (b ? String(b.date) : word); };
+  show(last);
+  const byTime = new Map(D.map(b => [lwTime(b.date), b]));
+  chart.subscribeCrosshairMove(p => { const b = p && p.time != null ? byTime.get(p.time) : null; b ? show(b.close, b) : show(last); });
+}
+
+/** The Price Chart tab: the full chart for the open stock, with its 52-week high and low from the stock's own figures. */
+function loadPxChart(){
+  if(!curTick)return;
+  const d=window._fsData;
+  const w=d&&d.week_52_high!=null&&d.week_52_low!=null?{high:+d.week_52_high,low:+d.week_52_low}:null;
+  proChartLoad('fs-pro',curTick,{w52:w});
+}
 
 function drawHistCharts(){
   const hist=window._hist;if(!hist||!hist.length)return;
@@ -5402,7 +5490,12 @@ function renderPredChart(d, futureDays){
 
   // Colour by the period being viewed (not always the 1M target)
   const trendUp = targetPt ? (targetPt.price >= (lastHistPrice ?? d.current_price ?? 0)) : ((d.target_1m||0) > (d.current_price||0));
-  const predColor = trendUp ? '#00e676' : '#ff4444';
+  const predColor = trendUp ? PULSE.up : PULSE.dn;
+  // Pulse style: the real price in green or red for how it moved over the history shown, the target as a white dashed line
+  const histUp = (filteredHist[filteredHist.length-1]?.price ?? 0) >= (filteredHist[0]?.price ?? 0);
+  const histCol = histUp ? PULSE.up : PULSE.dn;
+  const histFill = c => { const a = c.chart.chartArea; if(!a) return pulseA(histCol, .2);
+    const g = c.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom); g.addColorStop(0, pulseA(histCol, .24)); g.addColorStop(1, pulseA(histCol, 0)); return g; };
 
   // Spike markers on the history line (hover shows the cause)
   const spikeByDate = {};
@@ -5416,10 +5509,10 @@ function renderPredChart(d, futureDays){
   mkC('pred-c',{type:'line',data:{
     labels:allLabels,
     datasets:[
-      {label:'Historical Price (Real)',data:histData,borderColor:'#00d4ff',backgroundColor:'rgba(0,212,255,0.05)',borderWidth:2,pointRadius:0,tension:0.05,fill:true,order:3},
-      {label:'Confidence Range',data:upperData,borderColor:'transparent',backgroundColor:trendUp?'rgba(0,230,118,0.1)':'rgba(255,68,68,0.1)',borderWidth:0,pointRadius:0,fill:'+1',spanGaps:true,order:1},
-      {label:'Lower Bound',data:lowerData,borderColor:'transparent',backgroundColor:'transparent',borderWidth:0,pointRadius:0,fill:false,spanGaps:true,order:2},
-      {label:'Predicted Price',data:predData,borderColor:predColor,backgroundColor:predColor,borderWidth:2,pointRadius:predRadius,pointHoverRadius:predRadius.map(r=>r?6:0),borderDash:[6,4],tension:0.15,fill:false,spanGaps:true,order:0},
+      {label:'Historical Price (Real)',data:histData,borderColor:histCol,backgroundColor:histFill,borderWidth:2,pointRadius:0,pointHoverRadius:5,pointHoverBorderColor:'#fff',tension:0.05,fill:true,order:3},
+      {label:'Confidence Range',data:upperData,borderColor:pulseA(predColor,.3),backgroundColor:pulseA(predColor,.13),borderWidth:1,pointRadius:0,fill:'+1',spanGaps:true,order:1},
+      {label:'Lower Bound',data:lowerData,borderColor:pulseA(predColor,.3),backgroundColor:'transparent',borderWidth:1,pointRadius:0,fill:false,spanGaps:true,order:2},
+      {label:'Predicted Price',data:predData,borderColor:'#e2e8f0',backgroundColor:'#e2e8f0',borderWidth:2,pointRadius:predRadius,pointHoverRadius:predRadius.map(r=>r?6:0),borderDash:[6,4],tension:0.15,fill:false,spanGaps:true,order:0},
       {label:'Big Move \u26A1 (hover for cause)',data:spikeData,showLine:false,pointStyle:spikeStyles,rotation:spikeRot,
        pointRadius:hasSpikes?7:0,pointHoverRadius:9,pointBackgroundColor:spikeColors,pointBorderColor:'#0a0a14',pointBorderWidth:1,
        borderColor:'#ffc800',backgroundColor:'#ffc800',order:-1,hidden:!hasSpikes}
@@ -5453,8 +5546,8 @@ function renderPredChart(d, futureDays){
         }}
     },
     scales:{
-      x:{ticks:{color:'#9aa3b0',maxTicksLimit:8,font:{size:10}},grid:{color:'rgba(28,28,48,0.4)'}},
-      y:{ticks:{color:'#9aa3b0',callback:v=>'$'+v.toFixed(0)},grid:{color:'rgba(28,28,48,0.4)'}}
+      x:{ticks:{color:PULSE.text,maxTicksLimit:8,font:{size:10}},grid:{display:false},border:{display:false}},
+      y:{position:'right',ticks:{color:PULSE.text,callback:v=>'$'+v.toFixed(0)},grid:{color:PULSE.grid},border:{display:false}}
     }
   }});
 
@@ -5881,7 +5974,7 @@ function buildAccuracyTracker(d, livePrice){
   return html;
 }
 
-function closeFS(){document.getElementById('fsm').classList.remove('open');document.body.style.overflow='';curTick=null;}
+function closeFS(){document.getElementById('fsm').classList.remove('open');document.body.style.overflow=document.getElementById('cmm')?.classList.contains('open')?'hidden':'';curTick=null;}
 
 
 // Portfolio
@@ -6979,6 +7072,76 @@ const COMMODITIES = [
 ];
 
 let comData = [];
+// ── A commodity's window ──
+// What each futures price is quoted in (only the ones we're sure of; the rest just say "US dollars").
+const COM_UNITS = {'GC=F':'US dollars per troy ounce','MGC=F':'US dollars per troy ounce','SI=F':'US dollars per troy ounce','SIL=F':'US dollars per troy ounce',
+  'PL=F':'US dollars per troy ounce','PA=F':'US dollars per troy ounce','HG=F':'US dollars per pound','CL=F':'US dollars per barrel','BZ=F':'US dollars per barrel',
+  'QM=F':'US dollars per barrel','NG=F':'US dollars per million BTU','RB=F':'US dollars per gallon','HO=F':'US dollars per gallon',
+  'ZC=F':'US cents per bushel','ZW=F':'US cents per bushel','ZS=F':'US cents per bushel','KE=F':'US cents per bushel','ZO=F':'US cents per bushel',
+  'KC=F':'US cents per pound','SB=F':'US cents per pound','CT=F':'US cents per pound'};
+/** Which group of companies (COM_COMPANIES) goes with a commodity. */
+function comCompanyKey(c){
+  const n = (c.name || '').toLowerCase(), cat = c.category || '';
+  const by = [[/gold/, 'gold'], [/silver/, 'silver'], [/copper/, 'copper'], [/alumin/, 'aluminium'], [/steel|iron/, 'steel'], [/platinum|palladium|zinc|lead|nickel|tin\b|rare earth/, 'mining'],
+    [/lithium/, 'lithium'], [/uranium/, 'uranium'], [/gas|ttf/, 'gas'], [/crude|brent|oil|gasoline|rbob/, 'oil'], [/lumber|timber/, 'timber'], [/cattle|hog|milk/, 'livestock'],
+    [/bitcoin|ether|crypto/, 'crypto'], [/water/, 'water'], [/ship|bulk|zim/, 'shipping'], [/coffee|sugar|cotton|cocoa|orange|canola/, 'softs']];
+  for (const [re, k] of by) if (re.test(n)) return k;
+  return {agriculture:'agriculture', food:'agriculture', softs:'softs', energy:'oil', clean_energy:'clean_energy', physical_ai:'physical_ai', livestock:'livestock',
+    crypto:'crypto', water:'water', shipping:'shipping', timber:'timber', metals:'mining', precious_metals:'gold'}[cat] || null;
+}
+let cmSeq = 0;
+async function openCommodity(name){
+  const c = (comData || []).find(x => x.name === name); if (!c) return;
+  const seq = ++cmSeq, el = id => document.getElementById(id);
+  el('cm-name').textContent = c.name;
+  el('cm-px').textContent = c.price != null ? '$' + fpx(c.price) : '--';
+  el('cm-px').className = 'fspx ' + ((c.change_pct || 0) >= 0 ? 'g' : 'r');
+  el('cm-chg').textContent = c.change_pct != null ? (c.change_pct >= 0 ? '▲ +' : '▼ ') + f2(c.change_pct) + '%' : '';
+  el('cm-chg').className = 'fschg ' + ((c.change_pct || 0) >= 0 ? 'g' : 'r');
+  el('cm-sub').textContent = (c.category || '').replace(/_/g, ' ') + ' · ' + c.ticker;
+  el('cm-ov').innerHTML = '<div class="load"><div class="spin"></div>Loading...</div>'; el('cm-note').textContent = '';
+  el('cm-cos').innerHTML = '<tr><td colspan="5"><div class="load"><div class="spin"></div>Loading...</div></td></tr>';
+  el('cmm').classList.add('open'); el('cmm').scrollTop = 0; document.body.style.overflow = 'hidden';
+  proChartLoad('cm-pro', c.ticker, {per: '6mo'});          // the 52-week lines come from its own prices
+  // Overview: from its daily prices
+  const {bars} = await pxBars(c.ticker, '1y');
+  if (seq !== cmSeq) return;
+  const closes = bars.map(b => b.close), last = closes[closes.length - 1];
+  const back = n => closes.length > n ? (last / closes[closes.length - 1 - n] - 1) * 100 : null;
+  const yr = new Date().getFullYear() + '-01-01', ytdBase = bars.filter(b => b.date < yr).slice(-1)[0];
+  const y52 = bars.slice(-252), hi = y52.length ? Math.max(...y52.map(b => b.high ?? b.close)) : null, lo = y52.length ? Math.min(...y52.map(b => b.low ?? b.close)) : null;
+  const pct = v => v == null || !isFinite(v) ? '--' : (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
+  const today = bars.length ? bars[bars.length - 1] : null;
+  el('cm-ov').innerHTML = [
+    mi('Price', c.price != null ? '$' + fpx(c.price) : last != null ? '$' + fpx(last) : '--'),
+    mi('Today', pct(c.change_pct), gc(c.change_pct)),
+    mi("Today's range", today && today.low != null ? '$' + fpx(today.low) + ' – $' + fpx(today.high) : '--'),
+    mi('52-week high', hi != null ? '$' + fpx(hi) : '--', 'g'),
+    mi('52-week low', lo != null ? '$' + fpx(lo) : '--', 'r'),
+    mi('1 week', pct(back(5)), gc(back(5))),
+    mi('1 month', pct(back(21)), gc(back(21))),
+    mi('3 months', pct(back(63)), gc(back(63))),
+    mi('This year', pct(ytdBase ? (last / ytdBase.close - 1) * 100 : null), gc(ytdBase ? last - ytdBase.close : null)),
+    mi('1 year', pct(back(252)), gc(back(252))),
+  ].join('');
+  const isFut = /=F$/.test(c.ticker);
+  el('cm-note').textContent = (COM_UNITS[c.ticker] ? 'Priced in ' + COM_UNITS[c.ticker] + '. ' : 'Priced in US dollars. ')
+    + (isFut ? 'This is the futures contract for the nearest month, the usual benchmark price.' : 'This price is a fund or company traded on the stock market that follows this commodity.');
+  // Related companies, with today's prices from our database
+  const key = comCompanyKey(c), cos = key ? COM_COMPANIES.filter(x => x.commodity === key) : [];
+  if (!cos.length) { el('cm-cos-card').hidden = true; return; }
+  el('cm-cos-card').hidden = false;
+  let rows = [];
+  try { const r = await fetch(`${API}/api/stocks/batch_commodity`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tickers: cos.map(x => x.ticker)})}); rows = await r.json(); } catch (e) { rows = []; }
+  if (seq !== cmSeq) return;
+  const by = {}; (Array.isArray(rows) ? rows : []).forEach(r => by[r.ticker] = r);
+  const live = cos.filter(x => by[x.ticker]);
+  el('cm-cos').innerHTML = live.length ? live.map(x => { const r = by[x.ticker];
+    return `<tr data-t="${escapeHtml(x.ticker)}" onclick="openStock(this.dataset.t)" style="cursor:pointer"><td class="sym">${escapeHtml(x.ticker)}</td><td>${escapeHtml(r.company_name || x.name)}</td><td style="color:var(--t3)">${escapeHtml(x.label || '')}</td><td class="num">${fp(r.current_price)}</td><td class="num ${gc(r.price_change_pct)}">${pct(r.price_change_pct)}</td></tr>`; }).join('')
+    : '<tr><td colspan="5" class="empty">No prices for these companies right now.</td></tr>';
+}
+function closeCommodity(){ cmSeq++; document.getElementById('cmm').classList.remove('open'); if (!document.getElementById('fsm').classList.contains('open')) document.body.style.overflow = ''; }
+
 let comFilter = 'all';
 
 async function loadCommodities(){
@@ -7037,7 +7200,7 @@ function renderCommodities(){
     const chg = c.change_pct||0;
     const chgStr = (chg>=0?'+':'')+chg.toFixed(2)+'%';
     const price = c.price!=null?(c.price>100?'$'+c.price.toFixed(2):'$'+c.price.toFixed(4)):'--';
-    return `<div data-com="${escapeHtml(c.name||'')}" style="background:var(--bg3);border:1px solid var(--b2);border-radius:10px;padding:12px 14px;cursor:default;transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--cyan)'" onmouseout="this.style.borderColor='var(--b2)'">
+    return `<div data-com="${escapeHtml(c.name||'')}" class="cm-card" role="button" tabindex="0" title="Open ${escapeHtml(c.name||'')}" onclick="openCommodity(this.dataset.com)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openCommodity(this.dataset.com);}" style="background:var(--bg3);border:1px solid var(--b2);border-radius:10px;padding:12px 14px;transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--cyan)'" onmouseout="this.style.borderColor='var(--b2)'">
       <div style="font-size:10px;color:var(--t3);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;">${c.category.replace(/_/g,' ')}</div>
       <div style="font-size:13px;font-weight:800;color:var(--t1);margin-bottom:6px;">${c.name}</div>
       <div style="font-size:18px;font-weight:900;color:var(--cyan);font-family:var(--mono);margin-bottom:4px;">${price}</div>
@@ -8194,7 +8357,10 @@ button,select,.ntab,.fstab,.stab,.fbtn,.pgbtn{touch-action:manipulation;-webkit-
   .nt{overflow-wrap:anywhere;}
   .nm{flex-wrap:wrap;gap:2px 12px;}
   [style*="grid-template-columns:2fr"] span{font-size:10.5px!important;}
-  #px-wrap,#pred-wrap{height:260px!important;}
+  #pred-wrap{height:260px!important;}
+  .pxc-main{height:320px;}.spc-chart{height:200px;}.pxc-legend{right:70px;}
+  .pxc-chips{display:none;}   /* on a phone the indicator labels would cover the chart; the lines and the hover line stay */
+  .pxc-menu{left:0;right:auto;}
   /* forms: 16px stops iOS zooming in on focus, and fields share the row instead of fixed widths */
   input,select,textarea{font-size:16px!important;}
   .srch[style*="width"]{width:100%!important;}

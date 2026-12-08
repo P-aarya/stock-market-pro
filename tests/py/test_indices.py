@@ -194,12 +194,38 @@ class ThePage(unittest.TestCase):
         self.assertIn('<button class="idx-back" type="button" onclick="indexBack()">← Back</button>', self.html)
         self.assertIn("function indexBack(){const to=ivFrom;closeIndex();ivFrom='market';if(to&&to!=='market')goTab(to);}", self.html)
 
-    def test_volume_sits_under_the_price_chart(self):
-        price = self.html.index('<div id="px-wrap"')
-        volume = self.html.index('<canvas id="volh-c">')
-        self.assertLess(price, volume)
-        self.assertLess(volume, self.html.index('id="rg-card"'))                # before the next card, inside the price card
-        self.assertEqual(self.html.count('id="volh-c"'), 1)
+    def test_price_chart_tab_has_the_full_pulse_chart(self):
+        charts = self.html[self.html.index('id="fss-charts"'):self.html.index('id="fss-financials"')]
+        self.assertIn('<div id="fs-pro" class="pxc"></div>', charts)
+        self.assertLess(charts.index('id="fs-pro"'), charts.index('id="rg-card"'))     # the chart comes first, then Today's Range
+        for gone in ('px-c', 'volh-c', 'rsi-c', 'macd-c', 'px-wrap'):                   # the old Chart.js price, volume, RSI and MACD charts
+            self.assertNotIn(f'id="{gone}"', self.html)
+        self.assertIn('<script src="/lightweight-charts.js"></script>', self.html)
+        self.assertIn("proChartLoad('fs-pro',curTick,{w52:w});", self.html)
+
+    def test_overview_starts_with_the_simple_chart(self):
+        ov = self.html[self.html.index('id="fss-overview"'):self.html.index('id="fss-charts"')]
+        self.assertLess(ov.index('<div id="fs-simple"></div>'), ov.index('id="fs-met"'))
+        self.assertIn("simpleChartLoad('fs-simple',ticker);", self.html)
+
+    def test_indicators_people_can_choose_and_the_ones_on_at_first(self):
+        keys = re.findall(r"\['(\w+)', '[^']+', '#[0-9a-f]{6}', '[^']+'(, 1)?", self.html[self.html.index('const PX_IND = ['):])
+        names = [k for k, _ in keys][:12]
+        self.assertEqual(names, ['sma20', 'sma50', 'sma200', 'ema20', 'boll', 'trend', 'sr', 'cross', 'w52', 'vol', 'rsi', 'macd'])
+        self.assertEqual([k for k, auto in keys[:12] if auto], ['sma50', 'sma200', 'trend', 'sr', 'cross', 'w52', 'vol'])
+        self.assertIn("'52-week high & low'", self.html)
+
+    def test_index_page_chart_is_pulse(self):
+        self.assertIn('<div id="iv-chart" style="position:absolute;inset:0"></div>', self.html)
+        self.assertNotIn("charts['iv-chart']", self.html)
+        self.assertIn("const {bars,from,intraday}=await pxBars(sym,per);", self.html)
+
+    def test_commodity_cards_open_their_own_window(self):
+        self.assertIn('<div class="fsm cmm" id="cmm" role="dialog"', self.html)
+        self.assertLess(self.html.index('id="cmm"'), self.html.index('id="fsm"'))         # the stock window opens on top of it
+        self.assertIn('onclick="openCommodity(this.dataset.com)"', self.html)
+        for part in ('id="cm-pro"', 'id="cm-ov"', 'id="cm-cos"'):
+            self.assertIn(part, self.html)
 
     def test_the_market_tab_opens_an_index_in_place(self):
         self.assertIn('id="m-idx"', self.html)

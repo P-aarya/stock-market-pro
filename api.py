@@ -96,7 +96,8 @@ _APP_ASSETS = {
     "/bg-settings.svg": ("bg-settings.svg", "image/svg+xml"),             # the picture behind the Settings page (artwork, nothing private)
     "/bg-public.svg": ("bg-public.svg", "image/svg+xml"),                 # the picture behind the old public price list (the start page no longer uses it)
     "/fonts/montserrat-800.woff2": ("montserrat-800.woff2", "font/woff2"),  # the start page's "Aymetrix" name (Montserrat, SIL Open Font License)
-    "/intro-dashboard.webp": ("intro-dashboard.webp", "image/webp"),     # the start page's laptop: a screenshot of the dashboard with sample data
+    "/intro-dashboard.webp": ("intro-dashboard.webp", "image/webp"),
+    "/lightweight-charts.js": ("lightweight-charts.js", "application/javascript"),  # TradingView Lightweight Charts 4.2.3 (Apache 2.0): the price, index and commodity charts     # the start page's laptop: a screenshot of the dashboard with sample data
 }
 _OPEN_PATHS = {"/login", "/register", "/restore", "/logout", "/forgot-password", "/reset-password", "/confirm-email", "/health", "/api/auth/status", "/favicon.ico",
                "/api/billing/webhook"} | set(_APP_ASSETS)         # the webhook is Stripe calling, not a person: it proves itself with a signature
@@ -1054,16 +1055,17 @@ def get_price_history(ticker: str, period: str="5y"):
         result = []
         for _, row in hist.iterrows():
             close = float(row["Close"])
+            dp = 2 if close >= 10 else 4                                   # cheap prices (some commodities, penny stocks) keep 4 decimals
             def px(col):
                 v = row[col]
-                return round(float(v), 2) if v == v else round(close, 2)     # v == v is False for NaN
+                return round(float(v), dp) if v == v else round(close, dp)   # v == v is False for NaN
             vol = row["Volume"]
             result.append({
                 "date":   str(row[tcol])[:16] if intraday else str(row[tcol])[:10],
                 "open":   px("Open"),
                 "high":   px("High"),
                 "low":    px("Low"),
-                "close":  round(close, 2),
+                "close":  round(close, dp),
                 "volume": int(vol) if vol == vol else 0,
             })
         return result
