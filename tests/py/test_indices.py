@@ -220,6 +220,22 @@ class ThePage(unittest.TestCase):
         self.assertNotIn("charts['iv-chart']", self.html)
         self.assertIn("const {bars,from,intraday}=await pxBars(sym,per);", self.html)
 
+    def test_sector_tiles_list_their_stocks_under_the_heatmap(self):
+        market = self.html[self.html.index('id="page-market"'):self.html.index('id="page-ipos"')]
+        self.assertLess(market.index('id="heatmap-wrap"'), market.index('<div class="sec-list" id="sec-list" hidden></div>'))
+        self.assertIn("wrap.innerHTML=tiles('openSectorList');", self.html)
+        self.assertIn('data-sec="${escapeHtml(s.sector)}" role="button" tabindex="0"', self.html)   # the sector name is never pasted into code
+        self.assertIn("rows=await api('/api/stocks?sector='+encodeURIComponent(name)+'&limit=1000');", self.html)
+
+    def test_no_tradingview_logo_or_text_under_charts_credit_on_about_us(self):
+        self.assertNotIn('pxc-credit', self.html)
+        self.assertIn('attributionLogo: false', self.html)
+        self.assertNotIn('attributionLogo: !o.nologo', self.html)
+        with open(os.path.join(_path.ROOT, 'settings.html'), encoding='utf-8') as f:
+            settings = f.read()
+        about = settings[settings.index('id="sec-about"'):]
+        self.assertIn('Price charts by <a href="https://www.tradingview.com/"', about)
+
     def test_commodity_cards_open_their_own_window(self):
         self.assertIn('<div class="fsm cmm" id="cmm" role="dialog"', self.html)
         self.assertLess(self.html.index('id="cmm"'), self.html.index('id="fsm"'))         # the stock window opens on top of it

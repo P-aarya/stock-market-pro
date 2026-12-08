@@ -8,7 +8,7 @@ function env(handler, { ticker = 'NVDA' } = {}) {
   const page = new FakePage(IDS); page.el('period-c'); page.el('pred-wrap').style.display = '';
   const requests = [], charts = {}; const quick = ['YTD', '1Y', '3Y', '5Y', '10Y', 'MAX'].map(k => { const b = new page.El('button'); b.dataset.quick = k; b.classList = { s: new Set(), add() {}, remove() {}, toggle(c, on) { on ? this.s.add(c) : this.s.delete(c); } }; return b; });
   const doc = { ...page.document, querySelectorAll: () => quick };
-  const ctx = { console, Date, Number, String, Array, Object, JSON, Math, encodeURIComponent, charts, curTick: ticker, API: '', document: doc, Chart: function (c, cfg) { this.cfg = cfg; }, dc: id => { delete charts[id]; },
+  const ctx = { console, Date, Number, String, Array, Object, JSON, Math, encodeURIComponent, charts, curTick: ticker, API: '', document: doc, Chart: function (c, cfg) { this.cfg = cfg; }, ClassicChart: function (c, cfg) { this.cfg = cfg; }, dc: id => { delete charts[id]; },
     can: () => true, signedOut: () => false, apiMessage: (d) => (d && d.message) || 'Something went wrong. Please try again.',
     fetch: async (url) => { requests.push(url); return handler(url, requests.length); } };
   vm.createContext(ctx); vm.runInContext(SHARED + FORMATTERS + code, ctx);

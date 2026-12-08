@@ -8,7 +8,7 @@ const IDS = ['peer-body', 'peer-chips', 'peer-note', 'peer-reset', 'peer-search'
 function env(handler) {
   const page = new FakePage(IDS); const calls = [], charts = {}; const state = { fetches: [] };
   const ctx = { console, Date, Number, String, Array, Object, JSON, Math, isFinite, encodeURIComponent, setTimeout, clearTimeout, curTick: 'AAPL', API: '', charts, C: ['#1', '#2', '#3', '#4', '#5', '#6'],
-    document: page.document, Chart: function (c, cfg) { this.cfg = cfg; }, dc: id => { delete charts[id]; }, signedOut: () => false,
+    document: page.document, Chart: function (c, cfg) { this.cfg = cfg; }, ClassicChart: function (c, cfg) { this.cfg = cfg; }, dc: id => { delete charts[id]; }, signedOut: () => false,
     apiMessage: (d) => (d && d.message) || 'Something went wrong. Please try again.',
     api: async url => { calls.push(url); return handler(url, calls.length); },
     fetch: async (url) => { state.fetches.push(url); return handler(url, state.fetches.length, true); } };
