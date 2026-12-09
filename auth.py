@@ -1144,6 +1144,8 @@ EVENT_KINDS = {
     "account_restored": "Account restored",
     "account_purged": "Account removed for good",
     "learn_changed": "Learn tab changed",
+    "stock_added": "Added a requested stock",
+    "stock_declined": "Decided not to add a requested stock",
     "email_change_sent": "Asked to change their email",
     "email_changed": "Email changed",
 }

@@ -72,6 +72,7 @@ textarea{min-height:120px;resize:vertical;line-height:1.5}
 /* Statuses and roles: plain coloured text, normal weight (no box, background or capitals) */
 .badge{display:inline-block;font-size:12px;font-weight:500;white-space:nowrap}
 .s-open{color:var(--yellow)}.s-in_progress{color:var(--cyan)}.s-resolved{color:var(--green)}
+.sr-row{cursor:default}.sr-row:hover{background:none}.sr-no{color:var(--t3)}
 .b-admin{color:var(--blue)}
 .b-user{color:var(--t2)}
 
@@ -199,6 +200,7 @@ h1,h2,h3,th,.subhead{font-weight:700!important;}
     <button class="sec-btn" type="button" data-sec="notifications" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>Notifications</button>
     <button class="sec-btn" type="button" data-sec="security" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Security</button>
     <button class="sec-btn" type="button" data-sec="help" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 4.9.7c0 1.7-2.4 2.2-2.4 3.8"/><line x1="12" y1="17" x2="12" y2="17.01"/></svg>Help Desk<span class="dot" id="help-dot"></span></button>
+    <button class="sec-btn" type="button" data-sec="requests" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>Stock requests</button>
     <button class="sec-btn" type="button" data-sec="data" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Your data</button>
     <button class="sec-btn" type="button" data-sec="faq" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>FAQ</button>
     <button class="sec-btn" type="button" data-sec="about" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>About us</button>
@@ -347,6 +349,14 @@ h1,h2,h3,th,.subhead{font-weight:700!important;}
         </div>
       </div>
     </section>
+    <!-- STOCK REQUESTS -->
+    <section class="section" id="sec-requests" aria-label="My stock requests">
+      <div class="card">
+        <h2>My stock requests</h2>
+        <p class="lead">Stocks you looked for that weren't on Aymetrix yet. Our team checks each one and adds those that have enough price history, news and financial results for every part of the dashboard. You get a notification in the bell when one is added; it isn't added to your Watchlist. You can ask for up to 3 new stocks a day: search for it in the dashboard's search bar and press Enter.</p>
+        <div class="tickets" id="sr-list" aria-live="polite"><div class="empty">Loading…</div></div>
+      </div>
+    </section>
     <!-- YOUR DATA -->
     <section class="section" id="sec-data" aria-label="Your data">
       <div class="card">
@@ -377,6 +387,7 @@ h1,h2,h3,th,.subhead{font-weight:700!important;}
       <details><summary>How do I change my password or email?</summary><div class="ans"><p>Your password is under <a href="#security">Security</a>. Your email is on the <a href="#account">Account</a> page, under Email, with a Change email button. If you forgot your password, use "Forgot password?" on the sign-in page.</p></div></details>
       <details><summary>Who can see the details I have given?</summary><div class="ans"><p>Only you and our administrators.</p></div></details>
       <details><summary>How do I download my data?</summary><div class="ans"><p>Open <a href="#data">Your data</a> and press the download button. You get an Excel file of your portfolio and transactions.</p></div></details>
+      <details><summary>A stock I want isn't on Aymetrix. Can I ask for it?</summary><div class="ans"><p>Yes. Search for it by ticker or company name in the dashboard's search bar and press Enter. We find the stock, check that it has enough price history, news and financial results, and our team adds the ones that pass. You get a notification in the bell when it's added. You can ask for up to 3 new stocks a day, and see them under <a href="#requests">Stock requests</a>.</p></div></details>
       <details><summary>What do the notifications cover?</summary><div class="ans"><p>The bell on the dashboard tells you when a price alert is reached, and about important market news, economic events and Help Desk replies. Choose what you get under <a href="#notifications">Notifications</a>.</p></div></details>
       <details><summary>How do I delete my account?</summary><div class="ans"><p>Open the account icon at the top right of the dashboard, choose Profile and plan, then Delete my account, and enter your password.</p><p>You have 30 days to change your mind: sign in again within 30 days and you can restore it.</p></div></details>
       </div>
@@ -467,13 +478,14 @@ let routed = false;
 function route(){
   const h = (location.hash || '#account').slice(1);
   const m = h.match(/^ticket-(\d+)$/);
-  const sec = m ? 'help' : (['account', 'notifications', 'security', 'help', 'data', 'faq', 'about'].includes(h) ? h : 'account');
+  const sec = m ? 'help' : (['account', 'notifications', 'security', 'help', 'requests', 'data', 'faq', 'about'].includes(h) ? h : 'account');
   document.querySelectorAll('.section').forEach(s => s.classList.toggle('on', s.id === 'sec-' + sec));
   document.querySelectorAll('.sec-btn').forEach(b => { const on = b.dataset.sec === sec; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); if(on && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
   document.getElementById('help-list').hidden = !!m;
   document.getElementById('help-ticket').hidden = !m;
   if(m) openTicket(Number(m[1]));
   else if(sec === 'help' && routed) loadTickets();         // the first time, the list is already loading
+  if(sec === 'requests') loadStockRequests();
   routed = true;
 }
 
@@ -695,6 +707,23 @@ async function changePassword(ev){
     setMsg('pw-msg', d.message || 'Password changed.', 'ok');
   } catch(e){ setMsg('pw-msg', e.message, 'err'); }
   finally { btn.disabled = false; }
+}
+
+// ── my stock requests ──
+function stockRequestRow(r){
+  const when = new Date(r.at * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const state = r.state === 'added' ? `<a class="badge s-in_progress" href="/?stock=${encodeURIComponent(r.ticker)}">Added · open it</a>`
+              : `<span class="badge ${r.state === 'declined' ? 'sr-no' : 's-open'}">${escapeHtml(r.label)}</span>`;
+  return `<div class="tk sr-row"><span class="sub">${escapeHtml(r.ticker)} · ${escapeHtml(r.company_name)}</span><span>${state}</span>
+    <span class="meta">${r.how === 'requested' ? 'Requested' : 'Searched'} ${escapeHtml(when)}</span></div>`;
+}
+async function loadStockRequests(){
+  const el = document.getElementById('sr-list');
+  try {
+    const d = await call('/api/stock-requests/mine');
+    el.innerHTML = d.requests.length ? d.requests.map(stockRequestRow).join('')
+      : '<div class="empty">No requests yet. Search for a stock on the dashboard; if it isn\'t on Aymetrix, press Enter to ask for it.</div>';
+  } catch(e){ el.innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; }
 }
 
 // ── help desk ──

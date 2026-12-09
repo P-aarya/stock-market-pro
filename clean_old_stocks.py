@@ -137,8 +137,10 @@ def main(argv):
     conn = get_db()
     cur = conn.cursor()
     present = tables_present(cur)
-    tracked = set(tickers.ALL_TICKERS)
-    old = old_stocks(cur, tickers.ALL_TICKERS)
+    import stock_requests
+    tracked_list = list(dict.fromkeys(list(tickers.ALL_TICKERS) + stock_requests.added_tickers(cur)))   # + stocks added from requests
+    tracked = set(tracked_list)
+    old = old_stocks(cur, tracked_list)
     held = held_by_users(cur, present, old)
     moves = {t: renamed_to(t, tracked) for t in held if renamed_to(t, tracked)}
     left = []

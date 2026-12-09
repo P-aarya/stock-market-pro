@@ -134,8 +134,17 @@ def pick_tickers(conn):
         cur.execute("SELECT ticker FROM stocks_earnings WHERE next_earnings_date IS NOT NULL")
         have = {r[0] for r in cur.fetchall()}
         cur.close()
-        return [t for t in ALL_TICKERS if t not in have and "=F" not in t]
-    return list(ALL_TICKERS)
+        return [t for t in _tracked(conn) if t not in have and "=F" not in t]
+    return _tracked(conn)
+
+
+def _tracked(conn):
+    """tickers.py plus the stocks administrators added from people's requests (stock_requests.py)."""
+    import stock_requests
+    cur = conn.cursor()
+    extra = stock_requests.added_tickers(cur)
+    cur.close()
+    return list(dict.fromkeys(list(ALL_TICKERS) + extra))
 
 
 def main():

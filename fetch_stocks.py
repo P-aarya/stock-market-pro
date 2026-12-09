@@ -647,9 +647,19 @@ def pick_tickers(conn):
         have_gaps = {r[0] for r in cur.fetchall()}
         cur.execute("SELECT ticker FROM stocks_live")
         in_db = {r[0] for r in cur.fetchall()}
+        tracked = _tracked(cur)
         cur.close()
-        return [t for t in ALL_TICKERS if t in have_gaps or t not in in_db]
-    return list(ALL_TICKERS)
+        return [t for t in tracked if t in have_gaps or t not in in_db]
+    cur = conn.cursor()
+    tracked = _tracked(cur)
+    cur.close()
+    return tracked
+
+
+def _tracked(cur):
+    """tickers.py plus the stocks administrators added from people's requests (stock_requests.py)."""
+    import stock_requests
+    return list(dict.fromkeys(list(ALL_TICKERS) + stock_requests.added_tickers(cur)))
 
 
 # ─────────────────────────────────────────

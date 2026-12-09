@@ -138,11 +138,12 @@ function plan({ features, locks = {}, name = 'Basic', tagged = [], hidden = [] }
     });
   });
 
-  await t('alerts and notifications run on every plan, the Help Desk poll only where tickets can be raised, and Bounty will not open without AI interaction', () => {
+  await t('alerts and notifications run on every plan, the bell poll too (faster where tickets can be raised), and Bounty will not open without AI interaction', () => {
     const timers = between('ntRenderBell();', '// ─── QUARTERLY RESULTS');
-    const guard = timers.indexOf("if(can('raise_ticket')){");
-    assert(guard > 0 && timers.lastIndexOf('ntPollSupport') > guard, 'the Help Desk poll sits inside the Basic check');
-    const others = timers.slice(0, guard);                                              // everything before it: not tied to any plan
+    assert(!/if\(can\(/.test(timers), 'no timer is switched off by the plan');
+    assert(/NT_SUPPORT_EVERY = \(can\('raise_ticket'\) \? 20 : 60\) \* 1000/.test(timers), 'the bell poll is quicker with the Help Desk');
+    assert(/setInterval\(\(\) => \{ if\(!document\.hidden\) ntPollSupport\(\); \}, NT_SUPPORT_EVERY\)/.test(timers), 'the bell poll runs on every plan');
+    const others = timers.slice(0, timers.indexOf('NT_SUPPORT_EVERY'));
     assert(!/can\(/.test(others), 'the alert, news and reminder timers are not tied to a plan');
     for (const timer of ['checkAlertsForNotifications', 'ntPollFeed', 'ntEventReminders']) assert(others.includes(timer), timer);
     const bounty = between('function toggleBounty(){', 'bountyOpen = !bountyOpen;');

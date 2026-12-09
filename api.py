@@ -3324,6 +3324,103 @@ def clear_recent_stocks(user_id: int = Depends(require_fetch)):
     return _account_call(lambda: {"status": "success", "tickers": auth.clear_recent_stocks(user_id)})
 
 
+# ── Stock requests: stocks people want that aren't on Aymetrix yet (stock_requests.py) ──
+import stock_requests  # noqa: E402
+
+
+def _requests_call(fn):
+    try:
+        return fn()
+    except stock_requests.RequestError as e:
+        return agent_error(e.status, e.message)
+    except Exception:
+        log.exception("Stock request action failed")
+        return agent_error(500, "Something went wrong. Please try again.")
+
+
+def _stock_added(ticker):
+    """A requested stock was just added: forget the copies of the stock list kept in memory, so search, Home and the
+    Market tab show it at once instead of within a minute."""
+    with _directory_lock:
+        _directory_cache.update(at=0.0, rows=_directory_cache["rows"])
+    with _shared_lock:
+        _shared.clear()
+
+
+if _stock_added not in stock_requests.after_add:
+    stock_requests.after_add.append(_stock_added)
+
+
+class StockSearchBody(BaseModel):
+    q: str = Field(default="", max_length=200)
+
+
+class StockRequestBody(BaseModel):
+    ticker: str = Field(default="", max_length=20)
+
+
+class StockAddBody(BaseModel):
+    sector: str = Field(default="", max_length=60)
+
+
+@app.post("/api/stock-requests/search")
+def stock_request_search(request: Request, body: StockSearchBody, user_id: int = Depends(require_fetch)):
+    """Enter pressed on a search that found nothing on Aymetrix: find the real stock, note the interest, start its checks."""
+    admin = bool(getattr(request.state, "is_admin", False))
+    def work():
+        out = stock_requests.search(user_id, body.q, is_admin=admin)
+        return {"status": "success", "result": out.pop("status"), **out}
+    return _requests_call(work)
+
+
+@app.post("/api/stock-requests")
+def stock_request_create(request: Request, body: StockRequestBody, user_id: int = Depends(require_fetch)):
+    """The Request button under a stock that isn't on Aymetrix yet."""
+    admin = bool(getattr(request.state, "is_admin", False))
+    def work():
+        out = stock_requests.request(user_id, body.ticker, is_admin=admin)
+        return {"status": "success", "result": out.pop("status"), **out}
+    return _requests_call(work)
+
+
+@app.get("/api/stock-requests/mine")
+def stock_requests_mine(user_id: int = Depends(current_user_id)):
+    """Settings → My stock requests."""
+    return _requests_call(lambda: {"status": "success", "requests": stock_requests.mine(user_id),
+                                   "daily_limit": stock_requests.DAILY_LIMIT})
+
+
+@app.get("/api/admin/stock-requests")
+def admin_stock_requests(admin_id: int = Depends(require_admin)):
+    return _requests_call(lambda: {"status": "success", **stock_requests.admin_list()})   # its "status" fields are per row
+
+
+@app.post("/api/admin/stock-requests/{ticker}/add")
+def admin_stock_request_add(ticker: str, body: StockAddBody, admin_id: int = Depends(require_admin_action)):
+    def work():
+        out = stock_requests.admin_add(admin_id, ticker, body.sector)
+        auth.log_event("stock_added", None, admin_id, f"{out['ticker']} ({body.sector})")
+        return {"status": "success", **out, "message": f"Adding {out['ticker']}. It takes about a minute; everyone who asked for it gets a notification."}
+    return _requests_call(work)
+
+
+@app.post("/api/admin/stock-requests/{ticker}/decline")
+def admin_stock_request_decline(ticker: str, admin_id: int = Depends(require_admin_action)):
+    def work():
+        out = stock_requests.admin_decline(admin_id, ticker)
+        auth.log_event("stock_declined", None, admin_id, out["ticker"])
+        return {"status": "success", **out, "message": f"{out['ticker']} won't be added."}
+    return _requests_call(work)
+
+
+@app.post("/api/admin/stock-requests/{ticker}/recheck")
+def admin_stock_request_recheck(ticker: str, admin_id: int = Depends(require_admin_action)):
+    def work():
+        out = stock_requests.admin_recheck(admin_id, ticker)
+        return {"status": "success", **out, "message": f"Checking {out['ticker']} again. It takes about half a minute."}
+    return _requests_call(work)
+
+
 _email_changes = auth.RateLimiter(5, 3600)          # new-email confirmation links per account in an hour
 
 

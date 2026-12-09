@@ -22,7 +22,7 @@ def section(name):
 
 class TheSidebar(unittest.TestCase):
     def test_faq_and_about_us_are_the_last_two_buttons_and_every_button_has_its_section(self):
-        self.assertEqual(BUTTONS, ["account", "notifications", "security", "help", "data", "faq", "about"])
+        self.assertEqual(BUTTONS, ["account", "notifications", "security", "help", "requests", "data", "faq", "about"])
         self.assertEqual(SECTIONS, BUTTONS)
         for name, label in (("faq", "FAQ"), ("about", "About us")):
             self.assertRegex(PAGE, rf'data-sec="{name}" role="tab"><svg[^>]*>.*?</svg>{label}</button>')

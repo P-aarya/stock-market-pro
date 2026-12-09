@@ -225,6 +225,11 @@ _RULES = [
     ("POST", r"/api/account/(email|password)", NO_FEATURE),
     ("*",    r"/api/admin/.*", NO_FEATURE),                    # these also demand an administrator, checked separately
     ("GET",  r"/api/public/stocks", _INITIAL),
+    # the bell's messages for this account (Help Desk replies, a requested stock that was added): every account has a bell
+    ("GET",  r"/api/support/updates", NO_FEATURE), ("POST", r"/api/support/updates/seen", NO_FEATURE),
+    # asking for a stock that isn't on Aymetrix yet (from the search bar), and seeing your own requests in Settings
+    ("POST", r"/api/stock-requests(/search)?", _INITIAL),
+    ("GET",  r"/api/stock-requests/mine", NO_FEATURE),
     # the parts the plan table puts on a plan of their own
     ("GET",  r"/api/support/(tickets(/[^/]+)?|updates)", "raise_ticket"),                   # the Help Desk
     ("POST", r"/api/support/(tickets(/[^/]+/messages)?|updates/seen)", "raise_ticket"),

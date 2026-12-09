@@ -168,7 +168,11 @@ class EveryRouteIsClassified(unittest.TestCase):
             ("POST", "/api/portfolio/add"): "portfolio_mgt", ("POST", "/api/transactions"): "portfolio_mgt", ("PUT", "/api/transactions/3"): "portfolio_mgt",
             ("DELETE", "/api/transactions/3"): "portfolio_mgt", ("POST", "/api/transactions/add"): "portfolio_mgt",
             ("GET", "/api/support/tickets"): "raise_ticket", ("GET", "/api/support/tickets/7"): "raise_ticket", ("POST", "/api/support/tickets"): "raise_ticket",
-            ("POST", "/api/support/tickets/7/messages"): "raise_ticket", ("GET", "/api/support/updates"): "raise_ticket", ("POST", "/api/support/updates/seen"): "raise_ticket",
+            ("POST", "/api/support/tickets/7/messages"): "raise_ticket",
+            # the bell is every account's: it also tells people a stock they asked for was added
+            ("GET", "/api/support/updates"): tiers.NO_FEATURE, ("POST", "/api/support/updates/seen"): tiers.NO_FEATURE,
+            ("POST", "/api/stock-requests/search"): I, ("POST", "/api/stock-requests"): I, ("GET", "/api/stock-requests/mine"): tiers.NO_FEATURE,
+            ("GET", "/api/admin/stock-requests"): tiers.NO_FEATURE, ("POST", "/api/admin/stock-requests/LCID/add"): tiers.NO_FEATURE,
             # Pro: prediction, the AI finder, peer comparison
             ("GET", "/api/ai-predictions"): "stock_prediction", ("GET", "/api/ai-predictions/AAPL"): "stock_prediction", ("GET", "/api/predictions/top"): "stock_prediction",
             ("GET", "/api/predictions/accuracy"): "stock_prediction", ("GET", "/api/market/signals"): "stock_prediction",
@@ -193,7 +197,7 @@ class EveryRouteIsClassified(unittest.TestCase):
 
     def test_every_one_of_aaryas_second_round_routes_is_classified_and_only_the_ones_the_owner_assigned_need_a_paid_plan(self):
         assigned = {"/api/learn": "learn", "/api/support/tickets": "raise_ticket", "/api/support/tickets/{ticket_id}": "raise_ticket",
-                    "/api/support/updates": "raise_ticket", "/api/support/tickets/{ticket_id}/messages": "raise_ticket", "/api/support/updates/seen": "raise_ticket",
+                    "/api/support/tickets/{ticket_id}/messages": "raise_ticket",
                     "/api/stocks/{ticker}/insiders": "insider_dealings", "/api/stocks/{ticker}/filings": "filings", "/api/stocks/{ticker}/filings/download": "filings",
                     "/api/market/index/{key}": "market"}                  # an index opens on the Market tab, so it comes with that tab
         assigned.update({path: "personal_finance" for path in (                      # the owner put Your personal finance on Deluxe and up

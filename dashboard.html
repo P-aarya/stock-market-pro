@@ -5991,7 +5991,7 @@ async function loadPrediction(){
   const d=await api('/api/ai-predictions/'+curTick);
 
   if(!d||!d.target_1m){
-    document.getElementById('pred-wrap').innerHTML='<div class="empty">No prediction available for '+curTick+' yet.</div>';
+    document.getElementById('pred-wrap').innerHTML='<div class="empty">No prediction available for '+curTick+' yet. A newly added stock gets its first forecast with the weekly update on Monday.</div>';
     return;
   }
 
@@ -6731,7 +6731,7 @@ function stockSuggest(inputId, opts){
         const list = [...local, ...rankStocks(q.text, 10).filter(x => fits(x, q.text))].slice(0, opts.max || 10);
         if(list.length){ part = q; show(list); return list; }
       }
-      if(loud) note('No stocks match "' + qs[0].text + '"'); else close();
+      if(loud) note('No stocks match "' + qs[0].text + '"' + (opts.onNoMatch ? ' on Aymetrix. Press Enter to look for it.' : '')); else close();
       return [];
     }
     if(loud) note('Searching...');
@@ -6748,7 +6748,7 @@ function stockSuggest(inputId, opts){
       const list = [...local, ...(Array.isArray(data) ? data : []).filter(x=>x && x.ticker && fits(x, q.text))].slice(0, opts.max || 10);
       if(list.length){ part = q; show(list); return list; }
     }
-    if(loud) note(failed ? "Search isn't available right now. Please try again." : 'No stocks match "'+qs[0].text+'"');
+    if(loud) note(failed ? "Search isn't available right now. Please try again." : 'No stocks match "'+qs[0].text+'"' + (opts.onNoMatch ? ' on Aymetrix. Press Enter to look for it.' : ''));
     else close();
     return [];
   };
@@ -6765,6 +6765,7 @@ function stockSuggest(inputId, opts){
       if(opts.mode === 'whole'){                                    // Enter searches straight away and opens the best match
         const list = await lookup(true);
         if(list.length){ active = 0; pick(0); }
+        else if(opts.onNoMatch){ const t = (getInput()?.value || '').trim(); if(t) opts.onNoMatch(t); }
         return;
       }
       close(); seq++;
@@ -6775,7 +6776,9 @@ function stockSuggest(inputId, opts){
   document.addEventListener('keydown', e => { if(e.target && e.target.id === inputId) onKey(e); }, true);
   document.addEventListener('mousedown', e => {
     const el = e.target.closest && e.target.closest('#'+inputId+'-sug .ssug-item');
-    if(el){ e.preventDefault(); pick(Number(el.dataset.i)); }
+    if(el){ e.preventDefault(); pick(Number(el.dataset.i)); return; }
+    const act = e.target.closest && e.target.closest('#'+inputId+'-sug [data-sr]');
+    if(act){ e.preventDefault(); if(opts.onAction) opts.onAction(act.dataset.sr, act.dataset.t); }
   }, true);
   document.addEventListener('focusout', e => { if(e.target && e.target.id === inputId) setTimeout(close, 150); }, true);
   document.addEventListener('focusin', e => { if(e.target && e.target.id === inputId && !e.target.readOnly && e.target.value.trim()){ clearTimeout(timer); timer = setTimeout(()=>lookup(false), 50); } }, true);
@@ -6788,11 +6791,77 @@ function initStockSuggest(){
   mktSuggest = stockSuggest('mkt-search', { mode:'whole', max:10, clearBtn:'mkt-search-x',
     extra: q => onCommoditiesPage() ? commodityMatches(q) : [],   // on the Commodities tab, commodities come first
     onPick: s => s._com ? showCommodity(s) : openFS(s.ticker),
+    onNoMatch: q => stockRequestSearch(q),                          // not on Aymetrix: find the real stock, offer Request
+    onAction: (what, t) => what === 'request' ? stockRequestSend(t) : what === 'open' ? srOpen(t) : what === 'settings' ? (location.href = '/settings#requests') : null,
     onEnter: () => {} });
   aiSuggest = stockSuggest('ai-query', { mode:'token', clearBtn:'ai-query-x', onEnter: () => runAI() });
   pfSuggest = stockSuggest('pf-tickers', { mode:'list', clearBtn:'pf-tickers-x', onEnter: () => runPfReview('list') });
   // the "Stock" box when adding a transaction: type a ticker or a company name, pick from the list
   txSuggest = stockSuggest('tx-tick', { mode:'field', max:8, onEnter: () => {} });
+}
+// ─── Stocks that aren't on Aymetrix yet ───
+// Enter on a search that found nothing asks the server to find the real stock (by ticker or by name: "lucid motors" finds LCID).
+// The server notes that this person is interested and starts checking the stock at once; the person can also Request it.
+// Each person can start 3 new stocks a day. Nothing is added to the Watchlist.
+let srSeq = 0;
+const srEsc = t => escapeHtml(String(t ?? ''));
+function srBox(){ return document.getElementById('mkt-search-sug'); }
+function srShow(html){ const b = srBox(); if(!b) return; b.innerHTML = '<div class="sr">' + html + '</div>'; b.classList.add('show'); }
+function srOpen(t){ const b = srBox(); if(b){ b.classList.remove('show'); b.innerHTML = ''; } const i = document.getElementById('mkt-search'); if(i) i.value = ''; mktSuggest?.syncX?.(); openFS(t); }
+function srLine(s, requested){
+  return `<div class="sr-opt"><div class="sr-who"><span class="sr-t">${srEsc(s.ticker)}</span><span class="sr-n">${srEsc(s.name)}</span><span class="sr-x">${srEsc(s.exchange)}</span></div>`
+    + (requested ? '<span class="sr-done">✓ Requested</span>' : `<button type="button" class="sr-btn" data-sr="request" data-t="${srEsc(s.ticker)}">Request ${srEsc(s.ticker)}</button>`) + '</div>';
+}
+function srLimitText(d){
+  const h = Math.max(1, Number(d.wait_hours) || 1);
+  return `You've used your 3 new stocks for today. You can ask for more in about ${h} hour${h === 1 ? '' : 's'}.`;
+}
+function srLeft(d){ return d.left == null ? '' : `<div class="sr-lim">${Number(d.left)} of 3 new stocks left today</div>`; }
+async function srPost(path, body){
+  const r = await fetch(API + path, {method:'POST', headers:{'Content-Type':'application/json','X-Requested-With':'fetch'}, body: JSON.stringify(body)});
+  if(typeof signedOut === 'function' && signedOut(r)) return null;
+  let d = null; try { d = await r.json(); } catch(e){}
+  if(!r.ok) throw new Error((d && d.message) || "Couldn't reach Aymetrix. Please try again.");
+  return d;
+}
+let srLast = null;                                   // the last answer, so a Request can redraw it
+async function stockRequestSearch(q){
+  const my = ++srSeq;
+  srShow(`<div class="sr-msg">Looking for "${srEsc(q)}"…</div>`);
+  let d;
+  try { d = await srPost('/api/stock-requests/search', {q}); }
+  catch(e){ if(my === srSeq) srShow(`<div class="sr-msg">${srEsc(e.message)}</div>`); return; }
+  if(my !== srSeq || !d || (document.getElementById('mkt-search')?.value || '').trim() !== q) return;
+  srLast = d; srRender(d);
+}
+function srRender(d){
+  const q = d.query || '';
+  if(d.result === 'have'){
+    srShow(`<div class="sr-msg">That's ${srEsc(d.stock.name)}, already on Aymetrix.</div><div class="sr-opt"><div class="sr-who"><span class="sr-t">${srEsc(d.stock.ticker)}</span><span class="sr-n">${srEsc(d.stock.name)}</span></div><button type="button" class="sr-btn" data-sr="open" data-t="${srEsc(d.stock.ticker)}">Open ${srEsc(d.stock.ticker)}</button></div>`);
+    return;
+  }
+  if(d.result === 'not_found'){ srShow(`<div class="sr-msg">No US-listed stock found for "${srEsc(q)}". Check the spelling or try the ticker.</div>`); return; }
+  if(d.result === 'unavailable'){ srShow(`<div class="sr-msg">We couldn't look for new stocks just now. Please try again in a minute.</div>`); return; }
+  const others = (d.others || []).map(s => srLine(s, false)).join('');
+  if(d.result === 'limit'){
+    srShow(`<div class="sr-msg">"${srEsc(q)}" isn't on Aymetrix yet. We found:</div>${srLine(d.stock, true).replace('<span class="sr-done">✓ Requested</span>', '')}<div class="sr-info">${srEsc(srLimitText(d))}</div>`);
+    return;
+  }
+  srShow(`<div class="sr-msg">"${srEsc(q)}" isn't on Aymetrix yet. We found:</div>${srLine(d.stock, d.requested)}`
+    + `<div class="sr-info">We've noted your interest and our team is reviewing it. You'll get a notification if it's added.</div>`
+    + (others ? `<div class="sr-msg sr-also">Not the one? Also found:</div>${others}` : '') + srLeft(d));
+}
+async function stockRequestSend(t){
+  const btn = srBox()?.querySelector(`[data-sr="request"][data-t="${CSS.escape(t)}"]`);
+  if(btn){ btn.disabled = true; btn.textContent = 'Sending…'; }
+  let d;
+  try { d = await srPost('/api/stock-requests', {ticker: t}); }
+  catch(e){ if(btn){ btn.disabled = false; btn.textContent = 'Request ' + t; } srShow((srBox()?.querySelector('.sr')?.innerHTML || '') + `<div class="sr-info sr-err">${srEsc(e.message)}</div>`); return; }
+  if(!d) return;
+  if(d.result === 'have'){ srOpen(t); return; }
+  if(d.result === 'limit'){ srShow(`<div class="sr-info">${srEsc(srLimitText(d))}</div>`); return; }
+  srShow(`<div class="sr-ok"><b>✓ Request sent for ${srEsc(t)}.</b><span>We'll notify you when it's added. See it in <button type="button" class="sr-link" data-sr="settings" data-t="">Settings → My stock requests</button>.</span></div>`
+    + (d.result === 'already' ? '' : srLeft(d)));
 }
 /** What was typed in a "Stock" box, as a ticker: a ticker we know, or the company whose name starts with the text. */
 function resolveTicker(raw){
@@ -8257,6 +8326,24 @@ html{scroll-padding-top:calc(var(--navh,62px) + var(--srchh,0px) + 10px);}   /* 
 .msearch .msearch-in:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(79,142,247,0.15);}
 .ssug{max-height:min(420px,60vh);overflow-y:auto;}
 .ssug-note{padding:10px 14px;font-size:12px;font-weight:600;color:var(--t3);}
+/* a stock that isn't on Aymetrix yet (stockRequestSearch) */
+.sr{padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:12px;}
+.sr-msg{color:var(--t3);}
+.sr-also{margin-top:2px;}
+.sr-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--b1);border-radius:9px;}
+.sr-who{display:flex;align-items:baseline;gap:8px;min-width:0;flex-wrap:wrap;}
+.sr-t{font-family:var(--mono);color:var(--t1);}
+.sr-n{color:var(--t2);min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.sr-x{color:var(--t3);font-size:11px;}
+.sr-btn{background:var(--blue);color:#fff;border:0;border-radius:8px;padding:6px 11px;font:600 12px var(--sans);cursor:pointer;white-space:nowrap;}
+.sr-btn:disabled{opacity:.6;cursor:wait;}
+.sr-done{color:var(--t2);white-space:nowrap;}
+.sr-info{padding:9px 10px;border-radius:9px;background:rgba(79,142,247,.07);border:1px solid rgba(79,142,247,.25);color:var(--t2);line-height:1.45;}
+.sr-err{border-color:var(--b2);background:var(--bg3);}
+.sr-ok{display:flex;flex-direction:column;gap:3px;padding:9px 10px;border-radius:9px;background:rgba(79,142,247,.07);border:1px solid rgba(79,142,247,.25);color:var(--t2);line-height:1.45;}
+.sr-ok b{color:var(--t1);}
+.sr-lim{color:var(--t3);font-size:11px;}
+.sr-link{background:none;border:0;padding:0;color:var(--cyan);font:inherit;cursor:pointer;text-decoration:underline;}
 .ssug-kind{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--t3);border:1px solid var(--b2);border-radius:4px;padding:1px 5px;white-space:nowrap;}
 .msearch-ico{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--t3);pointer-events:none;}
 .msearch .msearch-in{padding:10px 40px;font-size:13px;}
@@ -8987,7 +9074,11 @@ async function ntPollSupport(){
     try { const r = await fetch(`${API}/api/support/updates`); if(!r.ok) return; d = await r.json(); } catch(e){ return; }
     const ups = (d && d.updates) || [];
     if(!ups.length) return;
-    ups.forEach(u => ntNotify('support', u.title, u.body || '', {type:'page', url: u.link || '/settings#help'}, {tag:'support-'+u.id}));
+    ups.forEach(u => {
+      const added = u.kind === 'stock' && /^\/\?stock=([A-Z0-9.\-]{1,12})$/.exec(u.link || '');   // a stock you asked for is now on Aymetrix
+      if(added){ ntNotify('stock', u.title, u.body || '', {type:'stock', ticker: added[1]}, {tag:'stock-'+u.id}); loadStockDirectory(); }   // search finds it at once
+      else ntNotify('support', u.title, u.body || '', {type:'page', url: u.link || '/settings#help'}, {tag:'support-'+u.id});
+    });
     try {
       await fetch(`${API}/api/support/updates/seen`, {method:'POST', headers:{'Content-Type':'application/json','X-Requested-With':'fetch'}, body: JSON.stringify({ids: ups.map(u => u.id)})});
     } catch(e){}
@@ -9099,11 +9190,12 @@ setInterval(checkAlertsForNotifications, 60 * 1000);    // price alerts: every m
 setTimeout(ntPollFeed, 6000);
 setInterval(ntPollFeed, 5 * 60 * 1000);                   // news + economic events: every 5 minutes
 setInterval(ntEventReminders, 60 * 1000);                 // 15-minute release reminders
-if(can('raise_ticket')){                                              // the Help Desk comes with Basic: other plans have no replies to wait for
-  setTimeout(ntPollSupport, 3000);
-  setInterval(() => { if(!document.hidden) ntPollSupport(); }, 20 * 1000);   // Help Desk replies: every 20 seconds ...
-  document.addEventListener('visibilitychange', () => { if(!document.hidden) ntPollSupport(); });   // ... and as soon as you come back to the tab
-}
+// The bell's own messages: Help Desk replies (Basic and up) and "a stock you asked for is now on Aymetrix" (every plan).
+// Where tickets can be raised, every 20 seconds; otherwise only stock news can arrive, so once a minute is plenty.
+const NT_SUPPORT_EVERY = (can('raise_ticket') ? 20 : 60) * 1000;
+setTimeout(ntPollSupport, 3000);
+setInterval(() => { if(!document.hidden) ntPollSupport(); }, NT_SUPPORT_EVERY);
+document.addEventListener('visibilitychange', () => { if(!document.hidden) ntPollSupport(); });   // ... and as soon as you come back to the tab
 
 // ─── QUARTERLY RESULTS ─────────────────────────────────────
 /** Earnings tab: the next results date, or the last one with "next not announced yet" when it has passed. */
@@ -10075,6 +10167,12 @@ document.addEventListener('DOMContentLoaded',()=>{try{
   const q=new URLSearchParams(location.search),kind=q.get('billing');if(!kind)return;
   q.delete('billing');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q.toString():'')+location.hash);
   profileReturned(kind);
+}catch(e){}});
+// Settings → My stock requests links to /?stock=LCID for a stock that was added: open it.
+document.addEventListener('DOMContentLoaded',()=>{try{
+  const q=new URLSearchParams(location.search),t=String(q.get('stock')||'').toUpperCase();if(!t)return;
+  q.delete('stock');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q.toString():'')+location.hash);
+  if(/^[A-Z][A-Z0-9.\-]{0,11}$/.test(t))setTimeout(()=>openFS(t),600);
 }catch(e){}});
 </script>
 </body>
