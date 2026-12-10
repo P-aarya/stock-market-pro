@@ -419,15 +419,41 @@ def refresh_indicators(conn, history, log=print):
         then = year_ago(days, closes, today)
         change = round((float(price) / then - 1) * 100, 2) if then and _ok(price) and float(price) > 0 else None
         avgs.append((ind["avg_volume"], change, round(then, 4) if then else None, t))
-    for i in range(0, len(tech), 500):
-        cur.executemany(SAVE_TECH_SQL, tech[i:i + 500])
-        conn.commit()
-    for i in range(0, len(avgs), 500):
-        cur.executemany("UPDATE stocks_live SET avg_volume = COALESCE(%s, avg_volume), change_52w = %s, price_52w_ago = %s WHERE ticker = %s",
-                        avgs[i:i + 500])
-        conn.commit()
+    # stocks_live is also being written every minute by the price loop, so these are saved in small pieces, each its own
+    # commit, and a piece that clashes with the price loop ("deadlock" / "lock wait timeout") is tried again. One failed
+    # piece is reported and skipped; it never stops the other stocks (before, one clash lost the whole 52-week change).
+    lost = _save_in_pieces(conn, cur, YEAR_SQL, avgs) + _save_in_pieces(conn, cur, SAVE_TECH_SQL, tech)
     cur.close()
+    if lost:
+        log(f"  Indicators: {lost} stocks could not be saved this round (the database was busy); the next round tries again")
+    log(f"  Indicators: 52-week change saved for {sum(1 for r in avgs if r[1] is not None)} of {len(avgs)} stocks")
     return len(tech)
+
+
+YEAR_SQL = "UPDATE stocks_live SET avg_volume = COALESCE(%s, avg_volume), change_52w = %s, price_52w_ago = %s WHERE ticker = %s"
+BUSY_ERRORS = (1205, 1213)        # MySQL: lock wait timeout, deadlock
+
+
+def _save_in_pieces(conn, cur, sql, rows, size=100, tries=3, wait=2):
+    """Saves rows `size` at a time; returns how many could not be saved."""
+    lost = 0
+    for i in range(0, len(rows), size):
+        piece = rows[i:i + size]
+        for attempt in range(tries):
+            try:
+                cur.executemany(sql, piece)
+                conn.commit()
+                break
+            except Exception as e:                           # noqa: BLE001
+                try: conn.rollback()
+                except Exception: pass
+                if getattr(e, "errno", None) not in BUSY_ERRORS or attempt == tries - 1:
+                    if getattr(e, "errno", None) not in BUSY_ERRORS:
+                        raise                                # a real error (a missing column...): the round reports it
+                    lost += len(piece)
+                    break
+                time.sleep(wait * (attempt + 1))
+    return lost
 
 
 def due_for_download(history, now_utc=None):

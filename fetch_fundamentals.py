@@ -159,6 +159,7 @@ def fetch_one(ticker, quote, gate, cursor, conn):
         })
         conn.commit()
         save_live_bases(ticker, quote, info, cursor, conn)
+        save_analyst(ticker, quote, info, cursor, conn)
         return (True, "") if wrote else (False, "Yahoo sent nothing - old data kept")
     except Exception as e:
         try: conn.rollback()
@@ -185,6 +186,29 @@ def save_live_bases(ticker, quote, info, cursor, conn):
                            (ticker, float(rate), datetime.now()))
         conn.commit()
     except Exception:                                        # noqa: BLE001 - before the worker added its columns
+        try: conn.rollback()
+        except Exception: pass
+
+
+ANALYST_SQL = """INSERT INTO stocks_analyst (ticker, analyst_rating, target_price, num_analysts, upside_pct, last_updated)
+                  VALUES (%s, %s, %s, %s, %s, %s)
+                  ON DUPLICATE KEY UPDATE analyst_rating = VALUES(analyst_rating), target_price = VALUES(target_price),
+                  num_analysts = VALUES(num_analysts), upside_pct = VALUES(upside_pct), last_updated = VALUES(last_updated)"""
+
+
+def save_analyst(ticker, quote, info, cursor, conn):
+    """Yahoo's analyst rating, average price target and number of analysts, refreshed every weekday like the rest.
+    (Before, only the one-off fetch_missing_data.py wrote them, so they went weeks old.) The price worker then keeps
+    the upside % moving with the live price (live_numbers.py)."""
+    target, rating = info.get("targetMeanPrice"), info.get("recommendationKey")
+    if not target and not rating:
+        return                                               # Yahoo has no analysts for it: keep what we have
+    try:
+        price = quote.get("regularMarketPrice") or info.get("currentPrice")
+        upside = round((float(target) / float(price) - 1) * 100, 2) if target and price and float(price) > 0 else None
+        cursor.execute(ANALYST_SQL, (ticker, rating, target, info.get("numberOfAnalystOpinions"), upside, datetime.now()))
+        conn.commit()
+    except Exception:                                        # noqa: BLE001 - one stock's analysts never stop the rest
         try: conn.rollback()
         except Exception: pass
 

@@ -148,8 +148,8 @@ class FiftyTwoWeekChange(unittest.TestCase):
         conn = mock.Mock()
         cur = conn.cursor.return_value
         cur.fetchall.return_value = [("AAPL", 125.0, None)]
-        self.assertEqual(ln.refresh_indicators(conn, h), 1)
-        sql, rows = cur.executemany.call_args_list[-1][0]
+        self.assertEqual(ln.refresh_indicators(conn, h, log=lambda *_: None), 1)
+        sql, rows = cur.executemany.call_args_list[0][0]                  # the 52-week change is saved first
         self.assertIn("change_52w", sql)
         self.assertEqual(rows[0][1:], (25.0, 100.0, "AAPL"))
 
@@ -202,3 +202,33 @@ class SavedDuringTheDownload(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BusyDatabase(unittest.TestCase):
+    """The price loop writes stocks_live every minute; a clash with it must not lose the 52-week change."""
+
+    def _err(self, errno):
+        e = Exception("busy"); e.errno = errno
+        return e
+
+    def test_a_deadlock_is_tried_again(self):
+        cur, conn = mock.Mock(), mock.Mock()
+        cur.executemany.side_effect = [self._err(1213), None]
+        with mock.patch.object(ln.time, "sleep"):
+            lost = ln._save_in_pieces(conn, cur, "SQL", [(1,)] * 50)
+        self.assertEqual(lost, 0)
+        self.assertEqual(cur.executemany.call_count, 2)
+
+    def test_one_busy_piece_does_not_stop_the_others(self):
+        cur, conn = mock.Mock(), mock.Mock()
+        cur.executemany.side_effect = [self._err(1205)] * 3 + [None]
+        with mock.patch.object(ln.time, "sleep"):
+            lost = ln._save_in_pieces(conn, cur, "SQL", [(1,)] * 150)
+        self.assertEqual(lost, 100)
+        self.assertEqual(cur.executemany.call_count, 4)
+
+    def test_a_real_error_is_reported(self):
+        cur, conn = mock.Mock(), mock.Mock()
+        cur.executemany.side_effect = self._err(1054)          # unknown column
+        with self.assertRaises(Exception):
+            ln._save_in_pieces(conn, cur, "SQL", [(1,)])
