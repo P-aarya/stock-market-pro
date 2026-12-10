@@ -60,6 +60,19 @@ def clean_filters(filters) -> dict:
     return cleaned
 
 
+# Yahoo saves debt-to-equity as a percentage (198.6 means total debt is 1.986 times equity; 1.99 means 2% of equity). Everything
+# Aymetrix shows or hands to the AI uses the plain ratio, so it is divided by 100 when it leaves the database (and a filter
+# on it is multiplied by 100 before it reaches the database).
+DE_SCALE = 100
+
+
+def as_ratio(row):
+    """A result row with debt_to_equity as the plain ratio (0.02 = debt is 2% of equity)."""
+    if isinstance(row, dict) and isinstance(row.get("debt_to_equity"), (int, float)) and not isinstance(row.get("debt_to_equity"), bool):
+        row["debt_to_equity"] = round(row["debt_to_equity"] / DE_SCALE, 4)
+    return row
+
+
 def screen_stocks(filters: dict, limit: int = 30):
     filters = clean_filters(filters)
     conn = get_db_connection()
@@ -217,10 +230,10 @@ def screen_stocks(filters: dict, limit: int = 30):
     if "debt_to_equity" in filters:
         if "min" in filters["debt_to_equity"]:
             query += " AND f.debt_to_equity >= %s"
-            params.append(filters["debt_to_equity"]["min"])
+            params.append(float(filters["debt_to_equity"]["min"]) * DE_SCALE)
         if "max" in filters["debt_to_equity"]:
             query += " AND f.debt_to_equity <= %s"
-            params.append(filters["debt_to_equity"]["max"])
+            params.append(float(filters["debt_to_equity"]["max"]) * DE_SCALE)
 
     # Dividend Yield
     if "dividend_yield" in filters:
@@ -318,7 +331,7 @@ def screen_stocks(filters: dict, limit: int = 30):
     # No silent "broadening": if few stocks match, the caller gets exactly those and can say so.
 
     conn.close()
-    return results
+    return [as_ratio(r) for r in results]
 
 
 def get_trending_stocks(direction: str = "up", limit: int = 20):
@@ -388,7 +401,7 @@ def find_similar_stocks(ticker: str, limit: int = 10):
 
     results = cursor.fetchall()
     conn.close()
-    return results
+    return [as_ratio(r) for r in results]
 
 
 def get_stock_snapshot(ticker: str):
@@ -414,7 +427,7 @@ def get_stock_snapshot(ticker: str):
     """, (ticker,))
     result = cursor.fetchone()
     conn.close()
-    return result
+    return as_ratio(result) if result else result
 
 
 def get_top_movers(limit: int = 10):

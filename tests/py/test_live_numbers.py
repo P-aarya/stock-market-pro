@@ -134,3 +134,50 @@ class ThePriceWorker(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FiftyTwoWeekChange(unittest.TestCase):
+    def test_the_close_a_year_ago_is_the_last_trading_day_on_or_before_that_date(self):
+        days = [date(2025, 12, 8), date(2025, 12, 9), date(2025, 12, 11), date(2026, 6, 1), date(2026, 12, 9)]
+        closes = [100.0, 101.0, 102.0, 150.0, 180.0]
+        self.assertEqual(ln.year_ago(days, closes, date(2026, 12, 10)), 101.0)              # 2025-12-10 had no trading
+        self.assertEqual(ln.year_ago(days[2:], closes[2:], date(2026, 12, 10)), 102.0)       # history starts a day after
+        self.assertIsNone(ln.year_ago([date(2026, 6, 1)], [150.0], date(2026, 12, 10)))      # listed half a year ago
+
+    def test_it_is_saved_with_the_indicators(self):
+        h = ln.History()
+        today = datetime.now(ln.NEW_YORK).date()
+        days = [today - timedelta(days=400 - i * 2) for i in range(200)]
+        h.data = {"AAPL": (days, [100.0] * 200, [1e6] * 200)}
+        conn = mock.Mock()
+        cur = conn.cursor.return_value
+        cur.fetchall.return_value = [("AAPL", 125.0, None)]
+        self.assertEqual(ln.refresh_indicators(conn, h), 1)
+        sql, rows = cur.executemany.call_args_list[-1][0]
+        self.assertIn("change_52w", sql)
+        self.assertEqual(rows[0][1:], (25.0, 100.0, "AAPL"))
+
+
+class DebtToEquityIsARatio(unittest.TestCase):
+    def test_yahoos_percentage_becomes_the_plain_ratio(self):
+        import screener
+        self.assertEqual(screener.as_ratio({"debt_to_equity": 1.986})["debt_to_equity"], 0.0199)   # Palantir: 2% of equity
+        self.assertEqual(screener.as_ratio({"debt_to_equity": 198.6})["debt_to_equity"], 1.986)
+        self.assertEqual(screener.as_ratio({"debt_to_equity": None}), {"debt_to_equity": None})
+
+    def test_the_ai_is_told_what_it_means(self):
+        import agent
+        self.assertIn("2% of shareholders' equity; low", agent._de({"debt_to_equity": 0.0199}))
+        self.assertIn("high", agent._de({"debt_to_equity": 1.986}))
+        self.assertEqual(agent._de({}), "N/A")
+        text = agent.format_stock({"ticker": "PLTR", "current_price": 185.05, "debt_to_equity": 0.0199, "pe_ratio": 149.8,
+                                   "profit_margin": 0.503, "revenue_growth": 0.959, "beta": 1.637})
+        self.assertIn("Debt/Equity: 0.02×", text); self.assertIn("Profit Margin: 50.3%", text)
+        self.assertIn("+95.9%", text); self.assertIn("149.8×", text)
+
+    def test_a_screener_filter_on_it_is_in_the_ratio_too(self):
+        import screener
+        conn = mock.Mock(); cur = conn.cursor.return_value; cur.fetchall.return_value = []
+        with mock.patch.object(screener, "get_db_connection", return_value=conn):
+            screener.screen_stocks({"debt_to_equity": {"max": 0.5}})
+        self.assertIn(50.0, cur.execute.call_args[0][1])

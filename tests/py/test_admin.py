@@ -207,13 +207,13 @@ class AdminApi(AccountsTestCase, unittest.TestCase):
 
     def test_the_summary_counts_those_waiting_and_the_open_tickets(self):
         with mock.patch.object(support, "open_count", return_value=3):
-            self.assertEqual(self.a.get("/api/admin/summary").json(), {"status": "success", "pending": 1, "open_tickets": 3})
+            self.assertEqual(self.a.get("/api/admin/summary").json(), {"status": "success", "pending": 1, "open_tickets": 3, "stock_requests": 0})
             add_user("another@example.com", "pending")
             self.assertEqual(self.a.get("/api/admin/summary").json()["pending"], 2)
 
     def test_the_summary_still_answers_when_the_tickets_cannot_be_counted(self):
         with mock.patch.object(support, "open_count", side_effect=RuntimeError("db down")), self.assertLogs("uvicorn.error", level="ERROR"):
-            self.assertEqual(self.a.get("/api/admin/summary").json(), {"status": "success", "pending": 1, "open_tickets": 0})
+            self.assertEqual(self.a.get("/api/admin/summary").json(), {"status": "success", "pending": 1, "open_tickets": 0, "stock_requests": 0})
 
     def test_approving_lets_that_person_in_straight_away(self):
         waiting = signed_in_client(self.pending)

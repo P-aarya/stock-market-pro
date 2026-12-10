@@ -246,7 +246,7 @@ METRIC_GROUPS = [
         ("roe", "Return on equity", "pct", "higher", False),
     ]),
     ("Financial health", [
-        ("debt_to_equity", "Debt / equity", "num", "lower", True),
+        ("debt_to_equity", "Debt / equity", "num", "lower", True),   # the plain ratio (0.02 = debt is 2% of equity), see _COMPARE_SQL
         ("current_ratio", "Current ratio", "num", "higher", True),
         ("free_cash_flow", "Free cash flow", "usd", "higher", False),
     ]),
@@ -256,7 +256,7 @@ METRIC_GROUPS = [
     ]),
     ("Risk", [
         ("beta", "Beta", "num", "lower", False),
-        ("volatility", "Volatility", "num", "lower", False),
+        ("volatility", "Volatility", "pp", "lower", False),          # saved in percent (52.4 = 52.4% a year)
         ("rsi_14", "RSI (14)", "num", None, False),
     ]),
     ("Model outlook", [
@@ -289,7 +289,7 @@ _COMPARE_SQL = """
            l.market_cap, l.last_updated AS price_updated,
            f.pe_ratio, f.forward_pe, f.peg_ratio, f.ps_ratio, f.ev_ebitda,
            f.revenue_growth, f.earnings_growth, f.gross_margin, f.operating_margin, f.profit_margin, f.roe,
-           f.debt_to_equity, f.current_ratio, f.free_cash_flow, f.dividend_yield, f.payout_ratio, f.beta,
+           f.debt_to_equity / 100 AS debt_to_equity, f.current_ratio, f.free_cash_flow, f.dividend_yield, f.payout_ratio, f.beta,
            t.rsi_14, t.volatility,
            p.buy_signal, p.risk_level, p.confidence_pct, p.target_1w, p.run_date AS prediction_date,
            a.analyst_rating, a.upside_pct

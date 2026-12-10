@@ -12,7 +12,7 @@ import tiers
 REAL = {n: t for n, t in tiers.TIERS.items() if n != FULL_TIER}
 ORDER = list(tiers.FEATURES)                       # the order of the plan table
 F1 = {"initial_screen", "portfolio_view"}
-F2 = F1 | {"market", "portfolio_mgt", "raise_ticket"}
+F2 = F1 | {"market", "portfolio_mgt", "raise_ticket", "stock_requests"}
 F3 = F2 | {"stock_prediction", "ai_stock_finder", "peer_comparison"}
 F4 = F3 | {"ai_interaction", "learn"}
 F5 = F4 | {"commodities", "personal_finance"}
@@ -36,7 +36,7 @@ class Catalog(unittest.TestCase):
     def test_each_plan_lists_what_it_adds_and_the_total_matches_the_plan_table(self):
         adds = {p["level"]: [f["key"] for f in p["adds"]] for p in self.plans}
         self.assertEqual(adds[1], ["initial_screen", "portfolio_view"])                         # Free: the Home tab (and a read-only portfolio)
-        self.assertEqual(adds[2], ["market", "portfolio_mgt", "raise_ticket"])
+        self.assertEqual(adds[2], ["market", "portfolio_mgt", "raise_ticket", "stock_requests"])
         self.assertEqual(adds[3], ["stock_prediction", "ai_stock_finder", "peer_comparison"]); self.assertEqual(adds[4], ["ai_interaction", "learn"])
         self.assertEqual(adds[5], ["commodities", "personal_finance"]); self.assertEqual(adds[6], ["pre_ipo", "insider_dealings", "filings"])
         for level, features in FEATURES_OF.items():                             # what each plan can use in all

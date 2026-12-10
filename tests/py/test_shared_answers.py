@@ -21,6 +21,7 @@ class SharedAnswers(AccountsTestCase, unittest.TestCase):
         self.calls = []
         self.rows = [dict(ROW)]
         mock.patch.object(api, "query", side_effect=lambda sql, params=None: self.calls.append(list(params or [])) or [dict(r) for r in self.rows]).start()
+        mock.patch.object(api, "_has_year_change", return_value=False).start()   # its own one-off column check isn't the list
         self.c = signed_in_client(1)
 
     def get(self, path):

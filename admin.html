@@ -857,7 +857,7 @@ function renderStockRequests(){
     ['Trading', `${Number(u.min_volume).toLocaleString('en-US')}+ shares a day`], ['Price history', `${u.min_history_years}+ years of daily prices, still trading`],
     ['News', `${u.min_news}+ headlines in ${u.news_days} days`], ['Results', `${u.min_result_years}+ years of financial results`],
     ['Prediction', `${u.model_rows}+ clean daily prices for the model`]].map(([k, v]) => `<div class="rq-rule"><span>${k}</span><span>${escapeHtml(v)}</span></div>`).join('');
-  const vn = document.getElementById('vn-stocks'); vn.textContent = c.ready || 0; vn.className = 'vn' + (c.ready ? ' show' : '');
+  const vn = document.getElementById('vn-stocks'); vn.textContent = c.waiting || 0; vn.className = 'vn' + (c.waiting ? ' show' : '');   // the same number as the Admin button
 }
 async function loadStockRequests(quiet){
   clearTimeout(rq.timer);
@@ -866,7 +866,7 @@ async function loadStockRequests(quiet){
     rq.items = d.requests; rq.counts = d.counts; rq.events = d.events || []; rq.sectors = d.sectors || []; rq.rules = d.rules;
     if(!rq.tab) rq.tab = d.counts.ready ? 'ready' : 'all';
     if(center.view === 'stocks' || !quiet) renderStockRequests();
-    else { const vn = document.getElementById('vn-stocks'); vn.textContent = d.counts.ready || 0; vn.className = 'vn' + (d.counts.ready ? ' show' : ''); }
+    else { const vn = document.getElementById('vn-stocks'); vn.textContent = d.counts.waiting || 0; vn.className = 'vn' + (d.counts.waiting ? ' show' : ''); }
   } catch(e){ if(!quiet) document.getElementById('rq-list').innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; }
   if(center.view === 'stocks'){                    // while something is being checked or added, look again every few seconds
     const moving = rq.items.some(r => r.status === 'checking' || r.status === 'adding');

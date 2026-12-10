@@ -78,6 +78,9 @@ STATUS_LABELS = {"checking": "Checking…", "ready": "Passed · ready to add", "
 TABS = {"ready": ("ready",), "checking": ("checking", "adding"), "failed": ("failed", "unchecked"), "added": ("added",),
         "declined": ("declined",)}
 
+# what still needs an administrator: the number on the Admin button and the Stock requests tab
+WAITING = ("ready", "checking", "adding", "failed", "unchecked")
+
 _TICKER = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
 # Not shares: warrants (QSPC-WT, ABCDW), units (ABCD-U, ABCDU) and rights (ABCD-R) trade next to some companies' shares.
 _NOT_SHARES = re.compile(r"[-.](W|WS|WT|U|UN|R|RT)$")
@@ -531,6 +534,10 @@ class MySQLRequestStore:
             FROM stock_request_users u LEFT JOIN stock_requests r ON r.ticker = u.ticker
             WHERE u.user_id = %s ORDER BY u.created_at DESC LIMIT 200""", (user_id,))
 
+    def waiting(self):
+        rows = self._rows("SELECT COUNT(*) AS n FROM stock_requests WHERE status IN ('ready', 'checking', 'adding', 'failed', 'unchecked')")
+        return int(rows[0]["n"]) if rows else 0
+
     def people(self, ticker):
         rows = self._rows("SELECT COUNT(*) AS n FROM stock_request_users WHERE ticker = %s", (ticker,))
         return int(rows[0]["n"]) if rows else 0
@@ -832,6 +839,14 @@ def _view(r):
             "requested": int(r.get("requested") or 0), "notified": int(r.get("notified") or 0)}
 
 
+def waiting_count():
+    """Stocks waiting for an administrator: ready to add, still being checked or added, or failed and not deleted yet."""
+    try:
+        return store.waiting()
+    except Exception:                                        # noqa: BLE001 - never stops the Admin button's other numbers
+        return 0
+
+
 def admin_list(now=None):
     now = _now(now)
     rows = store.all_with_counts()
@@ -845,6 +860,7 @@ def admin_list(now=None):
     items = [_view(r) for r in rows]
     counts = {tab: sum(1 for i in items if i["status"] in sts) for tab, sts in TABS.items()}
     counts["all"] = len(items)
+    counts["waiting"] = sum(1 for i in items if i["status"] in WAITING)
     try:
         events = [{"id": int(e["id"]), "ticker": e["ticker"], "kind": e["kind"], "detail": e.get("detail") or "", "at": int(e["created_at"])}
                   for e in store.events(12, now - EVENT_DAYS * 86400)]

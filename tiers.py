@@ -24,6 +24,7 @@ FEATURES = {
     "market":           "Market tab",
     "portfolio_mgt":    "Portfolio management",
     "raise_ticket":     "Raising tickets",
+    "stock_requests":   "Requesting new stocks",
     "stock_prediction": "Stock prediction",
     "ai_stock_finder":  "AI stock finder",
     "peer_comparison":  "Peer comparison",
@@ -48,7 +49,7 @@ class Tier:
 
 TIERS = {
     1: Tier(1, "Free",            0.00,  ("initial_screen", "portfolio_view")),
-    2: Tier(2, "Basic",           9.99,  ("market", "portfolio_mgt", "raise_ticket")),
+    2: Tier(2, "Basic",           9.99,  ("market", "portfolio_mgt", "raise_ticket", "stock_requests")),
     3: Tier(3, "Pro",             19.99, ("stock_prediction", "ai_stock_finder", "peer_comparison")),
     4: Tier(4, "Pro Plus",        29.99, ("ai_interaction", "learn")),
     5: Tier(5, "Deluxe",          39.99, ("commodities", "personal_finance")),
@@ -135,12 +136,13 @@ DESCRIPTIONS = {
     "market":           "The full stock table with search, filters and sorting, and live currency rates",
     "portfolio_mgt":    "Add and edit your own holdings and transactions",
     "raise_ticket":     "Raise a Help Desk ticket about a problem or question, and follow the replies",
+    "stock_requests":   "Ask for a stock that isn't on Aymetrix yet, from the search bar or the Watchlist; you get a notification when it's added",
     "stock_prediction": "AI price predictions: the top 5 predicted stocks, and a forecast on every stock page",
     "ai_stock_finder":  "Describe the stocks you want in plain English, or use manual filters, and let the AI find them",
     "peer_comparison":  "Compare a stock with its closest competitors side by side, with a price chart over the period you choose",
     "ai_interaction":   "Chat with Bounty, the AI assistant, and get an AI review of your portfolio",
     "learn":            "Beginner videos, investing podcasts and practical tips from US investor-education sources",
-    "commodities":      "The Commodities page: commodity prices, macro indicators and the companies behind them",
+    "commodities":      "The Commodities page: commodity prices, macro indicators, the companies behind them, and each commodity's chart and details",
     "personal_finance": "Your personal finance, in the account menu: monthly money, investments, goals, a wishlist, donations and calculators",
     "pre_ipo":          "The IPOs tab: upcoming and recently priced US IPOs",
     "insider_dealings": "On every stock page: shares bought or sold by the company's own people in the last 12 months",
@@ -155,6 +157,7 @@ PLAN_POINTS = {
     "market":           ("Full stock table & filters",),
     "portfolio_mgt":    ("Add your own trades",),
     "raise_ticket":     ("Help Desk",),
+    "stock_requests":   ("Request new stocks",),
     "stock_prediction": ("AI price predictions",),
     "ai_stock_finder":  ("AI stock finder",),
     "peer_comparison":  ("Compare with peers",),
@@ -228,7 +231,7 @@ _RULES = [
     # the bell's messages for this account (Help Desk replies, a requested stock that was added): every account has a bell
     ("GET",  r"/api/support/updates", NO_FEATURE), ("POST", r"/api/support/updates/seen", NO_FEATURE),
     # asking for a stock that isn't on Aymetrix yet (from the search bar), and seeing your own requests in Settings
-    ("POST", r"/api/stock-requests(/search)?", _INITIAL),
+    ("POST", r"/api/stock-requests(/search)?", "stock_requests"),
     ("GET",  r"/api/stock-requests/mine", NO_FEATURE),
     # the parts the plan table puts on a plan of their own
     ("GET",  r"/api/support/(tickets(/[^/]+)?|updates)", "raise_ticket"),                   # the Help Desk
@@ -245,6 +248,7 @@ _RULES = [
     ("GET",  r"/api/market/index/[^/]+", "market"),               # one index's stocks: opened from the Market tab's index cards
     ("GET",  r"/api/market/(commodities|macro)", "commodities"),
     ("POST", r"/api/stocks/batch_commodity", "commodities"),
+    ("GET",  r"/api/stocks/[^/]*(=|%3[Dd])F/(price-history|intraday|price-range)", "commodities"),   # a commodity's chart window
     ("GET",  r"/api/(ai-predictions|predictions)(/[^/]+)?", "stock_prediction"),
     ("GET",  r"/api/market/signals", "stock_prediction"),
     ("GET",  r"/api/ipos", "pre_ipo"),

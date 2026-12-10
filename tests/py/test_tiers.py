@@ -36,7 +36,7 @@ FULL_ROW = {"ticker": "AAPL", "company_name": "Apple Inc.", "sector": "Technolog
 
 # The plan table, column by column: what each plan can use in total (read off the table the owner wrote, not off tiers.py).
 F1 = {"initial_screen", "portfolio_view"}
-F2 = F1 | {"market", "portfolio_mgt", "raise_ticket"}
+F2 = F1 | {"market", "portfolio_mgt", "raise_ticket", "stock_requests"}
 F3 = F2 | {"stock_prediction", "ai_stock_finder", "peer_comparison"}
 F4 = F3 | {"ai_interaction", "learn"}
 F5 = F4 | {"commodities", "personal_finance"}        # personal finance: the owner put it on Deluxe and up (2026-11-27)
@@ -50,6 +50,7 @@ SAMPLE = {
     "market":           ("GET", "/api/market/currencies"),
     "portfolio_mgt":    ("DELETE", "/api/portfolio/1"),
     "raise_ticket":     ("GET", "/api/support/tickets"),
+    "stock_requests":   ("POST", "/api/stock-requests/search"),
     "stock_prediction": ("GET", "/api/predictions/top"),
     "ai_stock_finder":  ("POST", "/agent/recommend"),
     "peer_comparison":  ("GET", "/api/peers/AAPL"),
@@ -80,7 +81,7 @@ class RealPlans(unittest.TestCase):
     def test_the_features_are_exactly_the_rows_of_the_table_in_its_order(self):
         self.assertEqual(list(tiers.FEATURES.items()), [
             ("initial_screen", "Home tab"), ("portfolio_view", "Portfolio visibility"), ("market", "Market tab"), ("portfolio_mgt", "Portfolio management"),
-            ("raise_ticket", "Raising tickets"), ("stock_prediction", "Stock prediction"), ("ai_stock_finder", "AI stock finder"), ("peer_comparison", "Peer comparison"),
+            ("raise_ticket", "Raising tickets"), ("stock_requests", "Requesting new stocks"), ("stock_prediction", "Stock prediction"), ("ai_stock_finder", "AI stock finder"), ("peer_comparison", "Peer comparison"),
             ("ai_interaction", "AI interaction"), ("learn", "Learn tab"), ("commodities", "Commodities"), ("personal_finance", "Personal finance"), ("pre_ipo", "IPO details"),
             ("insider_dealings", "Insider dealings"), ("filings", "Company filings")])
         self.assertEqual(set().union(*(t.adds for t in tiers.TIERS.values())), set(tiers.FEATURES))
@@ -88,7 +89,7 @@ class RealPlans(unittest.TestCase):
     def test_each_plan_adds_only_what_the_owner_listed_for_it(self):
         added = {n: set(t.adds) for n, t in tiers.TIERS.items()}
         self.assertEqual(added[1], {"initial_screen", "portfolio_view"})                                     # Free: the Home tab (and a read-only portfolio)
-        self.assertEqual(added[2], {"market", "portfolio_mgt", "raise_ticket"})                              # Basic: market, portfolio management, raising tickets
+        self.assertEqual(added[2], {"market", "portfolio_mgt", "raise_ticket", "stock_requests"})            # Basic: market, portfolio management, raising tickets, requesting new stocks
         self.assertEqual(added[3], {"stock_prediction", "ai_stock_finder", "peer_comparison"})               # Pro: prediction, peer comparison
         self.assertEqual(added[4], {"ai_interaction", "learn"})                                              # Pro Plus: the Learn tab
         self.assertEqual(added[5], {"commodities", "personal_finance"})                                      # Deluxe: commodities, personal finance
@@ -113,7 +114,7 @@ class RealPlans(unittest.TestCase):
         self.assertEqual([tiers.resolve(n).level for n in range(1, 7)], [1, 2, 3, 4, 5, 6]); self.assertEqual(tiers.resolve("4").level, 4)
 
     def test_what_a_refused_person_is_told(self):
-        for feature, plan, price in (("market", "Basic", 9.99), ("portfolio_mgt", "Basic", 9.99), ("raise_ticket", "Basic", 9.99),
+        for feature, plan, price in (("market", "Basic", 9.99), ("portfolio_mgt", "Basic", 9.99), ("raise_ticket", "Basic", 9.99), ("stock_requests", "Basic", 9.99),
                                      ("stock_prediction", "Pro", 19.99), ("ai_stock_finder", "Pro", 19.99), ("peer_comparison", "Pro", 19.99),
                                      ("ai_interaction", "Pro Plus", 29.99), ("learn", "Pro Plus", 29.99), ("commodities", "Deluxe", 39.99), ("personal_finance", "Deluxe", 39.99),
                                      ("pre_ipo", "Premier", 49.99), ("insider_dealings", "Premier", 49.99), ("filings", "Premier", 49.99),
@@ -171,7 +172,8 @@ class EveryRouteIsClassified(unittest.TestCase):
             ("POST", "/api/support/tickets/7/messages"): "raise_ticket",
             # the bell is every account's: it also tells people a stock they asked for was added
             ("GET", "/api/support/updates"): tiers.NO_FEATURE, ("POST", "/api/support/updates/seen"): tiers.NO_FEATURE,
-            ("POST", "/api/stock-requests/search"): I, ("POST", "/api/stock-requests"): I, ("GET", "/api/stock-requests/mine"): tiers.NO_FEATURE,
+            ("POST", "/api/stock-requests/search"): "stock_requests", ("POST", "/api/stock-requests"): "stock_requests",
+            ("GET", "/api/stocks/GC=F/price-history"): "commodities", ("GET", "/api/stocks/AAPL/price-history"): I, ("GET", "/api/stock-requests/mine"): tiers.NO_FEATURE,
             ("GET", "/api/admin/stock-requests"): tiers.NO_FEATURE, ("POST", "/api/admin/stock-requests/LCID/add"): tiers.NO_FEATURE,
             # Pro: prediction, the AI finder, peer comparison
             ("GET", "/api/ai-predictions"): "stock_prediction", ("GET", "/api/ai-predictions/AAPL"): "stock_prediction", ("GET", "/api/predictions/top"): "stock_prediction",
@@ -247,10 +249,13 @@ class WhatEachPlanReaches(AccountsTestCase, unittest.TestCase):
         mock.patch.object(peers, "suggest_peers", return_value={"target": "AAPL", "source": "ai", "peers": []}).start()
         mock.patch.object(company_info, "insider_deals", return_value={"deals": []}).start()
         mock.patch.object(company_info, "filings", return_value={"filings": []}).start()
+        import stock_requests
+        mock.patch.object(stock_requests, "search", return_value={"status": "not_found", "query": "zzzz"}).start()   # no Yahoo in tests
 
     def reached(self, client, feature):
         method, path = SAMPLE[feature]
-        return client.request(method, path, json={"query": "hi"} if method == "POST" else None).status_code != 403
+        return client.request(method, path, json={"query": "hi", "q": "zzzz"} if method == "POST" else None,
+                              headers={"X-Requested-With": "fetch"}).status_code != 403
 
     def test_every_plan_reaches_exactly_its_own_features(self):
         for level in range(1, 7):

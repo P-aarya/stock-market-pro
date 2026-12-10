@@ -573,6 +573,30 @@ def _conflict_note(s: dict) -> str:
     return ""
 
 
+# Every number handed to the AI carries its unit, so it can't misread one (it once read a debt-to-equity of 1.986%, which
+# Yahoo writes as 1.986, as "1.99 times equity" and called a debt-free company highly indebted).
+def _de(s):
+    """Debt-to-equity as the plain ratio with what it means (screener.get_stock_snapshot gives the ratio)."""
+    v = s.get('debt_to_equity')
+    if not isinstance(v, (int, float)):
+        return 'N/A'
+    level = 'low' if v < 0.5 else 'moderate' if v < 1.5 else 'high'
+    return f"{v:.2f}× (total debt is {v * 100:.0f}% of shareholders' equity; {level})"
+
+
+def _x(v, digits=1):
+    """A multiple such as P/E, or N/A."""
+    return f"{v:.{digits}f}×" if isinstance(v, (int, float)) else 'N/A'
+
+
+def _beta(v):
+    return f"{v:.2f} (1.0 moves with the market; above 1 swings more)" if isinstance(v, (int, float)) else 'N/A'
+
+
+def _rating(v):
+    return f"{v:.1f} on a 1 (strong buy) to 5 (sell) scale" if isinstance(v, (int, float)) else 'N/A'
+
+
 def format_stock(s: dict) -> str:
     price = s.get('current_price') or 0
     target = s.get('target_1w') or price
@@ -588,9 +612,9 @@ def format_stock(s: dict) -> str:
 Sector: {s.get('sector')} | Size: {s.get('market_cap_category', 'N/A')} cap
 Current Price: ${price:.2f} | Today: {'+' if change_today >= 0 else ''}{change_today:.2f}%
 7-Day Model Estimate: ${target:.2f} ({'+' if target_chg >= 0 else ''}{target_chg:.1f}%)
-PE Ratio: {s.get('pe_ratio') or 'N/A'} | Revenue Growth: {f'{rev_growth}%' if rev_growth is not None else 'N/A'}
-Profit Margin: {f'{margin}%' if margin is not None else 'N/A'} | Debt/Equity: {s.get('debt_to_equity') or 'N/A'}
-Dividend Yield: {f'{div}%' if div else 'None'} | Beta: {s.get('beta') or 'N/A'}
+PE Ratio: {_x(s.get('pe_ratio'))} | Revenue Growth (year on year): {f'{rev_growth:+}%' if rev_growth is not None else 'N/A'}
+Profit Margin: {f'{margin}%' if margin is not None else 'N/A'} | Debt/Equity: {_de(s)}
+Dividend Yield: {f'{div}% a year' if div else 'None'} | Beta: {_beta(s.get('beta'))}
 Model Signal: {s.get('buy_signal')} | Trend: {s.get('trend')} | Risk: {s.get('risk_level')}
 Momentum Score: {s.get('momentum_score')} | Backtest hit rate: {s.get('confidence_pct')}%{
     (chr(10) + 'News Sentiment: ' + ('Positive' if s['news_sentiment'] >= 0.15 else 'Negative' if s['news_sentiment'] <= -0.15 else 'Neutral') + f" ({s['news_sentiment']:+.2f})") if isinstance(s.get('news_sentiment'), (int, float)) else ''}{_conflict_note(s)}"""
@@ -758,7 +782,7 @@ What this company does:
 [1-2 sentences about the business]
 
 Financial health:
-[2-3 sentences covering revenue growth, margins, debt — use the actual numbers]
+[2-3 sentences covering revenue growth, margins, debt — use the actual numbers with the units and meanings given above]
 
 What our model says:
 [1-2 sentences about the prediction, signal and confidence]
@@ -1167,16 +1191,16 @@ Company: {s.get('company_name')} ({ticker})
 Sector: {s.get('sector')} | Size: {s.get('market_cap_category', 'N/A')} cap
 Current Price: ${price:.2f} | Today's Change: {s.get('price_change_pct') or 0:.2f}%
 7-Day Model Estimate: ${target:.2f} ({'+' if target_chg >= 0 else ''}{target_chg:.1f}%)
-PE Ratio: {s.get('pe_ratio') or 'N/A'} | Forward PE: {s.get('forward_pe') or 'N/A'}
-Revenue Growth: {f'{rev_growth}%' if rev_growth is not None else 'N/A'}
+PE Ratio: {_x(s.get('pe_ratio'))} | Forward PE: {_x(s.get('forward_pe'))}
+Revenue Growth (year on year): {f'{rev_growth:+}%' if rev_growth is not None else 'N/A'}
 Profit Margin: {f'{margin}%' if margin is not None else 'N/A'}
-Debt to Equity: {s.get('debt_to_equity') or 'N/A'}
-Dividend Yield: {f'{div}%' if div else 'None'}
-Beta: {s.get('beta') or 'N/A'}
+Debt to Equity: {_de(s)}
+Dividend Yield: {f'{div}% a year' if div else 'None'}
+Beta: {_beta(s.get('beta'))}
 52-Week High: ${s.get('fifty_two_week_high') or 'N/A'} | Low: ${s.get('fifty_two_week_low') or 'N/A'}
 Model Signal: {s.get('buy_signal')} | Trend: {s.get('trend')} | Risk: {s.get('risk_level')}
 Momentum Score: {s.get('momentum_score')} | Confidence: {s.get('confidence_pct')}%
-Analyst Target: ${s.get('target_mean_price') or 'N/A'} | Rating: {s.get('recommendation_mean') or 'N/A'}
+Analyst Target: ${s.get('target_mean_price') or 'N/A'} | Rating: {_rating(s.get('recommendation_mean'))}
 """
 
     context = f"The user was searching for: '{original_query}'" if original_query else ""
@@ -1202,7 +1226,7 @@ Why it matched your search:
 [2-3 sentences explaining what makes this stock relevant to what the user was looking for, using the actual data]
 
 Financial health:
-[2-3 sentences about the key financial metrics — growth, margins, debt — in plain English]
+[2-3 sentences about the key financial metrics — growth, margins, debt — in plain English, using the units and meanings given above]
 
 What our model says:
 [1-2 sentences about the model signal, trend, momentum, and 7-day estimate]

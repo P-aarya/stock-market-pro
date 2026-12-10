@@ -187,6 +187,7 @@ body{background:var(--bg0);color:var(--t1);font-family:var(--sans);font-variant-
 
 .card{background:var(--bg2);border:1px solid var(--b1);border-radius:11px;padding:16px;overflow:hidden;}
 .chdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px;}
+.chsub{font-size:11px;color:var(--t3);font-weight:500;}
 .ctitle{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;color:var(--t2);display:flex;align-items:center;gap:7px;}
 /* Headings: tables & sections white; chart cards keep the grey heading */
 .ctitle{color:var(--t1)!important;}
@@ -872,8 +873,9 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
       <div class="chbox" style="--chmin:260px"><canvas id="h-mktcap-c"></canvas></div>
     </div>
     <div class="card">
-      <div class="chdr"><div class="ctitle">52-Week Range</div></div>
+      <div class="chdr"><div class="ctitle">52-Week Change</div><span class="chsub">Up or down against a year ago</span></div>
       <div class="chbox" style="--chmin:260px"><canvas id="h-w52-c"></canvas></div>
+      <div class="empty" id="h-w52-note" style="display:none">The 52-week change is being worked out. It shows here within a few minutes.</div>
     </div>
   </div>
   <div class="g2">
@@ -1583,8 +1585,8 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
       <div class="ctitle">My Watchlist</div>
       <div style="position:relative;display:flex;gap:8px;align-items:center;">
         <div style="position:relative;">
-          <input class="srch" placeholder="Search by name or ticker..." id="wl-add-input" style="width:260px;" oninput="searchWatchlistStocks(this.value)" onkeydown="if(event.key==='Escape')closeWlSuggestions()"/>
-          <div id="wl-suggestions" style="display:none;position:absolute;top:100%;left:0;right:0;background:var(--bg2);border:1px solid var(--b2);border-radius:8px;z-index:100;max-height:220px;overflow-y:auto;margin-top:4px;box-shadow:0 8px 24px rgba(0,0,0,0.4);"></div>
+          <input class="srch" placeholder="Search by name or ticker..." id="wl-add-input" style="width:260px;" oninput="searchWatchlistStocks(this.value)" onkeydown="if(event.key==='Escape')closeWlSuggestions();else if(event.key==='Enter'){event.preventDefault();addToWatchlistManual();}"/>
+          <div id="wl-suggestions" style="display:none;position:absolute;top:100%;right:0;min-width:100%;width:380px;max-width:calc(100vw - 40px);background:var(--bg2);border:1px solid var(--b2);border-radius:8px;z-index:100;max-height:360px;overflow-y:auto;margin-top:4px;box-shadow:0 8px 24px rgba(0,0,0,0.4);"></div>
         </div>
         <button class="btn btns" onclick="addToWatchlistManual()" style="padding:8px 16px;font-size:12px;">+ Add</button>
       </div>
@@ -2137,7 +2139,7 @@ function closeUpgrade(){
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeUpgrade();if(typeof closeDelete==='function')closeDelete();}});
 document.addEventListener('DOMContentLoaded',applyPlan);
-// Administrators get a link to the Admin Center, with the number of people waiting for approval plus open tickets
+// Administrators get a link to the Admin Center, with the number of people waiting for approval, open tickets and stock requests
 function addAdminLink(nav){
   const a=document.createElement('a');a.href='/admin';a.className='nadmin';a.title='Admin Center';
   a.innerHTML='<span class="na-icon"><svg class="lic" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span><span class="na-text">Admin</span>';nav.appendChild(a);
@@ -2145,9 +2147,9 @@ function addAdminLink(nav){
   const refresh=async()=>{try{
     const r=await fetch(API+'/api/admin/summary');if(!r.ok)return;const d=await r.json();
     a.querySelector('.nbadge')?.remove();
-    const p=(d&&d.pending)||0,tk=(d&&d.open_tickets)||0,n=p+tk;
+    const p=(d&&d.pending)||0,tk=(d&&d.open_tickets)||0,sr=(d&&d.stock_requests)||0,n=p+tk+sr;
     if(n>0){const b=document.createElement('span');b.className='nbadge';b.textContent=n>99?'99+':String(n);
-      a.title=[p?p+' waiting for approval':'',tk?tk+' open ticket'+(tk===1?'':'s'):''].filter(Boolean).join(' · ');a.appendChild(b);}else a.title='Admin Center';
+      a.title=[p?p+' waiting for approval':'',tk?tk+' open ticket'+(tk===1?'':'s'):'',sr?sr+' stock request'+(sr===1?'':'s'):''].filter(Boolean).join(' · ');a.appendChild(b);}else a.title='Admin Center';
   }catch(e){}};
   refresh();setInterval(()=>{if(!document.hidden)refresh();},60000);
 }
@@ -3104,28 +3106,43 @@ async function loadCharts(){
 
   // ── 3 charts computed CLIENT-SIDE from aStocks (guaranteed to have data) ──
 
-  // 52-Week Proximity — top 15 large caps, % below 52W high
+  // 52-Week Change: the 15 biggest stocks, how much each is up or down against its price a year ago (Yahoo's "52 Week
+  // Change"). Up is a blue bar above 0, down a grey bar below it. The price worker works it out every 5 minutes from a year
+  // of daily prices and the live price (live_numbers.py: change_52w, price_52w_ago).
   try {
-    const w52f = aStocks.filter(s=>s.week_52_high&&s.current_price&&s.market_cap>5e9)
-      .map(s=>({...s, dist: ((s.week_52_high-s.current_price)/s.week_52_high*100)}))
+    const w52f = aStocks.filter(s=>s.change_52w!=null&&isFinite(s.change_52w)&&s.price_52w_ago&&s.current_price&&s.market_cap>5e9)
       .sort((a,b)=>b.market_cap-a.market_cap).slice(0,15);
+    const w52note = document.getElementById('h-w52-note');
+    if(w52note) w52note.style.display = w52f.length ? 'none' : 'block';
     if(w52f.length){
+      const sgn = v => (v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1)+'%';
+      const W52_UP = '#4f8ef7', W52_DN = '#94a3b8';
       mkC('w52-c',{type:'bar',data:{
         labels:w52f.map(s=>s.ticker),
         datasets:[{
-          label:'% Below 52W High',
-          data:w52f.map(s=>+s.dist.toFixed(1)),
-          backgroundColor:w52f.map(s=>s.dist<5?'rgba(45,212,191,0.9)':s.dist<20?'rgba(79,142,247,0.85)':'rgba(148,163,184,0.6)'),   // near the high, 5-20% below, further
+          label:'52-week change',
+          data:w52f.map(s=>+s.change_52w.toFixed(1)),
+          backgroundColor:w52f.map(s=>s.change_52w>=0?W52_UP:W52_DN),
           borderRadius:4,borderWidth:0
         }]},
         options:{responsive:true,maintainAspectRatio:false,
+        layout:{padding:{top:16,bottom:4}},
         onClick:(_,els)=>{if(els[0])openStock(w52f[els[0].index].ticker);},
         plugins:{legend:{display:false},
-        tooltip:{callbacks:{label:c=>`${w52f[c.dataIndex].ticker}: -${c.raw}% from 52W High (${fp(w52f[c.dataIndex].current_price)} / ${fp(w52f[c.dataIndex].week_52_high)})`}}},
+        tooltip:{callbacks:{title:c=>`${w52f[c[0].dataIndex].ticker} · ${w52f[c[0].dataIndex].company_name||''}`,
+          label:c=>{const s=w52f[c.dataIndex];return `${sgn(c.raw)} over 52 weeks (${fp(s.price_52w_ago)} → ${fp(s.current_price)})`;}}}},
         scales:{x:{ticks:{color:'#c0cce0',font:{size:10,weight:'normal'}},grid:{display:false}},
-                y:{ticks:{color:'#9aa3b0',callback:v=>'-'+v+'%'},grid:{color:'rgba(28,28,48,0.7)'}}}}});
+                y:{grace:'12%',ticks:{color:'#9aa3b0',callback:v=>sgn(v).replace('.0%','%')},
+                   grid:{color:c=>c.tick&&c.tick.value===0?'rgba(192,204,224,0.55)':'rgba(28,28,48,0.7)',lineWidth:c=>c.tick&&c.tick.value===0?1.5:1}}}},
+        plugins:[{id:'w52labels',afterDatasetsDraw(chart){             // "+12%" above a bar going up, "−8%" below one going down
+          const {ctx}=chart, meta=chart.getDatasetMeta(0);
+          ctx.save();ctx.font='600 10px Inter, system-ui, sans-serif';ctx.textAlign='center';
+          meta.data.forEach((bar,i)=>{const v=chart.data.datasets[0].data[i];
+            ctx.fillStyle=v>=0?W52_UP:W52_DN;ctx.textBaseline=v>=0?'bottom':'top';
+            ctx.fillText(sgn(v).replace(/\.\d%$/, m=>Math.abs(v)<10?m:'%'), bar.x, v>=0?bar.y-3:bar.y+3);});
+          ctx.restore();}}]});
     }
-  } catch(e){ console.error('w52 chart error:',e); }
+  } catch(e){ console.error('52-week change chart error:',e); }
 
   // Volume Spikes — computed from aStocks volume vs avg_volume
   try {
@@ -5078,7 +5095,7 @@ async function openStock(ticker){
     mi('Net Income',fb(d.net_income)),
     mi('Profit Margin',d.profit_margin?f2(d.profit_margin*100)+'%':'--'),
     mi('ROE',d.roe?f2(d.roe*100)+'%':'--','g'),
-    mi('Debt/Equity',d.debt_to_equity?f2(d.debt_to_equity):'--'),
+    mi('Debt/Equity',d.debt_to_equity!=null?f2(d.debt_to_equity):'--'),   // the plain ratio: 0.02 = debt is 2% of equity
     mi('Current Ratio',d.current_ratio?f2(d.current_ratio):'--'),
     mi('PS Ratio',d.ps_ratio?f2(d.ps_ratio):'--'),
   ].join('');
@@ -6791,8 +6808,8 @@ function initStockSuggest(){
   mktSuggest = stockSuggest('mkt-search', { mode:'whole', max:10, clearBtn:'mkt-search-x',
     extra: q => onCommoditiesPage() ? commodityMatches(q) : [],   // on the Commodities tab, commodities come first
     onPick: s => s._com ? showCommodity(s) : openFS(s.ticker),
-    onNoMatch: q => stockRequestSearch(q),                          // not on Aymetrix: find the real stock, offer Request
-    onAction: (what, t) => what === 'request' ? stockRequestSend(t) : what === 'open' ? srOpen(t) : what === 'settings' ? (location.href = '/settings#requests') : null,
+    onNoMatch: q => stockRequestSearch(q, 'search'),                // not on Aymetrix: find the real stock, offer Request
+    onAction: (what, t) => { srWhere = 'search'; srAction(what, t); },
     onEnter: () => {} });
   aiSuggest = stockSuggest('ai-query', { mode:'token', clearBtn:'ai-query-x', onEnter: () => runAI() });
   pfSuggest = stockSuggest('pf-tickers', { mode:'list', clearBtn:'pf-tickers-x', onEnter: () => runPfReview('list') });
@@ -6803,11 +6820,29 @@ function initStockSuggest(){
 // Enter on a search that found nothing asks the server to find the real stock (by ticker or by name: "lucid motors" finds LCID).
 // The server notes that this person is interested and starts checking the stock at once; the person can also Request it.
 // Each person can start 10 new stocks a day. Nothing is added to the Watchlist unless they click "Add to Watchlist" in the bell.
-let srSeq = 0;
+// The same box works in the search bar and in the Watchlist's "add" box (srWhere says which). Requesting comes with Basic.
+let srSeq = 0, srWhere = 'search';
 const srEsc = t => escapeHtml(String(t ?? ''));
-function srBox(){ return document.getElementById('mkt-search-sug'); }
-function srShow(html){ const b = srBox(); if(!b) return; b.innerHTML = '<div class="sr">' + html + '</div>'; b.classList.add('show'); }
-function srOpen(t){ const b = srBox(); if(b){ b.classList.remove('show'); b.innerHTML = ''; } const i = document.getElementById('mkt-search'); if(i) i.value = ''; mktSuggest?.syncX?.(); openFS(t); }
+const SR_PLACES = { search: { box: 'mkt-search-sug', input: 'mkt-search' }, watchlist: { box: 'wl-suggestions', input: 'wl-add-input' } };
+function srBox(){ return document.getElementById(SR_PLACES[srWhere].box); }
+function srInput(){ return document.getElementById(SR_PLACES[srWhere].input); }
+function srShow(html){
+  const b = srBox(); if(!b) return;
+  b.innerHTML = '<div class="sr">' + html + '</div>';
+  if(srWhere === 'watchlist'){ b.style.display = 'block'; b.dataset.req = (srInput()?.value || '').trim(); }   // the typing list leaves it alone
+  else b.classList.add('show');
+}
+function srClose(){ const b = srBox(); if(!b) return; if(srWhere === 'watchlist') b.style.display = 'none'; else b.classList.remove('show'); b.innerHTML = ''; }
+function srOpen(t){ srClose(); const i = srInput(); if(i) i.value = ''; if(srWhere === 'search') mktSuggest?.syncX?.(); openFS(t); }
+/** In the Watchlist: a stock that is on Aymetrix after all is added straight away. */
+function srAddToWatchlist(t){ srClose(); const i = srInput(); if(i) i.value = ''; if(!watchlist.includes(t)){ watchlist.push(t); saveWatchlist(); } loadWatchlist(); }
+function srAction(what, t){
+  if(what === 'request') stockRequestSend(t);
+  else if(what === 'open') srOpen(t);
+  else if(what === 'wl') srAddToWatchlist(t);
+  else if(what === 'settings') location.href = '/settings#requests';
+  else if(what === 'plans') showUpgrade('stock_requests');
+}
 function srLine(s, requested){
   return `<div class="sr-opt"><div class="sr-who"><span class="sr-t">${srEsc(s.ticker)}</span><span class="sr-n">${srEsc(s.name)}</span><span class="sr-x">${srEsc(s.exchange)}</span></div>`
     + (requested ? '<span class="sr-done">✓ Requested</span>' : `<button type="button" class="sr-btn" data-sr="request" data-t="${srEsc(s.ticker)}">Request ${srEsc(s.ticker)}</button>`) + '</div>';
@@ -6825,19 +6860,25 @@ async function srPost(path, body){
   return d;
 }
 let srLast = null;                                   // the last answer, so a Request can redraw it
-async function stockRequestSearch(q){
+async function stockRequestSearch(q, where){
+  srWhere = where || 'search';
   const my = ++srSeq;
+  if(!can('stock_requests')){                     // a Free plan: say what it would take, ask nothing of the server
+    srShow(`<div class="sr-msg">"${srEsc(q)}" isn't on Aymetrix yet.</div><div class="sr-lock">🔒 Requesting new stocks comes with the ${srEsc((PLAN.locks.stock_requests || {}).plan || 'Basic')} plan. <button type="button" class="sr-link" data-sr="plans" data-t="">See plans</button></div>`);
+    return;
+  }
   srShow(`<div class="sr-msg">Looking for "${srEsc(q)}"…</div>`);
   let d;
   try { d = await srPost('/api/stock-requests/search', {q}); }
   catch(e){ if(my === srSeq) srShow(`<div class="sr-msg">${srEsc(e.message)}</div>`); return; }
-  if(my !== srSeq || !d || (document.getElementById('mkt-search')?.value || '').trim() !== q) return;
+  if(my !== srSeq || !d || (srInput()?.value || '').trim() !== q) return;
   srLast = d; srRender(d);
 }
 function srRender(d){
   const q = d.query || '';
   if(d.result === 'have'){
-    srShow(`<div class="sr-msg">That's ${srEsc(d.stock.name)}, already on Aymetrix.</div><div class="sr-opt"><div class="sr-who"><span class="sr-t">${srEsc(d.stock.ticker)}</span><span class="sr-n">${srEsc(d.stock.name)}</span></div><button type="button" class="sr-btn" data-sr="open" data-t="${srEsc(d.stock.ticker)}">Open ${srEsc(d.stock.ticker)}</button></div>`);
+    const t = d.stock.ticker, wl = srWhere === 'watchlist';
+    srShow(`<div class="sr-msg">That's ${srEsc(d.stock.name)}, already on Aymetrix.</div><div class="sr-opt"><div class="sr-who"><span class="sr-t">${srEsc(t)}</span><span class="sr-n">${srEsc(d.stock.name)}</span></div><button type="button" class="sr-btn" data-sr="${wl ? 'wl' : 'open'}" data-t="${srEsc(t)}">${wl ? 'Add ' + srEsc(t) + ' to Watchlist' : 'Open ' + srEsc(t)}</button></div>`);
     return;
   }
   if(d.result === 'not_found'){ srShow(`<div class="sr-msg">No US-listed stock found for "${srEsc(q)}". Check the spelling or try the ticker.</div>`); return; }
@@ -6848,7 +6889,7 @@ function srRender(d){
     return;
   }
   srShow(`<div class="sr-msg">"${srEsc(q)}" isn't on Aymetrix yet. We found:</div>${srLine(d.stock, d.requested)}`
-    + `<div class="sr-info">We've noted your interest and our team is reviewing it. You'll get a notification if it's added.</div>`
+    + `<div class="sr-info">We've noted your interest and our team is reviewing it. You'll get a notification if it's added${srWhere === 'watchlist' ? ', with a button to add it to your Watchlist' : ''}.</div>`
     + (others ? `<div class="sr-msg sr-also">Not the one? Also found:</div>${others}` : '') + srLeft(d));
 }
 async function stockRequestSend(t){
@@ -6858,7 +6899,7 @@ async function stockRequestSend(t){
   try { d = await srPost('/api/stock-requests', {ticker: t}); }
   catch(e){ if(btn){ btn.disabled = false; btn.textContent = 'Request ' + t; } srShow((srBox()?.querySelector('.sr')?.innerHTML || '') + `<div class="sr-info sr-err">${srEsc(e.message)}</div>`); return; }
   if(!d) return;
-  if(d.result === 'have'){ srOpen(t); return; }
+  if(d.result === 'have'){ if(srWhere === 'watchlist') srAddToWatchlist(t); else srOpen(t); return; }
   if(d.result === 'limit'){ srShow(`<div class="sr-info">${srEsc(srLimitText(d))}</div>`); return; }
   srShow(`<div class="sr-ok"><b>✓ Request sent for ${srEsc(t)}.</b><span>We'll notify you when it's added. See it in <button type="button" class="sr-link" data-sr="settings" data-t="">Settings → My stock requests</button>.</span></div>`
     + (d.result === 'already' ? '' : srLeft(d)));
@@ -6933,6 +6974,7 @@ function commodityMatches(q){
 }
 /** Shows a commodity's card: its group in the filter, the page it is on, scrolled into view and outlined for a moment. */
 function showCommodity(s){
+  if(!can('commodities')){ showUpgrade('commodities'); return; }          // commodities and their windows: the Deluxe plan
   if(typeof comData === 'undefined' || !Array.isArray(comData)) return;
   comFilter = s.category || 'all'; comFilterCategories = [];
   const sel = document.getElementById('com-filter-select'); if(sel) sel.value = comFilter;
@@ -7012,10 +7054,12 @@ async function searchWatchlistStocks(q){
   const suggestions = document.getElementById('wl-suggestions');
   if(!q || q.length < 1){ suggestions.style.display='none'; return; }
 
+  suggestions.dataset.req = '';
   wlSearchTimeout = setTimeout(async()=>{
     try {
       const res = await fetch(`${API}/api/stocks/search?q=${encodeURIComponent(q)}&limit=10`);
       const data = await res.json();
+      if(suggestions.dataset.req === q.trim()) return;          // the "not on Aymetrix yet · Request" box is showing for this text
       if(!data||!data.length){ suggestions.style.display='none'; return; }
 
       suggestions.innerHTML = data.map(s=>`
@@ -7041,6 +7085,10 @@ function selectWlStock(ticker, name, e){
   loadWatchlist();
 }
 
+document.addEventListener('click', e => {           // Request / Add / Settings buttons in the Watchlist's box
+  const b = e.target.closest && e.target.closest('#wl-suggestions [data-sr]');
+  if(b){ e.preventDefault(); e.stopPropagation(); srWhere = 'watchlist'; srAction(b.dataset.sr, b.dataset.t); }
+}, true);
 function closeWlSuggestions(){
   const s = document.getElementById('wl-suggestions');
   if(s) s.style.display='none';
@@ -7316,6 +7364,7 @@ function comCompanyKey(c){
 }
 let cmSeq = 0;
 async function openCommodity(name){
+  if(!can('commodities')){ showUpgrade('commodities'); return; }          // the commodity window and its charts: the Deluxe plan
   const c = (comData || []).find(x => x.name === name); if (!c) return;
   const seq = ++cmSeq, el = id => document.getElementById(id);
   el('cm-name').textContent = c.name;
@@ -7512,8 +7561,13 @@ async function initWatchlist(){
 
 function addToWatchlistManual(){
   const input = document.getElementById('wl-add-input');
-  const ticker = input.value.trim().toUpperCase();
-  if(!ticker){alert('Please type a ticker or company name first');return;}
+  const typed = input.value.trim();
+  if(!typed){alert('Please type a ticker or company name first');return;}
+  // Not on Aymetrix (a ticker we don't have, or a name that matches nothing): find the real stock and offer Request,
+  // instead of putting something in the list that has no prices.
+  const known = STOCK_DIR.loaded ? resolveTicker(typed) : typed.toUpperCase();
+  if(STOCK_DIR.loaded && !STOCK_DIR.rows.some(r => r.ticker === known)){ clearTimeout(wlSearchTimeout); stockRequestSearch(typed, 'watchlist'); return; }
+  const ticker = known;
   if(watchlist.includes(ticker)){alert(ticker+' is already in your watchlist');return;}
   watchlist.push(ticker);
   saveWatchlist();
@@ -8344,6 +8398,7 @@ html{scroll-padding-top:calc(var(--navh,62px) + var(--srchh,0px) + 10px);}   /* 
 .sr-ok b{color:var(--t1);}
 .sr-lim{color:var(--t3);font-size:11px;}
 .sr-link{background:none;border:0;padding:0;color:var(--cyan);font:inherit;cursor:pointer;text-decoration:underline;}
+.sr-lock{padding:9px 10px;border-radius:9px;border:1px solid var(--b2);background:var(--bg3);color:var(--t2);line-height:1.45;}
 .ssug-kind{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--t3);border:1px solid var(--b2);border-radius:4px;padding:1px 5px;white-space:nowrap;}
 .msearch-ico{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--t3);pointer-events:none;}
 .msearch .msearch-in{padding:10px 40px;font-size:13px;}

@@ -531,8 +531,14 @@ class TheEndpoints(AccountsTestCase, Base):
     def post(self, client, path, body):
         return client.post(path, json=body, headers={"X-Requested-With": "fetch"})
 
-    def test_search_and_request_from_any_plan(self):
-        c = signed_in_client(5, tier=tiers.account_tier())                                     # the Free plan
+    def test_requests_come_with_basic_and_free_is_told_so(self):
+        free = signed_in_client(6, tier=tiers.account_tier())
+        r = self.post(free, "/api/stock-requests/search", {"q": "lucid motors"})
+        self.assertEqual((r.status_code, r.json()["required_name"]), (403, "Basic"))
+        self.assertEqual(free.get("/api/stock-requests/mine").status_code, 200)                 # their own list is always theirs
+
+    def test_search_and_request_on_basic(self):
+        c = signed_in_client(5, tier=2)                                                         # the Basic plan
         r = self.post(c, "/api/stock-requests/search", {"q": "lucid motors"})
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual((r.json()["status"], r.json()["result"], r.json()["stock"]["ticker"]), ("success", "noted", "LCID"))

@@ -770,10 +770,10 @@ def get_stocks(sector: Optional[str]=None, search: Optional[str]=None, limit: in
                l.open_price, l.high, l.low, l.prev_close,
                l.week_52_high, l.week_52_low,
                l.volume, l.avg_volume, l.relative_volume,
-               l.market_cap, l.last_updated,
+               l.market_cap, l.last_updated,{year_cols}
                f.pe_ratio, f.forward_pe, f.pb_ratio, f.ps_ratio,
                f.ev_ebitda, f.eps, f.revenue, f.net_income,
-               f.profit_margin, f.roe, f.roa, f.debt_to_equity,
+               f.profit_margin, f.roe, f.roa, f.debt_to_equity / 100 AS debt_to_equity,   -- Yahoo saves it as a percentage
                f.current_ratio, f.quick_ratio,
                d.dividend_yield, d.dividend_rate, d.payout_ratio,
                a.target_price, a.analyst_rating, a.num_analysts, a.upside_pct,
@@ -796,9 +796,27 @@ def get_stocks(sector: Optional[str]=None, search: Optional[str]=None, limit: in
         params.extend([f"%{search}%", f"%{search}%"])
     sql += " ORDER BY l.market_cap DESC LIMIT %s OFFSET %s"
     params.extend([limit, offset])
+    sql = sql.replace("{year_cols}", " l.change_52w, l.price_52w_ago," if _has_year_change() else "")
     if sector or search or offset:
         return query(sql, params)
     return _shared_json(("stocks", limit), lambda: query(sql, params))      # the dashboard's own request
+
+_year_cols = {"have": False, "checked": 0.0}
+
+
+def _has_year_change():
+    """Whether stocks_live has the 52-week change columns yet: the price worker adds them when it starts (live_numbers.py),
+    which can be a few minutes after the website restarts. Until then the list is sent without them."""
+    if _year_cols["have"] or time.time() - _year_cols["checked"] < 60:
+        return _year_cols["have"]
+    _year_cols["checked"] = time.time()
+    try:
+        _year_cols["have"] = bool(query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
+                                        "AND TABLE_NAME = 'stocks_live' AND COLUMN_NAME = 'price_52w_ago'"))
+    except Exception:
+        _year_cols["have"] = False
+    return _year_cols["have"]
+
 
 # Must be declared before /api/stocks/{ticker}, otherwise that route captures 'search'.
 # Well-known brand names that differ from the company's official name or ticker
@@ -1025,7 +1043,12 @@ def get_stock(ticker: str):
         LEFT JOIN stocks_smartmoney sm ON l.ticker=sm.ticker
         WHERE l.ticker=%s
     """, [ticker.upper()])
-    return r[0] if r else {}
+    if not r:
+        return {}
+    out = r[0]
+    if isinstance(out.get("debt_to_equity"), (int, float)):              # Yahoo saves it as a percentage: the plain ratio here
+        out["debt_to_equity"] = round(out["debt_to_equity"] / 100, 4)
+    return out
 
 @app.get("/api/stocks/{ticker}/historical")
 def get_historical(ticker: str):
@@ -3044,7 +3067,8 @@ def admin_summary(admin_id: int = Depends(require_admin)):
     except Exception:
         log.exception("Counting open tickets failed")
         open_tickets = 0
-    return {"status": "success", "pending": pending, "open_tickets": open_tickets}
+    import stock_requests as _requests
+    return {"status": "success", "pending": pending, "open_tickets": open_tickets, "stock_requests": _requests.waiting_count()}
 
 
 @app.post("/api/admin/users/{user_id}/status")

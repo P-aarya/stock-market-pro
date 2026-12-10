@@ -272,7 +272,7 @@ def _market_rows(tickers):
     """One query for everything the review needs about these stocks."""
     return {r["ticker"]: r for r in _query("""
         SELECT l.ticker, l.company_name, l.sector, l.current_price, l.price_change_pct,
-               f.pe_ratio, f.revenue_growth, f.profit_margin, f.debt_to_equity, f.beta,
+               f.pe_ratio, f.revenue_growth, f.profit_margin, f.debt_to_equity / 100 AS debt_to_equity, f.beta,
                p.buy_signal, p.trend, p.risk_level, p.target_1w,
                a.analyst_rating, a.target_price
         FROM stocks_live l
@@ -367,7 +367,7 @@ def _position_line(p, with_positions):
     if p.get("pe_ratio"): fundamentals.append(f"P/E {p['pe_ratio']:.1f}")
     if p.get("revenue_growth") is not None: fundamentals.append(f"revenue growth {p['revenue_growth'] * 100:.0f}%")
     if p.get("profit_margin") is not None: fundamentals.append(f"profit margin {p['profit_margin'] * 100:.0f}%")
-    if p.get("debt_to_equity") is not None: fundamentals.append(f"debt/equity {p['debt_to_equity']:.0f}")
+    if p.get("debt_to_equity") is not None: fundamentals.append(f"debt/equity {p['debt_to_equity']:.2f} (debt is {p['debt_to_equity'] * 100:.0f}% of equity)")
     if p.get("beta") is not None: fundamentals.append(f"beta {p['beta']:.2f}")
     if fundamentals:
         bits.append(", ".join(fundamentals))

@@ -50,6 +50,8 @@ class PreviewTestCase(AccountsTestCase):
         mock.patch.object(peers, "suggest_peers", return_value={"target": "AAPL", "source": "ai", "peers": []}).start()
         mock.patch.object(company_info, "insider_deals", return_value={"deals": []}).start()
         mock.patch.object(company_info, "filings", return_value={"filings": []}).start()
+        import stock_requests
+        mock.patch.object(stock_requests, "search", return_value={"status": "not_found", "query": "zzzz"}).start()   # no Yahoo in tests
 
     def admin(self, preview=None, user_id=1, own_plan=FULL_TIER):
         """A signed-in administrator, looking at the app as `preview` when given."""
@@ -60,7 +62,8 @@ class PreviewTestCase(AccountsTestCase):
 
     def reached(self, client, feature):
         method, path = SAMPLE[feature]
-        return client.request(method, path, json={"query": "hi"} if method == "POST" else None).status_code != 403
+        return client.request(method, path, json={"query": "hi", "q": "zzzz"} if method == "POST" else None,
+                              headers={"X-Requested-With": "fetch"}).status_code != 403
 
 
 class WhatAPreviewShows(PreviewTestCase, unittest.TestCase):

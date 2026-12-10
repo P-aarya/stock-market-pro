@@ -29,6 +29,8 @@ Columns added to stocks_live (once, when the worker starts):
   base_cap, base_pe, base_fpe, base_pb, base_ps   Yahoo's company value and ratios at that moment
   base_at      when that was
   market_time  when the live price was traded (from the spark route), so "today" is known on weekends and holidays
+  change_52w, price_52w_ago   the 52-week change in percent (like Yahoo's "52 Week Change") and the price a year ago, from
+               the daily prices and the live price, every 5 minutes (the Home and Market tabs' "52-Week Change" chart)
 """
 import math
 import threading
@@ -42,7 +44,8 @@ except Exception:                                            # noqa: BLE001 - wi
     NEW_YORK = timezone(timedelta(hours=-5))
 
 BASE_COLUMNS = [("base_price", "DOUBLE"), ("base_cap", "DOUBLE"), ("base_pe", "DOUBLE"), ("base_fpe", "DOUBLE"),
-                ("base_pb", "DOUBLE"), ("base_ps", "DOUBLE"), ("base_at", "DATETIME"), ("market_time", "DATETIME")]
+                ("base_pb", "DOUBLE"), ("base_ps", "DOUBLE"), ("base_at", "DATETIME"), ("market_time", "DATETIME"),
+                ("change_52w", "DOUBLE"), ("price_52w_ago", "DOUBLE")]
 
 INDICATORS_EVERY = 5 * 60          # seconds between indicator refreshes
 HISTORY_PAUSE = 0.5                # seconds between history downloads (about 20 minutes for 2,000 stocks), gentle on Yahoo
@@ -291,6 +294,20 @@ def indicators(closes, volumes):
             "volatility": vol, "avg_volume": int(sum(v) / len(v)) if v else None}
 
 
+def year_ago(days, closes, today):
+    """The close 52 weeks before `today`: the last trading day on or before that date. None when the history doesn't
+    reach back that far (a stock listed less than a year ago)."""
+    target = today - timedelta(days=365)
+    best = None
+    for d, c in zip(days, closes):
+        if d > target:
+            break
+        best = c
+    if best is None and days and (days[0] - target).days <= 5:       # a year of history starts a day or two after
+        best = closes[0]
+    return float(best) if _ok(best) and float(best) > 0 else None
+
+
 def ny_date(dt):
     """The New York calendar day of a time saved without a zone (the worker saves UTC times from Yahoo)."""
     return dt.replace(tzinfo=timezone.utc).astimezone(NEW_YORK).date()
@@ -375,6 +392,7 @@ def refresh_indicators(conn, history, log=print):
     tech, avgs = [], []
     with history.lock:
         items = list(history.data.items())
+    today = datetime.now(NEW_YORK).date()
     for t, (days, closes, vols) in items:
         if t not in live:
             continue
@@ -384,13 +402,15 @@ def refresh_indicators(conn, history, log=print):
             continue
         tech.append((t, ind["ma_50"], ind["ma_200"], ind["rsi_14"], ind["macd"], ind["macd_signal"], ind["macd_hist"],
                      ind["golden_cross"], ind["death_cross"], ind["volatility"], now))
-        if ind["avg_volume"]:
-            avgs.append((ind["avg_volume"], t))
+        then = year_ago(days, closes, today)
+        change = round((float(price) / then - 1) * 100, 2) if then and _ok(price) and float(price) > 0 else None
+        avgs.append((ind["avg_volume"], change, round(then, 4) if then else None, t))
     for i in range(0, len(tech), 500):
         cur.executemany(SAVE_TECH_SQL, tech[i:i + 500])
         conn.commit()
     for i in range(0, len(avgs), 500):
-        cur.executemany("UPDATE stocks_live SET avg_volume = %s WHERE ticker = %s", avgs[i:i + 500])
+        cur.executemany("UPDATE stocks_live SET avg_volume = COALESCE(%s, avg_volume), change_52w = %s, price_52w_ago = %s WHERE ticker = %s",
+                        avgs[i:i + 500])
         conn.commit()
     cur.close()
     return len(tech)

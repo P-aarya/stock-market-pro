@@ -177,7 +177,7 @@ function plan({ features, locks = {}, name = 'Basic', tagged = [], hidden = [] }
   });
 
   await t('every tag in the markup names a feature the server knows, and every plan feature is used somewhere on the page', () => {
-    assert.deepStrictEqual(FEATURES, ['initial_screen', 'portfolio_view', 'market', 'portfolio_mgt', 'raise_ticket', 'stock_prediction', 'ai_stock_finder', 'peer_comparison',
+    assert.deepStrictEqual(FEATURES, ['initial_screen', 'portfolio_view', 'market', 'portfolio_mgt', 'raise_ticket', 'stock_requests', 'stock_prediction', 'ai_stock_finder', 'peer_comparison',
                                        'ai_interaction', 'learn', 'commodities', 'personal_finance', 'pre_ipo', 'insider_dealings', 'filings'], 'the rows of the plan table, in its order');
     const tags = [...html.matchAll(/data-feature(?:-hide)?="([^"]+)"/g)].map(m => m[1]);
     const checks = [...html.matchAll(/\bcan\('([a-z_]+)'\)/g)].map(m => m[1]);
