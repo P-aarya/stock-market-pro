@@ -148,9 +148,15 @@ code{font-family:var(--mono);background:var(--bg3);border:1px solid var(--b1);bo
 .rq-ready{color:var(--green)}.rq-checking,.rq-adding{color:var(--yellow)}.rq-failed,.rq-unchecked{color:var(--red)}.rq-added{color:var(--blue)}.rq-declined{color:var(--t3)}
 .rq-act{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;align-items:center}
 .rq-act select.inp{width:auto;max-width:150px;padding:7px 8px;font-size:12px;border-radius:7px}
-.rq-two{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.rq-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px}
+#view-stocks .bar .search{width:170px;min-width:0;flex:0 1 170px}
 .rq-rule{display:grid;grid-template-columns:130px minmax(0,1fr);gap:10px;padding:7px 0;border-bottom:1px solid var(--b1);font-size:13px}
 .rq-rule:last-child{border-bottom:0}
+.rq-cardhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.rq-cardhead h2{margin:0}
+.rq-ev .e{flex:1}
+.rq-x{background:none;border:1px solid var(--b2);border-radius:6px;color:var(--t3);width:22px;height:22px;padding:0;font-size:11px;line-height:1;cursor:pointer;flex:none;margin-left:8px}
+.rq-x:hover{color:var(--t1);border-color:var(--t3)}
 .rq-rule span:last-child{color:var(--t3)}
 @media(max-width:820px){
   .rq-head{display:none}
@@ -367,22 +373,23 @@ h1,h2,h3,th,.head,.thead,.pv-sub,.tile .l{font-weight:700!important;}
 
   <section class="view" id="view-stocks" aria-label="Stock requests">
     <h1>Requested stocks</h1>
-    <p class="lead">Stocks people searched for or requested that aren't on Aymetrix yet. Each one is checked as soon as someone asks (about half a minute). Add the ones that passed: they go live straight away and everyone who asked gets a bell notification. You see how many people asked, never who.</p>
+    <p class="lead">Stocks people searched for or requested that aren't on Aymetrix yet. Each one is checked as soon as someone asks (about half a minute). Add the ones that passed: they go live straight away and everyone who asked gets a bell notification. Every administrator also gets a bell the moment someone asks. You see how many people asked, never who.</p>
     <section class="panel">
       <div class="bar">
         <div class="tabs" id="rq-tabs" role="tablist"></div>
         <span class="spacer"></span>
         <input class="search" id="rq-search" type="search" placeholder="Search ticker or name…" autocomplete="off" aria-label="Search requested stocks"/>
+        <button class="refresh" id="rq-del-failed" type="button">🗑 Delete all failed</button>
         <button class="refresh" id="rq-refresh" type="button">↻ Refresh</button>
       </div>
       <div class="rq-head"><span>Stock</span><span>Who wanted it</span><span>Checks</span><span>Status</span><span></span></div>
       <div id="rq-list" aria-live="polite"><div class="empty">Loading…</div></div>
     </section>
     <div class="rq-two">
-      <div class="card"><h2>Recent activity</h2><div id="rq-events"><div class="empty">Loading…</div></div></div>
+      <div class="card"><div class="rq-cardhead"><h2>Recent activity</h2><button class="btn small plain" id="rq-clear" type="button">Clear all</button></div><div id="rq-events"><div class="empty">Loading…</div></div></div>
       <div class="card"><h2>The checks</h2><div id="rq-rules"></div></div>
     </div>
-    <p class="note">A stock is checked again by itself at most once a week, however many people ask; <b>Check again</b> re-runs the checks now. Each person can start 3 new stocks a day. <b>Add</b> loads prices, company details, fundamentals, technical indicators, earnings dates, yearly results and news; its first forecast comes with the Monday prediction run.</p>
+    <p class="note">A stock is checked again by itself at most once a week, however many people ask; <b>Check again</b> re-runs the checks now. Each person can start 10 new stocks a day. <b>Delete</b> removes a failed stock from the list completely; if someone asks for it again, it starts fresh. <b>Add</b> loads prices, company details, fundamentals, technical indicators, earnings dates, yearly results and news; its first forecast comes with the Monday prediction run.</p>
   </section>
 
   <section class="view" id="view-activity" aria-label="Activity">
@@ -818,8 +825,8 @@ function rqActions(r){
     const opts = ['<option value="">Sector…</option>', ...rq.sectors.map(s => `<option${s === pick ? ' selected' : ''}>${escapeHtml(s)}</option>`)].join('');
     return `<select class="inp" data-rqsector="${escapeHtml(r.ticker)}" aria-label="Sector for ${escapeHtml(r.ticker)}">${opts}</select>${b('add', 'go', 'Add')}${b('decline', 'no', 'Not adding')}`;
   }
-  if(r.status === 'failed' || r.status === 'unchecked') return b('recheck', 'plain', 'Check again') + b('decline', 'no', 'Not adding');
-  if(r.status === 'declined') return b('recheck', 'plain', 'Check again');
+  if(r.status === 'failed' || r.status === 'unchecked') return b('recheck', 'plain', 'Check again') + b('decline', 'no', 'Not adding') + b('delete', 'plain', '🗑 Delete');
+  if(r.status === 'declined') return b('recheck', 'plain', 'Check again') + b('delete', 'plain', '🗑 Delete');
   if(r.status === 'added') return `<a class="btn small plain" href="/?stock=${encodeURIComponent(r.ticker)}">Open</a>`;
   return '';
 }
@@ -833,7 +840,7 @@ function rqRow(r){
     <div class="rq-act">${rqActions(r)}</div>
   </div>`;
 }
-const RQ_EVENT = { searched: 'searched', requested: 'requested', checked: 'checked', recheck: 'checking again', added: 'added', add_failed: "couldn't be added", declined: 'marked Not adding' };
+const RQ_EVENT = { searched: 'searched', requested: 'requested', checked: 'checked', recheck: 'checking again', added: 'added', add_failed: "couldn't be added", declined: 'marked Not adding', deleted: 'deleted', deleted_failed: 'Deleted' };
 function renderStockRequests(){
   const c = rq.counts;
   document.getElementById('rq-tabs').innerHTML = RQ_TABS.map(([key, name]) =>
@@ -842,7 +849,7 @@ function renderStockRequests(){
   const empty = rq.query.trim() ? 'No requested stocks match that search.' : rq.tab === 'ready' ? 'Nothing waiting to be added. You are all caught up. ✓' : rq.tab === 'all' ? 'Nobody has asked for a new stock yet.' : 'Nothing here.';
   document.getElementById('rq-list').innerHTML = rows.length ? rows.map(rqRow).join('') : `<div class="empty">${escapeHtml(empty)}</div>`;
   document.getElementById('rq-events').innerHTML = rq.events.length ? rq.events.map(e =>
-    `<div class="mini"><span class="e"><span class="rq-t">${escapeHtml(e.ticker)}</span> ${escapeHtml(RQ_EVENT[e.kind] || e.kind)}${e.detail ? ' · ' + escapeHtml(e.detail) : ''}</span><span class="t" title="${escapeHtml(exact(e.at))}">${escapeHtml(ago(e.at) || '')}</span></div>`).join('')
+    `<div class="mini rq-ev"><span class="e">${e.ticker ? `<span class="rq-t">${escapeHtml(e.ticker)}</span> ` : ''}${escapeHtml(RQ_EVENT[e.kind] || e.kind)}${e.detail ? (e.ticker ? ' · ' : ' ') + escapeHtml(e.detail) : ''}</span><span class="t" title="${escapeHtml(exact(e.at))}">${escapeHtml(ago(e.at) || '')}</span><button class="rq-x" type="button" data-ev="${e.id}" title="Remove this line" aria-label="Remove this line">✕</button></div>`).join('')
     : '<div class="empty">Nothing yet.</div>';
   const u = rq.rules;
   if(u) document.getElementById('rq-rules').innerHTML = [
@@ -876,12 +883,20 @@ async function stockRequestAction(act, ticker){
     body = { sector };
   }
   if(act === 'decline' && !confirm(`Don't add ${ticker}? It moves to Not adding. You can check it again later.`)) return;
+  if(act === 'delete' && !confirm(`Delete ${ticker} from the list? It's removed completely, with the people who asked for it. If someone asks for it again, it starts fresh.`)) return;
   rq.busy.add(ticker); renderStockRequests();
   try {
     const d = await call(`/api/admin/stock-requests/${encodeURIComponent(ticker)}/${act}`, { method: 'POST', body: JSON.stringify(body) });
     toast(d.message, 'ok');
   } catch(e){ toast(e.message, 'err'); }
   finally { rq.busy.delete(ticker); }
+  await loadStockRequests(true); renderStockRequests();
+}
+
+async function rqPost(path, ask){
+  if(ask && !confirm(ask)) return;
+  try { const d = await call(path, { method: 'POST', body: '{}' }); if(d.message) toast(d.message, 'ok'); }
+  catch(e){ toast(e.message, 'err'); }
   await loadStockRequests(true); renderStockRequests();
 }
 
@@ -990,6 +1005,13 @@ document.getElementById('view-learn').addEventListener('click', e => { const b =
 document.getElementById('rq-tabs').addEventListener('click', e => { const t = e.target.closest('button[data-rqtab]'); if(t){ rq.tab = t.dataset.rqtab; renderStockRequests(); } });
 document.getElementById('rq-search').addEventListener('input', e => { rq.query = e.target.value; renderStockRequests(); });
 document.getElementById('rq-refresh').addEventListener('click', () => loadStockRequests(false));
+document.getElementById('rq-del-failed').addEventListener('click', () => {
+  const n = rq.counts.failed || 0;
+  if(!n){ toast('There are no failed stocks.', 'ok'); return; }
+  rqPost('/api/admin/stock-requests-failed/delete', `Delete all ${n} failed ${n === 1 ? 'stock' : 'stocks'} from the list? If someone asks for one again, it starts fresh.`);
+});
+document.getElementById('rq-clear').addEventListener('click', () => rqPost('/api/admin/stock-requests-activity/clear', 'Clear every line in Recent activity?'));
+document.getElementById('rq-events').addEventListener('click', e => { const b = e.target.closest('button[data-ev]'); if(b) rqPost(`/api/admin/stock-requests-activity/${encodeURIComponent(b.dataset.ev)}/delete`); });
 document.getElementById('rq-list').addEventListener('click', e => { const b = e.target.closest('button[data-rq]'); if(b) stockRequestAction(b.dataset.rq, b.dataset.t); });
 document.getElementById('rq-list').addEventListener('change', e => { const s = e.target.closest('select[data-rqsector]'); if(s) rq.picked[s.dataset.rqsector] = s.value; });
 document.getElementById('pw-modal-cancel').addEventListener('click', closePassword);

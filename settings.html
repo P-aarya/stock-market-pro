@@ -73,6 +73,7 @@ textarea{min-height:120px;resize:vertical;line-height:1.5}
 .badge{display:inline-block;font-size:12px;font-weight:500;white-space:nowrap}
 .s-open{color:var(--yellow)}.s-in_progress{color:var(--cyan)}.s-resolved{color:var(--green)}
 .sr-row{cursor:default}.sr-row:hover{background:none}.sr-no{color:var(--t3)}
+.btn.sr-wl{margin-left:8px;min-height:0;padding:5px 10px;font-size:12px}.sr-in{margin-left:8px;font-size:12px;color:var(--blue);font-weight:600}
 .b-admin{color:var(--blue)}
 .b-user{color:var(--t2)}
 
@@ -353,7 +354,7 @@ h1,h2,h3,th,.subhead{font-weight:700!important;}
     <section class="section" id="sec-requests" aria-label="My stock requests">
       <div class="card">
         <h2>My stock requests</h2>
-        <p class="lead">Stocks you looked for that weren't on Aymetrix yet. Our team checks each one and adds those that have enough price history, news and financial results for every part of the dashboard. You get a notification in the bell when one is added; it isn't added to your Watchlist. You can ask for up to 3 new stocks a day: search for it in the dashboard's search bar and press Enter.</p>
+        <p class="lead">Stocks you looked for that weren't on Aymetrix yet. Our team checks each one and adds those that have enough price history, news and financial results for every part of the dashboard. You get a notification in the bell when one is added, and you can add it to your Watchlist from there or here. You can ask for up to 10 new stocks a day: search for it in the dashboard's search bar and press Enter.</p>
         <div class="tickets" id="sr-list" aria-live="polite"><div class="empty">Loading…</div></div>
       </div>
     </section>
@@ -387,7 +388,7 @@ h1,h2,h3,th,.subhead{font-weight:700!important;}
       <details><summary>How do I change my password or email?</summary><div class="ans"><p>Your password is under <a href="#security">Security</a>. Your email is on the <a href="#account">Account</a> page, under Email, with a Change email button. If you forgot your password, use "Forgot password?" on the sign-in page.</p></div></details>
       <details><summary>Who can see the details I have given?</summary><div class="ans"><p>Only you and our administrators.</p></div></details>
       <details><summary>How do I download my data?</summary><div class="ans"><p>Open <a href="#data">Your data</a> and press the download button. You get an Excel file of your portfolio and transactions.</p></div></details>
-      <details><summary>A stock I want isn't on Aymetrix. Can I ask for it?</summary><div class="ans"><p>Yes. Search for it by ticker or company name in the dashboard's search bar and press Enter. We find the stock, check that it has enough price history, news and financial results, and our team adds the ones that pass. You get a notification in the bell when it's added. You can ask for up to 3 new stocks a day, and see them under <a href="#requests">Stock requests</a>.</p></div></details>
+      <details><summary>A stock I want isn't on Aymetrix. Can I ask for it?</summary><div class="ans"><p>Yes. Search for it by ticker or company name in the dashboard's search bar and press Enter. We find the stock, check that it has enough price history, news and financial results, and our team adds the ones that pass. You get a notification in the bell when it's added. You can ask for up to 10 new stocks a day, and see them under <a href="#requests">Stock requests</a>.</p></div></details>
       <details><summary>What do the notifications cover?</summary><div class="ans"><p>The bell on the dashboard tells you when a price alert is reached, and about important market news, economic events and Help Desk replies. Choose what you get under <a href="#notifications">Notifications</a>.</p></div></details>
       <details><summary>How do I delete my account?</summary><div class="ans"><p>Open the account icon at the top right of the dashboard, choose Profile and plan, then Delete my account, and enter your password.</p><p>You have 30 days to change your mind: sign in again within 30 days and you can restore it.</p></div></details>
       </div>
@@ -710,9 +711,12 @@ async function changePassword(ev){
 }
 
 // ── my stock requests ──
+let srWatch = [];                                   // your Watchlist, for the "Add to Watchlist" buttons
 function stockRequestRow(r){
   const when = new Date(r.at * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  const state = r.state === 'added' ? `<a class="badge s-in_progress" href="/?stock=${encodeURIComponent(r.ticker)}">Added · open it</a>`
+  const wl = r.state !== 'added' ? '' : srWatch.includes(r.ticker) ? ' <span class="sr-in">★ In your Watchlist</span>'
+           : ` <button type="button" class="btn sr-wl" data-wl="${escapeHtml(r.ticker)}">☆ Add to Watchlist</button>`;
+  const state = r.state === 'added' ? `<a class="badge s-in_progress" href="/?stock=${encodeURIComponent(r.ticker)}">Added · open it</a>${wl}`
               : `<span class="badge ${r.state === 'declined' ? 'sr-no' : 's-open'}">${escapeHtml(r.label)}</span>`;
   return `<div class="tk sr-row"><span class="sub">${escapeHtml(r.ticker)} · ${escapeHtml(r.company_name)}</span><span>${state}</span>
     <span class="meta">${r.how === 'requested' ? 'Requested' : 'Searched'} ${escapeHtml(when)}</span></div>`;
@@ -721,10 +725,24 @@ async function loadStockRequests(){
   const el = document.getElementById('sr-list');
   try {
     const d = await call('/api/stock-requests/mine');
+    if(d.requests.some(r => r.state === 'added')){
+      try { srWatch = (await call('/api/watchlist')).tickers || []; } catch(e){ srWatch = []; }
+    }
     el.innerHTML = d.requests.length ? d.requests.map(stockRequestRow).join('')
       : '<div class="empty">No requests yet. Search for a stock on the dashboard; if it isn\'t on Aymetrix, press Enter to ask for it.</div>';
   } catch(e){ el.innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; }
 }
+
+document.getElementById('sr-list').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-wl]'); if(!b) return;
+  b.disabled = true; b.textContent = 'Adding…';
+  try {
+    const now = (await call('/api/watchlist')).tickers || [];
+    if(!now.includes(b.dataset.wl)) now.push(b.dataset.wl);
+    srWatch = (await call('/api/watchlist', { method: 'PUT', body: JSON.stringify({ tickers: now }) })).tickers || now;
+    loadStockRequests();
+  } catch(err){ b.disabled = false; b.textContent = '☆ Add to Watchlist'; alert(err.message); }
+});
 
 // ── help desk ──
 function statusBadge(t){ return `<span class="badge s-${escapeHtml(t.status)}">${escapeHtml(t.status_label)}</span>`; }

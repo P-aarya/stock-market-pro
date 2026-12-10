@@ -89,7 +89,23 @@ class FakeStore:
         self.log.append((t, kind, detail, now))
 
     def events(self, limit, since):
-        return [{"ticker": t, "kind": k, "detail": d, "created_at": n} for t, k, d, n in reversed(self.log)][:limit]
+        return [{"id": i + 1, "ticker": e[0], "kind": e[1], "detail": e[2], "created_at": e[3]} for i, e in enumerate(self.log) if e][::-1][:limit]
+
+    def people(self, t):
+        return sum(u["ticker"] == t for u in self.users)
+
+    def delete(self, t):
+        self.users = [u for u in self.users if u["ticker"] != t]
+        return 1 if self.rows.pop(t, None) else 0
+
+    def delete_event(self, event_id):
+        if 1 <= event_id <= len(self.log) and self.log[event_id - 1] is not None:
+            self.log[event_id - 1] = None
+            return 1
+        return 0
+
+    def clear_events(self):
+        self.log.clear()
 
 
 def history(years=5, price=20.0, volume=2_000_000, end=TODAY):
@@ -106,10 +122,11 @@ class FakeSources:
         self.down = False
 
     def add(self, ticker, name, exchange="NASDAQ", sector="Consumer Cyclical", industry="Auto Manufacturers", hist=None, cap=7e9,
-            price=None, news=10, years=4):
+            price=None, news=10, years=4, shares=None):
         self.stocks[ticker] = {"info": {"ticker": ticker, "name": name, "exchange": exchange, "yahoo_sector": sector, "industry": industry},
-                               "hist": history() if hist is None else hist, "quote": {"marketCap": cap, **({"regularMarketPrice": price} if price else {})},
-                               "news": news, "years": years}
+                               "hist": history() if hist is None else hist,
+                               "quote": {**({"marketCap": cap} if cap else {}), **({"regularMarketPrice": price} if price else {})},
+                               "news": news, "years": years, "shares": shares}
 
     def search(self, q):
         self.searches.append(q)
@@ -130,6 +147,9 @@ class FakeSources:
     def news_times(self, t):
         return [TODAY - timedelta(days=1)] * self.stocks[t]["news"]
 
+    def shares(self, t):
+        return self.stocks[t].get("shares")
+
     def result_years(self, t):
         return self.stocks[t]["years"]
 
@@ -145,13 +165,16 @@ class Base(unittest.TestCase):
         self.src.add("AAPL", "Apple Inc.", sector="Technology", industry="Consumer Electronics")
         self.store.live.add("AAPL")
         self.loaded, self.notices, self.cleared = [], [], []
+        self.admin_notices = lambda: [n for n in self.notices if n[1] == "stock_admin"]
+        self.user_notices = lambda: [n for n in self.notices if n[1] == "stock"]
         real_checks = sr.run_checks
         patches = [mock.patch.object(sr, "store", self.store), mock.patch.object(sr, "sources", self.src),
                    mock.patch.object(sr, "run_later", lambda fn, *a: fn(*a)),
                    mock.patch.object(sr, "run_checks", lambda info, src=None, now=None: real_checks(info, src, TODAY)),
                    mock.patch.object(sr, "loader", lambda t, row: self.loaded.append((t, row["sector"]))),
                    mock.patch.object(sr, "after_add", [lambda t: self.cleared.append(t)]),
-                   mock.patch("support.store.add_notice", lambda *a: self.notices.append(a))]
+                   mock.patch("support.store.add_notice", lambda *a: self.notices.append(a)),
+                   mock.patch.object(sr, "admin_ids", lambda: [1, 2])]
         for p in patches:
             p.start()
         self.addCleanup(mock.patch.stopall)
@@ -222,7 +245,7 @@ class Searching(Base):
         d = sr.search(7, "lucid motors", now=NOW)
         self.assertEqual(d["status"], "noted")
         self.assertEqual(d["stock"], {"ticker": "LCID", "name": "Lucid Group, Inc.", "exchange": "NASDAQ"})
-        self.assertEqual(d["left"], 2)
+        self.assertEqual(d["left"], 9)
         row = self.store.get("LCID")
         self.assertEqual(row["status"], "ready")                                               # the check ran straight away
         self.assertEqual(row["sector"], "Automotive")
@@ -243,11 +266,13 @@ class Searching(Base):
         with self.assertRaises(sr.RequestError):
             sr.search(7, "   ", now=NOW)
 
-    def test_three_new_stocks_a_day_and_the_same_stock_again_is_free(self):
-        for i, q in enumerate(("lucid", "cava", "reddit")):
+    def test_ten_new_stocks_a_day_and_the_same_stock_again_is_free(self):
+        for i in range(7):
+            self.src.add(f"ZZ{i}", f"Filler{i} Corp.")
+        for i, q in enumerate(("lucid", "cava", "reddit", *(f"filler{i}" for i in range(7)))):
             self.assertEqual(sr.search(7, q, now=NOW + i)["status"], "noted")
         again = sr.search(7, "lucid", now=NOW + 10)
-        self.assertEqual((again["status"], again["left"]), ("noted", 0))
+        self.assertEqual((again["status"], again["left"], again["daily_limit"]), ("noted", 0, 10))
         over = sr.search(7, "soundhound", now=NOW + 3600)
         self.assertEqual((over["status"], over["wait_hours"]), ("limit", 23))
         self.assertIsNone(self.store.get("SOUN"))
@@ -255,7 +280,9 @@ class Searching(Base):
         self.assertEqual(sr.search(8, "abc", now=NOW)["status"], "noted")                      # another person has their own 3
 
     def test_administrators_have_no_limit(self):
-        for i, q in enumerate(("lucid", "cava", "reddit", "soundhound", "abc")):
+        for i in range(8):
+            self.src.add(f"ZZ{i}", f"Filler{i} Corp.")
+        for i, q in enumerate(("lucid", "cava", "reddit", "soundhound", "abc", *(f"filler{i}" for i in range(8)))):
             self.assertEqual(sr.search(1, q, is_admin=True, now=NOW + i)["status"], "noted")
         self.assertIsNone(sr.search(1, "lucid", is_admin=True, now=NOW)["left"])
 
@@ -279,10 +306,10 @@ class Searching(Base):
 
 
 class Requesting(Base):
-    def test_the_request_button_after_a_search_does_not_use_another_of_the_three(self):
+    def test_the_request_button_after_a_search_does_not_use_another_of_the_ten(self):
         sr.search(7, "lucid", now=NOW)
         d = sr.request(7, "LCID", now=NOW + 5)
-        self.assertEqual((d["status"], d["left"]), ("requested", 2))
+        self.assertEqual((d["status"], d["left"]), ("requested", 9))
         self.assertEqual(self.store.interest("LCID", 7)["how"], "request")
         self.assertEqual(sr.request(7, "LCID", now=NOW + 6)["status"], "already")
         self.assertTrue(sr.search(7, "lucid", now=NOW + 7)["requested"])
@@ -314,8 +341,8 @@ class TheAdminCenter(Base):
         self.assertEqual(self.loaded, [("LCID", "Automotive")])
         self.assertEqual(self.store.get("LCID")["status"], "added")
         self.assertEqual(self.cleared, ["LCID"])                                               # search and Home see it at once
-        self.assertEqual(sorted(n[0] for n in self.notices), [7, 8, 9])
-        uid, kind, title, body, link, _ = self.notices[0]
+        self.assertEqual(sorted(n[0] for n in self.user_notices()), [7, 8, 9])
+        uid, kind, title, body, link, _ = self.user_notices()[0]
         self.assertEqual((kind, title, link), ("stock", "LCID is now on Aymetrix", "/?stock=LCID"))
         self.assertIn("Lucid Group, Inc.", body)
         self.assertEqual(sr.notify("LCID", "Lucid", NOW + 20), 0)                              # nobody is told twice
@@ -345,7 +372,7 @@ class TheAdminCenter(Base):
             sr.admin_add(1, "LCID", "Automotive", now=NOW + 1)
         row = self.store.get("LCID")
         self.assertEqual((row["status"], row["note"]), ("ready", "Yahoo sent no price for it just now."))
-        self.assertEqual(self.notices, [])
+        self.assertEqual(self.user_notices(), [])
 
     def test_not_adding_and_checking_again(self):
         sr.search(7, "abc", now=NOW)
@@ -367,10 +394,110 @@ class TheAdminCenter(Base):
         self.assertEqual({k: d["counts"][k] for k in ("all", "ready", "checking", "failed", "added", "declined")},
                          {"all": 3, "ready": 1, "checking": 1, "failed": 1, "added": 0, "declined": 0})
         self.assertEqual(d["sectors"], sr.SECTORS)
-        self.assertEqual(d["rules"]["daily_limit"], 3)
+        self.assertEqual(d["rules"]["daily_limit"], 10)
+        self.assertTrue(all("id" in e for e in d["events"]))
         first = d["requests"][0]
         self.assertNotIn("user_id", json.dumps(d))                                             # counts only, never who
         self.assertIn("status_label", first)
+
+
+class TellingTheAdministrators(Base):
+    def test_every_administrator_gets_a_bell_the_moment_someone_asks(self):
+        sr.search(7, "lucid", now=NOW)
+        bells = self.admin_notices()
+        self.assertEqual(sorted(b[0] for b in bells), [1, 2])
+        uid, kind, title, body, link, _ = bells[0]
+        self.assertEqual((title, link), ("LCID searched", "/admin#stocks"))
+        self.assertIn("Someone looked for Lucid Group, Inc. (LCID)", body)
+        self.assertNotIn("7", body)                                                            # never who
+
+    def test_a_request_and_a_second_person_each_ring_again_with_the_count(self):
+        sr.search(7, "lucid", now=NOW); sr.request(7, "LCID", now=NOW + 1); sr.request(8, "LCID", now=NOW + 2)
+        titles = [b[2] for b in self.admin_notices() if b[0] == 1]
+        self.assertEqual(titles, ["LCID searched", "LCID requested", "LCID requested"])
+        self.assertIn("2nd person asking", self.admin_notices()[-1][3])
+        self.assertIn("ready to add", self.admin_notices()[-1][3])
+
+    def test_asking_again_for_the_same_stock_doesnt_ring_and_neither_do_stocks_you_decided_on(self):
+        sr.search(7, "lucid", now=NOW); n = len(self.admin_notices())
+        sr.search(7, "lucid", now=NOW + 1); sr.request(7, "LCID", now=NOW + 2); sr.request(7, "LCID", now=NOW + 3)
+        self.assertEqual(len(self.admin_notices()), n + 2)                                     # only the request itself, to both admins
+        sr.search(8, "abc", now=NOW); sr.admin_decline(1, "ABCX", now=NOW + 1); n = len(self.admin_notices())
+        sr.search(9, "abc", now=NOW + 2)
+        self.assertEqual(len(self.admin_notices()), n)
+
+    def test_a_broken_bell_never_stops_the_search(self):
+        with mock.patch("support.store.add_notice", side_effect=RuntimeError("db down")):
+            self.assertEqual(sr.search(7, "lucid", now=NOW)["status"], "noted")
+
+
+class Deleting(Base):
+    def test_a_failed_stock_can_be_deleted_and_starts_fresh_when_asked_again(self):
+        sr.search(7, "abc", now=NOW)
+        self.assertEqual(sr.admin_delete(1, "ABCX", now=NOW + 1)["state"], "deleted")
+        self.assertIsNone(self.store.get("ABCX"))
+        self.assertEqual(sr.mine(7), [])
+        self.assertEqual(sr.search(7, "abc", now=NOW + 2)["status"], "noted")
+        self.assertEqual(self.store.get("ABCX")["status"], "failed")
+
+    def test_only_failed_or_not_adding_stocks_can_be_deleted(self):
+        sr.search(7, "lucid", now=NOW)
+        with self.assertRaises(sr.RequestError):
+            sr.admin_delete(1, "LCID")
+        sr.admin_decline(1, "LCID", now=NOW + 1)
+        sr.admin_delete(1, "LCID", now=NOW + 2)
+        self.assertIsNone(self.store.get("LCID"))
+
+    def test_delete_all_failed_leaves_the_others(self):
+        self.src.add("PENY", "Penny Corp.", hist=history(price=0.5))
+        sr.search(7, "abc", now=NOW); sr.search(7, "penny", now=NOW); sr.search(7, "lucid", now=NOW)
+        out = sr.admin_delete_failed(1, now=NOW + 1)
+        self.assertEqual(sorted(out["deleted"]), ["ABCX", "PENY"])
+        self.assertEqual(list(self.store.rows), ["LCID"])
+        self.assertEqual(self.store.log[-1][1:3], ("deleted_failed", "2 failed stocks: ABCX, PENY"))
+
+    def test_recent_activity_lines_can_be_removed_one_by_one_or_all(self):
+        sr.search(7, "lucid", now=NOW)
+        events = sr.admin_list(now=NOW)["events"]
+        sr.admin_delete_event(1, events[0]["id"])
+        self.assertEqual(len(sr.admin_list(now=NOW)["events"]), len(events) - 1)
+        with self.assertRaises(sr.RequestError):
+            sr.admin_delete_event(1, events[0]["id"])
+        sr.admin_clear_events(1)
+        self.assertEqual(sr.admin_list(now=NOW)["events"], [])
+
+
+class SharesNotWarrants(Base):
+    def test_warrants_units_and_rights_are_not_shares(self):
+        for sym, name in (("QSPC-WT", "Quantum Space, Inc. WT"), ("ABCDW", "Abc Acquisition Corp. Warrant"), ("ABCD-U", "Abc Units"),
+                          ("ABCD-R", "Abc Rights")):
+            self.assertFalse(sr.is_share(sym, name), sym)
+        for sym, name in (("QSPC", "Quantum Space, Inc."), ("UNIT", "Uniti Group Inc."), ("URI", "United Rentals, Inc."), ("BRK-B", "Berkshire Hathaway Inc.")):
+            self.assertTrue(sr.is_share(sym, name), sym)
+
+    def test_yahoos_search_answer_drops_them(self):
+        fake = mock.Mock(response={"quotes": []}, quotes=[
+            {"symbol": "QSPC-WT", "quoteType": "EQUITY", "exchange": "ASE", "shortname": "Quantum Space, Inc. WT"},
+            {"symbol": "QSPC", "quoteType": "EQUITY", "exchange": "NYQ", "longname": "Quantum Space, Inc.", "sector": "Industrials"},
+            {"symbol": "QQQ", "quoteType": "ETF", "exchange": "NMS", "shortname": "Invesco QQQ"}])
+        with mock.patch("yfinance.Search", return_value=fake):
+            got = sr.YahooSources().search("quantum space")
+        self.assertEqual([g["ticker"] for g in got], ["QSPC"])
+
+
+class CompanyValueWhenYahooRefuses(Base):
+    def test_it_is_shares_times_todays_price(self):
+        self.src.add("AAL", "American Airlines Group Inc.", cap=None, hist=history(price=11.81), shares=660_000_000)
+        self.src.stocks["AAL"]["quote"] = None                                                  # Yahoo refused its key
+        checks = {c["key"]: c for c in sr.run_checks({"ticker": "AAL", "exchange": "NASDAQ"})}
+        self.assertTrue(checks["market_cap"]["ok"])
+        self.assertEqual(checks["market_cap"]["value"], "$7.8B")
+        self.assertEqual(sr.verdict(list(checks.values())), "ready")
+
+    def test_with_no_number_anywhere_it_is_unknown_not_failed(self):
+        self.src.add("XYZQ", "Xyz Inc.", cap=None)
+        self.src.stocks["XYZQ"]["quote"] = None
+        self.assertIsNone({c["key"]: c for c in sr.run_checks({"ticker": "XYZQ", "exchange": "NASDAQ"})}["market_cap"]["ok"])
 
 
 class TheJobsKeepAddedStocks(unittest.TestCase):
@@ -413,7 +540,7 @@ class TheEndpoints(AccountsTestCase, Base):
         self.assertEqual((r.json()["status"], r.json()["result"]), ("success", "requested"))
         r = c.get("/api/stock-requests/mine")
         self.assertEqual([x["ticker"] for x in r.json()["requests"]], ["LCID"])
-        self.assertEqual(c.get("/api/support/updates").status_code != 403, True)                # the bell works on every plan
+        self.assertEqual(tiers.feature_for("GET", "/api/support/updates"), tiers.NO_FEATURE)   # the bell works on every plan
 
     def test_changes_need_the_apps_own_header(self):
         c = signed_in_client(5)
@@ -437,6 +564,15 @@ class TheEndpoints(AccountsTestCase, Base):
         self.assertEqual((r.status_code, r.json()["state"]), (200, "adding"))
         self.assertEqual(self.store.get("LCID")["status"], "added")
         self.assertEqual(self.post(admin, "/api/admin/stock-requests/LCID/decline", {}).status_code, 409)
+        self.assertEqual(self.post(admin, "/api/admin/stock-requests/LCID/delete", {}).status_code, 409)
+        self.post(user, "/api/stock-requests/search", {"q": "abc"})
+        self.assertEqual(self.post(user, "/api/admin/stock-requests-failed/delete", {}).status_code, 403)
+        r = self.post(admin, "/api/admin/stock-requests-failed/delete", {})
+        self.assertEqual((r.status_code, r.json()["deleted"]), (200, ["ABCX"]))
+        ev = admin.get("/api/admin/stock-requests").json()["events"][0]["id"]
+        self.assertEqual(self.post(admin, f"/api/admin/stock-requests-activity/{ev}/delete", {}).status_code, 200)
+        self.assertEqual(self.post(admin, "/api/admin/stock-requests-activity/clear", {}).status_code, 200)
+        self.assertEqual(admin.get("/api/admin/stock-requests").json()["events"], [])
 
 
 if __name__ == "__main__":

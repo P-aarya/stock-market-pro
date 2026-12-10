@@ -11,6 +11,14 @@
 #    the site silently showing old prices.
 #  - The database connection gives up after 20 s instead of waiting forever.
 #
+# v7 changes:
+#  - Every number that depends on the price (company value, P/E, forward P/E, P/B, P/S, dividend yield, analyst upside,
+#    relative volume) is brought in line with the live price after every round (live_numbers.py), so they no longer
+#    drift away from Yahoo's while Yahoo refuses its sign-in key.
+#  - A second thread keeps the saved indicators (RSI, 50/200-day averages, MACD, golden/death cross, volatility, average
+#    volume) current: a year of daily prices once a day after the close, recalculated with the live price every 5 minutes.
+#  - Saves when each live price was traded (market_time), so "today" is known on weekends and holidays.
+#
 # v5 changes:
 #  - Live prices come from Yahoo's "spark" route, which needs no sign-in key
 #    ("crumb"). Yahoo sometimes refuses that key to cloud servers for hours;
@@ -52,7 +60,8 @@ import traceback
 import faulthandler
 import sys
 import threading
-from datetime import datetime
+from datetime import datetime, timezone
+import live_numbers
 
 BATCH_SIZE = 150                    # stocks per request to Yahoo
 PAUSE_BETWEEN_BATCHES = 2           # seconds
@@ -123,7 +132,16 @@ def quote_to_row(q):
         "market_cap":       float(q["marketCap"]) if _ok(q.get("marketCap")) else None,
         "week_52_high":     _num(q.get("fiftyTwoWeekHigh")),
         "week_52_low":      _num(q.get("fiftyTwoWeekLow")),
+        "market_time":      traded_at(q.get("regularMarketTime")),
     }
+
+def traded_at(ts):
+    """Yahoo's trade time (seconds since 1970) -> a UTC time without a zone, as saved in the database."""
+    try:
+        ts = int(ts)
+        return datetime.fromtimestamp(ts, timezone.utc).replace(tzinfo=None) if ts > 0 else None
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
 
 SAVE_SQL = """
     UPDATE stocks_live SET
@@ -132,19 +150,23 @@ SAVE_SQL = """
         low=COALESCE(%s, low), prev_close=%s,
         volume=COALESCE(%s, volume), market_cap=COALESCE(%s, market_cap),
         week_52_high=COALESCE(%s, week_52_high), week_52_low=COALESCE(%s, week_52_low),
+        market_time=COALESCE(%s, market_time),
         last_updated=%s
     WHERE ticker=%s
 """
+# Without the market_time column (if adding it failed), prices are still saved, the old way.
+SAVE_SQL_OLD = SAVE_SQL.replace("        market_time=COALESCE(%s, market_time),\n", "")
 
 def save_rows(conn, rows):
     """rows: list of (ticker, values). Saved together in one go."""
     now = datetime.now()
+    has_time = live_numbers.ready()
     params = [(d["current_price"], d["price_change"], d["price_change_pct"],
                d["open_price"], d["high"], d["low"], d["prev_close"],
                d["volume"], d["market_cap"], d["week_52_high"], d["week_52_low"],
-               now, t) for t, d in rows]
+               *((d.get("market_time"),) if has_time else ()), now, t) for t, d in rows]
     cursor = conn.cursor()
-    cursor.executemany(SAVE_SQL, params)
+    cursor.executemany(SAVE_SQL if has_time else SAVE_SQL_OLD, params)
     conn.commit()
     cursor.close()
 
@@ -244,6 +266,10 @@ def spark_to_row(sym_data):
     change = price - prev
     vol = meta.get("regularMarketVolume")
     vol = vol if _ok(vol) else _last(vols)
+    stamps = sym_data.get("timestamp") if isinstance(sym_data, dict) else None
+    if not stamps and isinstance(sym_data, dict) and "response" in sym_data:
+        stamps = ((sym_data.get("response") or [{}])[0] or {}).get("timestamp")
+    traded = meta.get("regularMarketTime") or (stamps[-1] if stamps else None)
     return {
         "current_price":    round(price, 4),
         "price_change":     round(change, 4),
@@ -253,9 +279,10 @@ def spark_to_row(sym_data):
         "low":              _num(meta.get("regularMarketDayLow") if _ok(meta.get("regularMarketDayLow")) else _last(lows)),
         "prev_close":       round(prev, 4),
         "volume":           int(vol) if _ok(vol) else None,
-        "market_cap":       None,                                        # not in spark; the saved value is kept
+        "market_cap":       None,                                        # not in spark; live_numbers.refresh works it out
         "week_52_high":     _num(meta.get("fiftyTwoWeekHigh")),
         "week_52_low":      _num(meta.get("fiftyTwoWeekLow")),
+        "market_time":      traded_at(traded),
     }
 
 
@@ -335,6 +362,14 @@ def run_extras(tickers, conn):
         if rows:
             conn = save_with_retry(conn, rows)
             saved += len(rows)
+            try:                                            # Yahoo's own company value and ratios: the new starting point
+                cur = conn.cursor()
+                for t, _ in rows:
+                    live_numbers.save_bases(cur, t, live_numbers.bases_from_quote(quotes[t]))
+                conn.commit()
+                cur.close()
+            except Exception as e:
+                print(f"  (saving Yahoo's ratios failed: {type(e).__name__}: {str(e)[:100]})", flush=True)
         beat()
         time.sleep(PAUSE_BETWEEN_BATCHES)
     return conn, saved
@@ -399,6 +434,13 @@ def run_cycle(tickers, cycle_num):
             conn, extras = run_extras([t for t in tickers if t not in _no_price_at], conn)
         except Exception as e:
             print(f"  (market cap update failed: {type(e).__name__}: {str(e)[:100]})", flush=True)
+    if saved or extras:                                     # company value, P/E, yields... in line with the new prices
+        try:
+            if conn is None or not conn.is_connected():
+                conn = get_db()
+            live_numbers.refresh(conn, log=lambda m: print(m, flush=True))
+        except Exception as e:
+            print(f"  (live numbers update failed: {type(e).__name__}: {str(e)[:100]})", flush=True)
     try:
         conn.close()
     except Exception:
@@ -417,7 +459,7 @@ def run_cycle(tickers, cycle_num):
 
 def main():
     print("="*60)
-    print("  STOCK MARKET PRO — Scheduler v6 (spark route + safety timer)")
+    print("  STOCK MARKET PRO — Scheduler v7 (spark route + live numbers)")
     print(f"  Started: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print("="*60)
 
@@ -431,7 +473,22 @@ def main():
         print("  Check that the database service (aymetrix-db on Render) is running.")
         sys.exit(1)                                      # a failed exit makes Render retry and show the failure
 
+    try:                                                 # the columns live_numbers.py needs, and a first starting point
+        conn = get_db()
+        live_numbers.add_columns(conn, log=lambda m: print(m, flush=True))
+        n = live_numbers.backfill(conn)
+        conn.close()
+        if n:
+            print(f"  Live numbers: starting point set for {n} stocks\n", flush=True)
+    except Exception as e:
+        print(f"  Live numbers could not be prepared: {type(e).__name__}: {str(e)[:150]}\n", flush=True)
+
     threading.Thread(target=_watchdog, name="watchdog", daemon=True).start()
+    try:                                                 # RSI, moving averages, MACD, volatility: their own thread
+        live_numbers.start_indicators(get_db, get_tickers, log=lambda m: print(m, flush=True))
+        print("  📈 Indicators started (a year of daily prices once a day, refreshed with live prices every 5 minutes)\n")
+    except Exception as e:
+        print(f"  📈 Indicators could not start: {e}\n")
     try:                                                 # News tab: headlines every 30 min in their own thread, so a
         import news_store                                # slow news site never holds up prices (and can't stop them)
         news_store.start(get_db)

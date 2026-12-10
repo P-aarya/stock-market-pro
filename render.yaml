@@ -4,7 +4,7 @@
 #   aymetrix              the website (api.py)
 #   aymetrix-prices       live prices every 60 seconds (scheduler.py), runs non-stop
 #   aymetrix-earnings     earnings dates, every Monday 05:00 UTC
-#   aymetrix-fundamentals company numbers, every Monday 06:00 UTC
+#   aymetrix-fundamentals company numbers, every weekday 06:00 UTC (before the US market opens)
 #   aymetrix-predictions  3-month predictions, every Monday 08:00 UTC (after the other two)
 # Secrets (marked sync: false) are typed into Render when the Blueprint is created; they are never stored here.
 # The code needs Python 3.12 or newer (it uses newer f-string syntax), so PYTHON_VERSION is set to 3.13.
@@ -131,7 +131,7 @@ services:
     runtime: python
     region: virginia
     branch: master
-    schedule: "0 6 * * 1"
+    schedule: "0 6 * * 1-5"
     buildCommand: pip install -r requirements.txt
     startCommand: python -u fetch_fundamentals.py
     envVars:

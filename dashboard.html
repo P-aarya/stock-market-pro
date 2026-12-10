@@ -6802,7 +6802,7 @@ function initStockSuggest(){
 // ─── Stocks that aren't on Aymetrix yet ───
 // Enter on a search that found nothing asks the server to find the real stock (by ticker or by name: "lucid motors" finds LCID).
 // The server notes that this person is interested and starts checking the stock at once; the person can also Request it.
-// Each person can start 3 new stocks a day. Nothing is added to the Watchlist.
+// Each person can start 10 new stocks a day. Nothing is added to the Watchlist unless they click "Add to Watchlist" in the bell.
 let srSeq = 0;
 const srEsc = t => escapeHtml(String(t ?? ''));
 function srBox(){ return document.getElementById('mkt-search-sug'); }
@@ -6814,9 +6814,9 @@ function srLine(s, requested){
 }
 function srLimitText(d){
   const h = Math.max(1, Number(d.wait_hours) || 1);
-  return `You've used your 3 new stocks for today. You can ask for more in about ${h} hour${h === 1 ? '' : 's'}.`;
+  return `You've used your ${Number(d.daily_limit) || 10} new stocks for today. You can ask for more in about ${h} hour${h === 1 ? '' : 's'}.`;
 }
-function srLeft(d){ return d.left == null ? '' : `<div class="sr-lim">${Number(d.left)} of 3 new stocks left today</div>`; }
+function srLeft(d){ return d.left == null ? '' : `<div class="sr-lim">${Number(d.left)} of ${Number(d.daily_limit) || 10} new stocks left today</div>`; }
 async function srPost(path, body){
   const r = await fetch(API + path, {method:'POST', headers:{'Content-Type':'application/json','X-Requested-With':'fetch'}, body: JSON.stringify(body)});
   if(typeof signedOut === 'function' && signedOut(r)) return null;
@@ -8898,7 +8898,7 @@ function ntDoAction(a){
   try { window.focus(); } catch(e){}
   if(a.type === 'stock' && a.ticker){ try { openStock(a.ticker); } catch(e){} }
   else if(a.type === 'url' && a.url){ window.open(a.url, '_blank', 'noopener'); }
-  else if(a.type === 'page' && typeof a.url === 'string' && /^\/settings(#[\w-]*)?$/.test(a.url)){ location.href = a.url; }
+  else if(a.type === 'page' && typeof a.url === 'string' && /^\/(settings|admin)(#[\w-]*)?$/.test(a.url)){ location.href = a.url; }
   else if(a.type === 'eco'){
     try {
       const btn = document.getElementById('ntab-market');
@@ -9077,6 +9077,7 @@ async function ntPollSupport(){
     ups.forEach(u => {
       const added = u.kind === 'stock' && /^\/\?stock=([A-Z0-9.\-]{1,12})$/.exec(u.link || '');   // a stock you asked for is now on Aymetrix
       if(added){ ntNotify('stock', u.title, u.body || '', {type:'stock', ticker: added[1]}, {tag:'stock-'+u.id}); loadStockDirectory(); }   // search finds it at once
+      else if(u.kind === 'stock_admin') ntNotify('stock_admin', u.title, u.body || '', {type:'page', url: '/admin#stocks'}, {tag:'stock-admin-'+u.id});   // someone asked for a stock
       else ntNotify('support', u.title, u.body || '', {type:'page', url: u.link || '/settings#help'}, {tag:'support-'+u.id});
     });
     try {
@@ -9124,8 +9125,25 @@ function ntRenderBell(){
     <div class="nt-item" onclick="ntDoAction(ntHistory[${i}].action)">
       <div class="nt-item-t">${ntEsc(h.title)}</div>
       ${h.body ? `<div class="nt-item-b">${ntEsc(h.body)}</div>` : ''}
+      ${ntStockButtons(h, i)}
       <div class="nt-item-time">${ago(h.ts)}</div>
     </div>`).join('') + '<button class="nt-clear" onclick="ntClearHistory(event)">Clear all</button>';
+}
+// A stock you asked for was added: open it, or add it to your Watchlist (only if you click; nothing is added by itself).
+function ntStockButtons(h, i){
+  const t = h.kind === 'stock' && h.action && h.action.ticker;
+  if(!t) return '';
+  const safe = ntEsc(t);
+  return `<div class="nt-acts"><button type="button" class="nt-act go" onclick="event.stopPropagation();ntDoAction(ntHistory[${i}].action)">Open ${safe}</button>`
+    + (watchlist.includes(t) ? `<span class="nt-act-done">★ In your Watchlist</span>`
+       : `<button type="button" class="nt-act" onclick="ntAddToWatchlist(event, ${i})">☆ Add to Watchlist</button>`) + '</div>';
+}
+function ntAddToWatchlist(ev, i){
+  if(ev) ev.stopPropagation();
+  const t = ntHistory[i] && ntHistory[i].action && ntHistory[i].action.ticker;
+  if(!t) return;
+  if(!watchlist.includes(t)){ watchlist.push(t); saveWatchlist(); }
+  ntRenderBell();
 }
 function ntClearHistory(ev){ if(ev) ev.stopPropagation(); ntHistory = []; ntSave(NT_KEY_HIST, ntHistory); ntRenderBell(); }
 
@@ -10120,6 +10138,10 @@ window.addEventListener('resize', () => ['lv', 'lp', 'lt'].forEach(id => rowArro
 .nt-item-t{font-size:12px;font-weight:700;color:var(--t1);line-height:1.4;}
 .nt-item-b{font-size:11px;color:var(--t2);margin-top:3px;line-height:1.4;}
 .nt-item-time{font-size:10px;color:var(--t3);margin-top:4px;}
+.nt-acts{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap;}
+.nt-act{background:none;border:1px solid var(--b2);border-radius:7px;padding:4px 10px;color:var(--t2);font-size:11px;font-weight:700;cursor:pointer;}
+.nt-act.go{background:var(--blue);border-color:var(--blue);color:#fff;}
+.nt-act-done{font-size:11px;font-weight:700;color:var(--blue);}
 .nt-sec{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:0.5px;color:var(--cyan);margin:6px 2px;}
 .nt-empty{font-size:12px;color:var(--t3);text-align:center;padding:26px 12px;line-height:1.6;}
 .nt-clear{width:100%;background:none;border:1px solid var(--b2);border-radius:7px;padding:6px;color:var(--t3);font-size:11px;font-weight:700;cursor:pointer;margin-top:4px;}

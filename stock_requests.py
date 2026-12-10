@@ -13,9 +13,13 @@ How it works
      details, fundamentals, dividends, analyst numbers, technical indicators, earnings dates, yearly results and news), and
      from then on the price worker and the weekly jobs keep it up to date. Its first forecast comes with the Monday
      prediction run.
-  4. Everyone who searched for it or requested it gets a bell notification. Nothing is added to anyone's Watchlist.
+  4. Everyone who searched for it or requested it gets a bell notification, with an "Add to Watchlist" button. Nothing is
+     added to anyone's Watchlist unless they click it.
 
-Limits: each person can start 3 new stocks in any 24 hours (searches and requests together; administrators have no limit).
+Every administrator gets a bell notification the moment someone asks for a stock (Enter on a search, or Request), and can
+open the Admin Center from it. Failed stocks can be deleted from the list (they start fresh if someone asks again).
+
+Limits: each person can start 10 new stocks in any 24 hours (searches and requests together; administrators have no limit).
 Searching or requesting the same stock again is free. A stock is checked again automatically at most once a week, however
 many people ask; an administrator can check one again at any time. Administrators see how many people asked, never who.
 
@@ -37,7 +41,7 @@ from datetime import datetime, timedelta, timezone
 
 log = logging.getLogger("stock_requests")
 
-DAILY_LIMIT = 3                    # new stocks one person can start in any 24 hours
+DAILY_LIMIT = 10                   # new stocks one person can start in any 24 hours
 LIMIT_WINDOW = 24 * 3600
 RECHECK_AFTER = 7 * 24 * 3600      # a stock is checked again automatically at most once a week
 STUCK_AFTER = 15 * 60              # a check or an add that hasn't finished after this long is started again
@@ -75,6 +79,14 @@ TABS = {"ready": ("ready",), "checking": ("checking", "adding"), "failed": ("fai
         "declined": ("declined",)}
 
 _TICKER = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
+# Not shares: warrants (QSPC-WT, ABCDW), units (ABCD-U, ABCDU) and rights (ABCD-R) trade next to some companies' shares.
+_NOT_SHARES = re.compile(r"[-.](W|WS|WT|U|UN|R|RT)$")
+_NOT_SHARES_NAME = re.compile(r"\b(warrants?|units?|rights?|WT|WS)\b\.?$|\bwarrant", re.I)
+
+
+def is_share(symbol, name):
+    """An ordinary share, not a warrant, unit or right."""
+    return not _NOT_SHARES.search(symbol or "") and not _NOT_SHARES_NAME.search((name or "").strip())
 
 
 class RequestError(Exception):
@@ -183,9 +195,10 @@ class YahooSources:
                 continue
             ex = US_EXCHANGES.get(str(x.get("exchange") or "").upper()) or US_EXCHANGES.get(str(x.get("exchDisp") or "").upper())
             sym = clean_ticker(x.get("symbol"))
-            if not ex or not sym:
+            name = (x.get("longname") or x.get("shortname") or sym or "").strip()
+            if not ex or not sym or not is_share(sym, name) or not is_share(sym, x.get("shortname")):
                 continue
-            out.append({"ticker": sym, "name": (x.get("longname") or x.get("shortname") or sym).strip(), "exchange": ex,
+            out.append({"ticker": sym, "name": name, "exchange": ex,
                         "yahoo_sector": x.get("sectorDisp") or x.get("sector") or "", "industry": x.get("industryDisp") or x.get("industry") or ""})
         return out
 
@@ -204,6 +217,14 @@ class YahooSources:
                 if attempt == 1:
                     time.sleep(3)
         return None
+
+    def shares(self, ticker):
+        """Shares outstanding from Nasdaq (answers our server on Render), for the company value when Yahoo's is refused."""
+        try:
+            import company_profile
+            return (company_profile.holders(ticker) or {}).get("shares_outstanding")
+        except Exception:
+            return None
 
     def news_times(self, ticker):
         """When each recent headline about the stock was published (UTC), from Yahoo's news and its RSS feed."""
@@ -298,9 +319,17 @@ def run_checks(info, src=None, now=None):
     else:
         add("price", "Price", price >= MIN_PRICE, f"${price:,.2f}")
 
+    # Company value: Yahoo's own number when Yahoo answers, otherwise shares outstanding (Nasdaq) x today's price, which is
+    # how the company value is worked out anyway.
     cap = _num((quote or {}).get("marketCap"))
+    if cap is None and price:
+        try:
+            n = _num(src.shares(t))
+        except Exception:
+            n = None
+        cap = n * price if n else None
     if cap is None:
-        add("market_cap", "Company value", None if quote is None else False, "Unknown")
+        add("market_cap", "Company value", None, "Unknown")
     else:
         add("market_cap", "Company value", cap >= MIN_MARKET_CAP, money(cap))
 
@@ -502,6 +531,26 @@ class MySQLRequestStore:
             FROM stock_request_users u LEFT JOIN stock_requests r ON r.ticker = u.ticker
             WHERE u.user_id = %s ORDER BY u.created_at DESC LIMIT 200""", (user_id,))
 
+    def people(self, ticker):
+        rows = self._rows("SELECT COUNT(*) AS n FROM stock_request_users WHERE ticker = %s", (ticker,))
+        return int(rows[0]["n"]) if rows else 0
+
+    def delete(self, ticker):
+        """The stock and who asked for it. Its lines in Recent activity stay."""
+        def work(conn):
+            cur = conn.cursor()
+            cur.execute("DELETE FROM stock_request_users WHERE ticker = %s", (ticker,))
+            cur.execute("DELETE FROM stock_requests WHERE ticker = %s", (ticker,))
+            conn.commit()
+            return cur.rowcount
+        return self._run(work)
+
+    def delete_event(self, event_id):
+        return self._write("DELETE FROM stock_request_events WHERE id = %s", (int(event_id),))
+
+    def clear_events(self):
+        return self._write("DELETE FROM stock_request_events")
+
     def waiting_users(self, ticker):
         return [int(r["user_id"]) for r in self._rows(
             "SELECT user_id FROM stock_request_users WHERE ticker = %s AND notified_at IS NULL", (ticker,))]
@@ -518,7 +567,7 @@ class MySQLRequestStore:
 
     def events(self, limit, since):
         self._write("DELETE FROM stock_request_events WHERE created_at < %s", (since,))
-        return self._rows("SELECT ticker, kind, detail, created_at FROM stock_request_events ORDER BY id DESC LIMIT %s", (int(limit),))
+        return self._rows("SELECT id, ticker, kind, detail, created_at FROM stock_request_events ORDER BY id DESC LIMIT %s", (int(limit),))
 
 
 store = MySQLRequestStore()
@@ -642,6 +691,7 @@ def _note(user_id, info, how, is_admin, now):
             store.set_how(t, user_id, "request")
             store.update(t, last_seen=now)
             _event(t, "requested", "", now)
+            tell_admins(t, info.get("name") or t, "request", now)
             return ("upgraded",) + _usage(user_id, is_admin, now)
         return ("already",) + _usage(user_id, is_admin, now)
     left, wait = _usage(user_id, is_admin, now)
@@ -663,8 +713,46 @@ def _note(user_id, info, how, is_admin, now):
         stuck = st == "checking" and now - int(row.get("check_started") or 0) >= STUCK_AFTER
         if (st in ("ready", "failed", "unchecked") and stale) or stuck:
             start_check(t, now)
+    tell_admins(t, info.get("name") or t, how, now)
     left, wait = _usage(user_id, is_admin, now)
     return "new", left, wait
+
+
+def _nth(n):
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def admin_ids():
+    import auth
+    return [int(u["id"]) for u in auth.store.list_users() if u.get("is_admin") and u.get("status") == "approved"]
+
+
+def tell_admins(ticker, name, how, now):
+    """A bell notification for every administrator, the moment someone asks for a stock. It never says who asked."""
+    try:
+        import support
+        row = store.get(ticker) or {}
+        st = row.get("status")
+        if st in ("declined", "added"):
+            return 0
+        n = store.people(ticker)
+        who = "Someone " + ("requested" if how == "request" else "looked for")
+        count = f", {_nth(n)} person asking" if n > 1 else ""
+        state = {"ready": "It passed its checks: ready to add.", "failed": "It failed its checks earlier.",
+                 "unchecked": "Its checks couldn't finish earlier."}.get(st, "Checking it now.")
+        title = f"{ticker} {'requested' if how == 'request' else 'searched'}"
+        body = f"{who} {name} ({ticker}){count}. {state}"
+        sent = 0
+        for uid in admin_ids():
+            try:
+                support.store.add_notice(uid, "stock_admin", title, body, "/admin#stocks", now)
+                sent += 1
+            except Exception as e:                           # noqa: BLE001
+                log.error("Could not tell administrator %s about %s: %s", uid, ticker, e)
+        return sent
+    except Exception as e:                                   # noqa: BLE001 - never stops the person's search
+        log.error("Could not tell the administrators about %s: %s", ticker, e)
+        return 0
 
 
 def _public(info):
@@ -691,7 +779,7 @@ def search(user_id, q, is_admin=False, now=None):
     outcome, left, wait = _note(user_id, top, "search", is_admin, now)
     had = store.interest(top["ticker"], user_id) or {}
     return {"status": "limit" if outcome == "limit" else "noted", "query": q, "stock": _public(top), "others": others,
-            "requested": had.get("how") == "request", "left": left, "wait_hours": wait}
+            "requested": had.get("how") == "request", "left": left, "wait_hours": wait, "daily_limit": DAILY_LIMIT}
 
 
 def request(user_id, ticker, is_admin=False, now=None):
@@ -711,8 +799,9 @@ def request(user_id, ticker, is_admin=False, now=None):
         return {"status": "have", "stock": _public(info)}
     outcome, left, wait = _note(user_id, info, "request", is_admin, now)
     if outcome == "limit":
-        return {"status": "limit", "stock": _public(info), "left": 0, "wait_hours": wait}
-    return {"status": "already" if outcome == "already" else "requested", "stock": _public(info), "left": left, "wait_hours": wait}
+        return {"status": "limit", "stock": _public(info), "left": 0, "wait_hours": wait, "daily_limit": DAILY_LIMIT}
+    return {"status": "already" if outcome == "already" else "requested", "stock": _public(info), "left": left, "wait_hours": wait,
+            "daily_limit": DAILY_LIMIT}
 
 
 def mine(user_id):
@@ -757,7 +846,7 @@ def admin_list(now=None):
     counts = {tab: sum(1 for i in items if i["status"] in sts) for tab, sts in TABS.items()}
     counts["all"] = len(items)
     try:
-        events = [{"ticker": e["ticker"], "kind": e["kind"], "detail": e.get("detail") or "", "at": int(e["created_at"])}
+        events = [{"id": int(e["id"]), "ticker": e["ticker"], "kind": e["kind"], "detail": e.get("detail") or "", "at": int(e["created_at"])}
                   for e in store.events(12, now - EVENT_DAYS * 86400)]
     except Exception:
         events = []
@@ -852,6 +941,48 @@ def admin_recheck(admin_id, ticker, now=None):
     return {"ticker": t, "state": "checking"}
 
 
+DELETABLE = ("failed", "unchecked", "declined")
+
+
+def admin_delete(admin_id, ticker, now=None):
+    """Removes a stock that didn't pass (or that you marked Not adding) from the list completely, with who asked for it.
+    If someone asks for it again, it starts fresh."""
+    now = _now(now)
+    t, row = _must(ticker)
+    if row["status"] not in DELETABLE:
+        raise RequestError(f"Only stocks that failed their checks or are marked Not adding can be deleted. {t} is {STATUS_LABELS.get(row['status'], row['status']).lower()}.", 409)
+    store.delete(t)
+    _event(t, "deleted", "", now)
+    return {"ticker": t, "state": "deleted"}
+
+
+def admin_delete_failed(admin_id, now=None):
+    now = _now(now)
+    gone = [r["ticker"] for r in store.all_with_counts() if r.get("status") in ("failed", "unchecked")]
+    for t in gone:
+        store.delete(t)
+    if len(gone) == 1:
+        _event(gone[0], "deleted", "", now)
+    elif gone:
+        _event("", "deleted_failed", f"{len(gone)} failed stocks: " + ", ".join(gone[:8]) + ("…" if len(gone) > 8 else ""), now)
+    return {"deleted": gone}
+
+
+def admin_delete_event(admin_id, event_id):
+    try:
+        n = store.delete_event(int(event_id))
+    except (TypeError, ValueError):
+        n = 0
+    if not n:
+        raise RequestError("That line is already gone.", 404)
+    return {"deleted": 1}
+
+
+def admin_clear_events(admin_id):
+    store.clear_events()
+    return {"deleted": "all"}
+
+
 def added_tickers(cursor):
     """Stocks added from requests, for the jobs that otherwise read tickers.py (fetch_earnings.py, fetch_stocks.py,
     clean_old_stocks.py). Empty when the table doesn't exist yet."""
@@ -888,13 +1019,17 @@ def load_stock(ticker, row):
         years = company_profile.financials(ticker) or []
     except Exception:
         years = []
+    cap = _num(quote.get("marketCap"))
+    if cap is None:                                          # Yahoo refused: shares outstanding (Nasdaq) x price
+        n = _num(sources.shares(ticker))
+        cap = n * p["current_price"] if n else None
 
     now = datetime.now()
     conn = get_db_connection()
     try:
         cur = conn.cursor()
         fetch_stocks.upsert(cur, "stocks_live", dict(ticker=ticker, sector=row.get("sector"), industry=row.get("industry") or None,
-                                                     company_name=row.get("company_name") or None, market_cap=quote.get("marketCap"),
+                                                     company_name=row.get("company_name") or None, market_cap=cap,
                                                      last_updated=now, **p))
         cur.execute("UPDATE stocks_live SET sector = %s WHERE ticker = %s", (row.get("sector"), ticker))
         conn.commit()
@@ -926,6 +1061,17 @@ def load_stock(ticker, row):
         except Exception as e:                               # noqa: BLE001 - an older table without these columns
             conn.rollback()
             log.warning("Size for %s not set: %s", ticker, e)
+        try:                                                 # the starting point the price worker keeps live (live_numbers.py)
+            import live_numbers
+            b = live_numbers.bases_from_quote(quote) if quote else None
+            if b:
+                live_numbers.save_bases(cur, ticker, b)
+                conn.commit()
+            else:
+                live_numbers.backfill(conn)                  # from what was just saved: company value, P/E from earnings
+        except Exception as e:                               # noqa: BLE001 - before the worker added its columns
+            conn.rollback()
+            log.warning("Live starting point for %s not set: %s", ticker, e)
         cur.execute("SELECT current_price FROM stocks_live WHERE ticker = %s", (ticker,))
         got = cur.fetchone()
         if not got or got[0] is None:

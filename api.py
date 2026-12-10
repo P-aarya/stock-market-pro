@@ -3421,6 +3421,33 @@ def admin_stock_request_recheck(ticker: str, admin_id: int = Depends(require_adm
     return _requests_call(work)
 
 
+@app.post("/api/admin/stock-requests/{ticker}/delete")
+def admin_stock_request_delete(ticker: str, admin_id: int = Depends(require_admin_action)):
+    def work():
+        out = stock_requests.admin_delete(admin_id, ticker)
+        return {"status": "success", **out, "message": f"{out['ticker']} was deleted from the list."}
+    return _requests_call(work)
+
+
+@app.post("/api/admin/stock-requests-failed/delete")
+def admin_stock_requests_delete_failed(admin_id: int = Depends(require_admin_action)):
+    def work():
+        out = stock_requests.admin_delete_failed(admin_id)
+        n = len(out["deleted"])
+        return {"status": "success", **out, "message": f"Deleted {n} failed {'stock' if n == 1 else 'stocks'}." if n else "There were no failed stocks."}
+    return _requests_call(work)
+
+
+@app.post("/api/admin/stock-requests-activity/{event_id}/delete")
+def admin_stock_request_event_delete(event_id: int, admin_id: int = Depends(require_admin_action)):
+    return _requests_call(lambda: {"status": "success", **stock_requests.admin_delete_event(admin_id, event_id)})
+
+
+@app.post("/api/admin/stock-requests-activity/clear")
+def admin_stock_request_events_clear(admin_id: int = Depends(require_admin_action)):
+    return _requests_call(lambda: {"status": "success", **stock_requests.admin_clear_events(admin_id), "message": "Recent activity cleared."})
+
+
 _email_changes = auth.RateLimiter(5, 3600)          # new-email confirmation links per account in an hour
 
 

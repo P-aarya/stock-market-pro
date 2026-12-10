@@ -158,11 +158,35 @@ def fetch_one(ticker, quote, gate, cursor, conn):
             "last_updated": datetime.now(),
         })
         conn.commit()
+        save_live_bases(ticker, quote, info, cursor, conn)
         return (True, "") if wrote else (False, "Yahoo sent nothing - old data kept")
     except Exception as e:
         try: conn.rollback()
         except Exception: pass
         return False, "{}: {}".format(type(e).__name__, str(e)[:100])
+
+
+def save_live_bases(ticker, quote, info, cursor, conn):
+    """Yahoo's fresh company value and ratios become the starting point the price worker moves with the live price
+    (live_numbers.py), and the yearly dividend the live dividend yield is worked out from."""
+    try:
+        import live_numbers
+        b = live_numbers.bases_from_quote(quote)
+        if b:
+            ps = info.get("priceToSalesTrailing12Months")
+            b["base_ps"] = ps if live_numbers._ok(ps) else None
+            live_numbers.save_bases(cursor, ticker, b)
+        rate = quote.get("dividendRate")
+        if not live_numbers._ok(rate):
+            rate = quote.get("trailingAnnualDividendRate")
+        if live_numbers._ok(rate):
+            cursor.execute("""INSERT INTO stocks_dividends (ticker, dividend_rate, last_updated) VALUES (%s, %s, %s)
+                              ON DUPLICATE KEY UPDATE dividend_rate = VALUES(dividend_rate), last_updated = VALUES(last_updated)""",
+                           (ticker, float(rate), datetime.now()))
+        conn.commit()
+    except Exception:                                        # noqa: BLE001 - before the worker added its columns
+        try: conn.rollback()
+        except Exception: pass
 
 
 def pick_tickers(conn):

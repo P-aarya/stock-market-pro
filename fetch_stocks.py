@@ -251,14 +251,12 @@ def create_tables(cursor):
 # Calculate RSI
 # ─────────────────────────────────────────
 def calculate_rsi(prices, period=14):
+    """Wilder's RSI, the same as the Price Chart tab and the price worker (live_numbers.py)."""
     try:
-        delta = prices.diff()
-        gain = delta.where(delta > 0, 0).rolling(window=period).mean()
-        loss = -delta.where(delta < 0, 0).rolling(window=period).mean()
-        rs = gain / loss
-        rsi = 100 - (100 / (1 + rs))
-        return round(float(rsi.iloc[-1]), 2)
-    except:
+        import live_numbers
+        r = live_numbers.rsi([float(x) for x in prices.dropna()], period)
+        return round(r, 2) if r is not None else None
+    except Exception:
         return None
 
 # ─────────────────────────────────────────
