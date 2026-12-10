@@ -132,10 +132,6 @@ class ThePriceWorker(unittest.TestCase):
         self.assertEqual(len(params[0]), sql.count("%s"))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FiftyTwoWeekChange(unittest.TestCase):
     def test_the_close_a_year_ago_is_the_last_trading_day_on_or_before_that_date(self):
         days = [date(2025, 12, 8), date(2025, 12, 9), date(2025, 12, 11), date(2026, 6, 1), date(2026, 12, 9)]
@@ -181,3 +177,28 @@ class DebtToEquityIsARatio(unittest.TestCase):
         with mock.patch.object(screener, "get_db_connection", return_value=conn):
             screener.screen_stocks({"debt_to_equity": {"max": 0.5}})
         self.assertIn(50.0, cur.execute.call_args[0][1])
+
+
+class SavedDuringTheDownload(unittest.TestCase):
+    """The biggest stocks' numbers are saved early, so the Home chart doesn't wait for the whole download."""
+
+    def test_saves_after_the_first_ones_and_then_every_so_often(self):
+        h = ln.History()
+        h.download = lambda t: ([date(2025, 1, 1)], [1.0], [1])
+        saved_at = []
+        tickers = ["^GSPC", "GC=F"] + [f"S{i}" for i in range(450)]
+        h.load_all(tickers, log=lambda *_: None, pause=0, on_progress=lambda: saved_at.append(len(h.data)))
+        self.assertEqual(saved_at, [ln.SAVE_FIRST_AFTER, 200, 400])
+        self.assertEqual(len(h.data), 450)                      # indices and commodities are not downloaded
+
+    def test_a_failed_save_does_not_stop_the_download(self):
+        h = ln.History()
+        h.download = lambda t: ([date(2025, 1, 1)], [1.0], [1])
+        def boom():
+            raise RuntimeError("db down")
+        h.load_all([f"S{i}" for i in range(60)], log=lambda *_: None, pause=0, on_progress=boom)
+        self.assertEqual(len(h.data), 60)
+
+
+if __name__ == "__main__":
+    unittest.main()

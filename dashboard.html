@@ -874,8 +874,8 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
     </div>
     <div class="card">
       <div class="chdr"><div class="ctitle">52-Week Change</div><span class="chsub">Up or down against a year ago</span></div>
-      <div class="chbox" style="--chmin:260px"><canvas id="h-w52-c"></canvas></div>
-      <div class="empty" id="h-w52-note" style="display:none">The 52-week change is being worked out. It shows here within a few minutes.</div>
+      <div class="chbox" id="h-w52-box" style="--chmin:260px"><canvas id="h-w52-c"></canvas></div>
+      <div class="empty" id="h-w52-note" style="display:none">The 52-week change is being worked out after a restart. It shows here within a few minutes.</div>
     </div>
   </div>
   <div class="g2">
@@ -3114,6 +3114,8 @@ async function loadCharts(){
       .sort((a,b)=>b.market_cap-a.market_cap).slice(0,15);
     const w52note = document.getElementById('h-w52-note');
     if(w52note) w52note.style.display = w52f.length ? 'none' : 'block';
+    const w52box = document.getElementById('h-w52-box');
+    if(w52box) w52box.style.display = w52f.length ? '' : 'none';   // no empty chart space under the note
     if(w52f.length){
       const sgn = v => (v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1)+'%';
       const W52_UP = '#4f8ef7', W52_DN = '#94a3b8';

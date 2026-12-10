@@ -50,6 +50,8 @@ BASE_COLUMNS = [("base_price", "DOUBLE"), ("base_cap", "DOUBLE"), ("base_pe", "D
 INDICATORS_EVERY = 5 * 60          # seconds between indicator refreshes
 HISTORY_PAUSE = 0.5                # seconds between history downloads (about 20 minutes for 2,000 stocks), gentle on Yahoo
 HISTORY_REST = 5 * 60              # if Yahoo says "too many requests", the download waits this long before going on
+SAVE_FIRST_AFTER = 40              # the biggest stocks come first: their numbers are saved after this many are downloaded,
+SAVE_EVERY = 200                   # ... and again after every this many, so nothing waits for the whole download
 HISTORY_HOUR_UTC = (21, 15)        # the daily download, after the 4 pm New York close in summer and winter time
 
 
@@ -347,9 +349,14 @@ class History:
         days = [ts.date() for ts in h.index]
         return days, [float(x) for x in h["Close"]], [float(x) if _ok(x) else None for x in h["Volume"]]
 
-    def load_all(self, tickers, log=print, pause=HISTORY_PAUSE, rest=HISTORY_REST):
+    def load_all(self, tickers, log=print, pause=HISTORY_PAUSE, rest=HISTORY_REST, on_progress=None):
+        """Downloads every stock's year of prices, biggest first (the worker's list is in company-value order). Every so
+        often `on_progress()` saves what is downloaded so far, so the indicators and the 52-week change of the biggest
+        stocks appear within a minute of the worker starting, not after the whole download (30 minutes or more)."""
         got, missed, rests = 0, 0, 0
         started = time.time()
+        tickers = [t for t in tickers if not (t.startswith("^") or "=" in t)]
+        log(f"  Indicators: downloading a year of daily prices for {len(tickers)} stocks, biggest first")
         for t in tickers:
             if t.startswith("^") or "=" in t:
                 continue
@@ -366,6 +373,13 @@ class History:
                 got += 1
             else:
                 missed += 1
+            done = got + missed
+            if on_progress and (done == SAVE_FIRST_AFTER or (done > SAVE_FIRST_AFTER and done % SAVE_EVERY == 0)):
+                try:
+                    on_progress()
+                    log(f"  Indicators: saved for the first {got} stocks ({done} of {len(tickers)} downloaded)")
+                except Exception as e:                       # noqa: BLE001 - the download goes on; the next save tries again
+                    log(f"  Indicators: saving during the download failed ({type(e).__name__}: {str(e)[:100]})")
             time.sleep(pause)
         self.loaded_on = datetime.now(NEW_YORK).date()
         log(f"  Indicators: a year of daily prices loaded for {got} stocks ({missed} without) in {(time.time() - started) / 60:.0f} min"
@@ -430,15 +444,19 @@ def run_indicators_forever(get_db, get_tickers, log=print):
     """The worker's indicator thread: the daily download, then a refresh every 5 minutes. It never marks the price worker's
     progress, so the worker's safety timer still notices if the prices stop."""
     history = History()
+
+    def save():
+        conn = get_db()
+        try:
+            return refresh_indicators(conn, history, log)
+        finally:
+            conn.close()
+
     while True:
         try:
             if due_for_download(history):
-                history.load_all(get_tickers(), log=log)
-            conn = get_db()
-            try:
-                n = refresh_indicators(conn, history, log)
-            finally:
-                conn.close()
+                history.load_all(get_tickers(), log=log, on_progress=save)
+            n = save()
             log(f"  Indicators: RSI, moving averages, MACD and volatility updated for {n} stocks")
         except Exception as e:                               # noqa: BLE001 - try again next time; prices are never affected
             log(f"  Indicators: this round failed ({type(e).__name__}: {str(e)[:120]})")
