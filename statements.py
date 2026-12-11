@@ -11,8 +11,11 @@ current column (TTM: the last 12 months up to the latest reported quarter), show
 "12 months to 30 Sep 2026" under it); it is left out when Yahoo has none or it is the same date as the latest year.
 The balance sheet has no such column, as on Yahoo; its latest quarter is under Quarterly.
 
-When Yahoo's answer leaves out one of the main totals (it sometimes does: NVDA came without total revenue and total
-liabilities), Yahoo is asked again for just those lines. If it still doesn't send them, they show as "--".
+When Yahoo's answer leaves out one of the main totals, Yahoo is asked again for just those lines. If it still doesn't
+send them, they show as "--". Total revenue is the exception: since December 2026 Yahoo's statements feed doesn't send
+it at all (asked alone it answers with nothing), so it comes from Yahoo's company details feed instead (quoteSummary:
+incomeStatementHistory for each year, incomeStatementHistoryQuarterly for each quarter, financialData for the last
+12 months), matched to the same period-end dates. Those are Yahoo's own revenue figures, the ones its pages show.
 
 The rows are Yahoo's main rows, in Yahoo's order, with some detail rows under them (level 1) that the page can open.
 On the balance sheet the reserves are shown at the top level: retained earnings, and the other reserves
@@ -25,7 +28,7 @@ Answers are kept in memory for CACHE_SECONDS.
 import math
 import threading
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 CACHE_SECONDS = 6 * 3600
 YEARS = 4                                    # yearly columns, as on Yahoo
@@ -200,6 +203,51 @@ def _complete(t, statement, freq, table):
     return table
 
 
+SUMMARY_URL = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/"
+NEAR_DAYS = 7                       # a details-feed date this close to a statement column's date is the same period
+
+
+def _raw(v):
+    return _num(v.get("raw") if isinstance(v, dict) else v)
+
+
+def summary_revenue(ticker, period):
+    """Yahoo's total revenue from its company details feed: ({date: revenue}, last-12-months revenue or None)."""
+    from yfinance.data import YfData
+    module = "incomeStatementHistory" if period == "annual" else "incomeStatementHistoryQuarterly"
+    res = YfData().get_raw_json(SUMMARY_URL + ticker, params={"modules": module + ",financialData", "formatted": "false",
+                                                             "symbol": ticker, "corsDomain": "finance.yahoo.com"})
+    r = (((res or {}).get("quoteSummary") or {}).get("result") or [{}])[0] or {}
+    by_date = {}
+    for x in ((r.get(module) or {}).get(module) or []):
+        end, rev = _raw(x.get("endDate")), _raw(x.get("totalRevenue"))
+        if end and rev is not None:
+            by_date[datetime.fromtimestamp(end, timezone.utc).date()] = rev
+    return by_date, _raw((r.get("financialData") or {}).get("totalRevenue"))
+
+
+def _near(day, dates):
+    best = min(dates, key=lambda d: abs((d - day).days), default=None)
+    return best if best is not None and abs((best - day).days) <= NEAR_DAYS else None
+
+
+def add_revenue(ticker, period, periods, current):
+    """Fills Yahoo's total revenue into the columns that came without it (see the top of this file)."""
+    if not periods or all("TotalRevenue" in v for v in list(periods.values()) + list(current.values())):
+        return
+    try:
+        by_date, ttm = summary_revenue(ticker, period)
+    except Exception:                                        # noqa: BLE001 - then it stays "--"
+        return
+    for day, vals in periods.items():
+        hit = _near(day, by_date)
+        if "TotalRevenue" not in vals and hit is not None:
+            vals["TotalRevenue"] = by_date[hit]
+    if ttm is not None:
+        for vals in current.values():
+            vals.setdefault("TotalRevenue", ttm)
+
+
 def yahoo(ticker, statement, period):
     """Yahoo's tables: (periods {date: {key: value}}, current {date: {key: value}} or {})."""
     import yfinance as yf
@@ -213,6 +261,8 @@ def yahoo(ticker, statement, period):
             current = _complete(t, statement, "trailing", _table(get(freq="trailing")))
         except Exception:                                    # noqa: BLE001 - the yearly columns are still worth showing
             current = {}
+    if statement == "income":
+        add_revenue(ticker, period, periods, current)
     return periods, current
 
 

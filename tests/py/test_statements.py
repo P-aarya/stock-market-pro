@@ -1,6 +1,6 @@
 """The Financials tab's statements: Yahoo's numbers, the current year, the reserves and debt to equity."""
 import unittest
-from datetime import date
+from datetime import date, datetime, timezone
 from unittest import mock
 
 import pandas as pd
@@ -40,8 +40,8 @@ class FakeTicker:
 class Statements(unittest.TestCase):
     def setUp(self):
         st._cache.clear()
-        p = mock.patch("yfinance.Ticker", FakeTicker)
-        p.start()
+        for p in (mock.patch("yfinance.Ticker", FakeTicker), mock.patch.object(st, "_ask_again", return_value={})):   # never the real Yahoo
+            p.start()
         self.addCleanup(mock.patch.stopall)
 
     def test_the_current_year_comes_first_named_by_its_year(self):
@@ -108,6 +108,35 @@ class Statements(unittest.TestCase):
         d = st.build("PLTR", "balance", "annual", BALANCE, q, "Yahoo Finance")
         self.assertEqual([c["label"] for c in d["columns"]], ["12/31/2025"])
         self.assertEqual(next(r for r in d["rows"] if r["key"] == "TotalAssets")["values"], [8.9e9])
+
+    def test_total_revenue_comes_from_yahoos_details_feed_when_the_statements_leave_it_out(self):
+        ts = lambda d: int(datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp())
+        answer = {"quoteSummary": {"result": [{
+            "incomeStatementHistory": {"incomeStatementHistory": [
+                {"endDate": {"raw": ts(date(2025, 12, 31))}, "totalRevenue": {"raw": 3.9e9}},
+                {"endDate": {"raw": ts(date(2024, 12, 31))}, "totalRevenue": {"raw": 2.87e9}}]},
+            "financialData": {"totalRevenue": {"raw": 4.4e9}}}]}}
+        without = {d: {k: v for k, v in vals.items() if k != "TotalRevenue"} for d, vals in YEARS.items()}
+        ttm = {d: {k: v for k, v in vals.items() if k != "TotalRevenue"} for d, vals in TTM.items()}
+        with mock.patch.dict(YEARS, without, clear=True), mock.patch.dict(TTM, ttm, clear=True), \
+                mock.patch("yfinance.data.YfData.get_raw_json", return_value=answer) as asked:
+            d = st.get("NVDA", "income", "annual")
+        self.assertIn("incomeStatementHistory", asked.call_args.kwargs["params"]["modules"])
+        rev = next(r for r in d["rows"] if r["key"] == "TotalRevenue")
+        self.assertEqual(rev["values"], [4.4e9, 3.9e9, 2.87e9])                     # Yahoo's own figures, by date
+
+    def test_when_yahoos_statements_have_revenue_the_details_feed_is_not_asked(self):
+        with mock.patch("yfinance.data.YfData.get_raw_json") as asked:
+            st.get("PLTR", "income", "annual")
+        asked.assert_not_called()
+
+    def test_if_the_details_feed_fails_revenue_stays_empty(self):
+        without = {d: {k: v for k, v in vals.items() if k != "TotalRevenue"} for d, vals in YEARS.items()}
+        ttm = {d: {k: v for k, v in vals.items() if k != "TotalRevenue"} for d, vals in TTM.items()}
+        with mock.patch.dict(YEARS, without, clear=True), mock.patch.dict(TTM, ttm, clear=True), \
+                mock.patch("yfinance.data.YfData.get_raw_json", side_effect=RuntimeError("429")):
+            d = st.get("NVDA", "income", "annual")
+        self.assertNotIn("TotalRevenue", [r["key"] for r in d["rows"]])
 
     def test_quarterly_has_no_current_column(self):
         d = st.get("PLTR", "income", "quarterly")
