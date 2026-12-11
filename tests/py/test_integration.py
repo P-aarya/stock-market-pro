@@ -138,7 +138,8 @@ ONLY_STOCK_REQUESTS = ["POST /api/stock-requests/search", "POST /api/stock-reque
                        "GET /api/admin/stock-requests", "POST /api/admin/stock-requests/{ticker}/add",
                        "POST /api/admin/stock-requests/{ticker}/decline", "POST /api/admin/stock-requests/{ticker}/recheck",
                        "POST /api/admin/stock-requests/{ticker}/delete", "POST /api/admin/stock-requests-failed/delete",
-                       "POST /api/admin/stock-requests-activity/{event_id}/delete", "POST /api/admin/stock-requests-activity/clear"]   # asking for new stocks (stock_requests.py)
+                       "POST /api/admin/stock-requests-activity/{event_id}/delete", "POST /api/admin/stock-requests-activity/clear",
+                       "GET /api/admin/new-listings", "POST /api/admin/new-listings/{ticker}/check"]   # asking for new stocks (stock_requests.py)
 SHARED_ROUTES = 51      # routes both of you had (market data, stocks, news, login ...), plus one Aarya added after the merge
 
 

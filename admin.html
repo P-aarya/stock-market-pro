@@ -385,11 +385,17 @@ h1,h2,h3,th,.head,.thead,.pv-sub,.tile .l{font-weight:700!important;}
       <div class="rq-head"><span>Stock</span><span>Who wanted it</span><span>Checks</span><span>Status</span><span></span></div>
       <div id="rq-list" aria-live="polite"><div class="empty">Loading…</div></div>
     </section>
+    <section class="panel" style="margin-top:16px">
+      <div class="bar"><h2 style="margin:0;font-size:15px">New listings · last 2 months</h2><span class="spacer"></span>
+        <button class="refresh" id="nl-refresh" type="button">↻ Refresh</button></div>
+      <p class="sub" style="padding:0 14px">Companies that started trading on a US exchange recently and aren't on Aymetrix, even if nobody asked for them (from the IPO calendar; SPACs left out). <b>Check</b> runs the new-listing checks; a stock that passes appears in the list above, where you add it. Nothing is added by itself.</p>
+      <div id="nl-list" aria-live="polite"><div class="empty">Loading…</div></div>
+    </section>
     <div class="rq-two">
       <div class="card"><div class="rq-cardhead"><h2>Recent activity</h2><button class="btn small plain" id="rq-clear" type="button">Clear all</button></div><div id="rq-events"><div class="empty">Loading…</div></div></div>
       <div class="card"><h2>The checks</h2><div id="rq-rules"></div></div>
     </div>
-    <p class="note">A stock is checked again by itself at most once a week, however many people ask; <b>Check again</b> re-runs the checks now. Each person can start 10 new stocks a day. <b>Delete</b> removes a failed stock from the list completely; if someone asks for it again, it starts fresh. <b>Add</b> loads prices, company details, fundamentals, technical indicators, earnings dates, yearly results and news; its first forecast comes with the Monday prediction run.</p>
+    <p class="note">A stock is checked again by itself at most once a week, however many people ask; <b>Check again</b> re-runs the checks now. Each person can start 10 new stocks a day. <b>Delete</b> removes a failed stock from the list completely; if someone asks for it again, it starts fresh. <b>Add</b> loads prices, company details, fundamentals, technical indicators, earnings dates, yearly results and news; its first forecast comes with the Monday prediction run. A <b>new listing</b> (trading for less than 2 years) gets lighter checks: it can't have 2 years of prices or results yet, so those aren't required, but it must be trading now and must not be a SPAC.</p>
   </section>
 
   <section class="view" id="view-activity" aria-label="Activity">
@@ -565,7 +571,7 @@ function route(){
   if(view === 'overview') loadOverview();
   else if(view === 'users') load(true);
   else if(view === 'help'){ if(ticket) openStaffTicket(ticket); else loadTickets(); }
-  else if(view === 'stocks') loadStockRequests();
+  else if(view === 'stocks'){ loadStockRequests(); loadNewListings(); }
   else if(view === 'activity') loadActivity();
   else if(view === 'learn') loadLearnAdmin();
   else if(view === 'plan') loadPreview();
@@ -834,13 +840,13 @@ function rqRow(r){
   const seen = r.status === 'added' ? '' : ` · first asked ${escapeHtml(ago(r.first_seen) || '')}`;
   return `<div class="rq-row">
     <div class="rq-s"><span class="rq-t">${escapeHtml(r.ticker)}</span> ${escapeHtml(r.company_name)}<div class="sub">${escapeHtml(r.exchange)}${r.industry ? ' · ' + escapeHtml(r.industry) : ''}${seen}</div></div>
-    <div class="rq-who">🔍 Searched by ${r.searched}<br>✋ Requested by ${r.requested}</div>
+    <div class="rq-who">${r.searched || r.requested ? `🔍 Searched by ${r.searched}<br>✋ Requested by ${r.requested}` : '📅 From new listings'}</div>
     <div>${rqChips(r)}</div>
     <div class="rq-st rq-${escapeHtml(r.status)}">${escapeHtml(r.status_label)}</div>
     <div class="rq-act">${rqActions(r)}</div>
   </div>`;
 }
-const RQ_EVENT = { searched: 'searched', requested: 'requested', checked: 'checked', recheck: 'checking again', added: 'added', add_failed: "couldn't be added", declined: 'marked Not adding', deleted: 'deleted', deleted_failed: 'Deleted' };
+const RQ_EVENT = { listing: 'new listing', searched: 'searched', requested: 'requested', checked: 'checked', recheck: 'checking again', added: 'added', add_failed: "couldn't be added", declined: 'marked Not adding', deleted: 'deleted', deleted_failed: 'Deleted' };
 function renderStockRequests(){
   const c = rq.counts;
   document.getElementById('rq-tabs').innerHTML = RQ_TABS.map(([key, name]) =>
@@ -856,7 +862,8 @@ function renderStockRequests(){
     ['Exchange', 'NYSE, NASDAQ or NYSE American'], ['Price', `$${u.min_price} or more`], ['Company value', `$${u.min_market_cap / 1e6} million or more`],
     ['Trading', `${Number(u.min_volume).toLocaleString('en-US')}+ shares a day`], ['Price history', `${u.min_history_years}+ years of daily prices, still trading`],
     ['News', `${u.min_news}+ headlines in ${u.news_days} days`], ['Results', `${u.min_result_years}+ years of financial results`],
-    ['Prediction', `${u.model_rows}+ clean daily prices for the model`]].map(([k, v]) => `<div class="rq-rule"><span>${k}</span><span>${escapeHtml(v)}</span></div>`).join('');
+    ['Prediction', `${u.model_rows}+ clean daily prices for the model`],
+    ['New listings', 'Trading under 2 years: trading now, not a SPAC; price history, results and forecast come later']].map(([k, v]) => `<div class="rq-rule"><span>${k}</span><span>${escapeHtml(v)}</span></div>`).join('');
   const vn = document.getElementById('vn-stocks'); vn.textContent = c.waiting || 0; vn.className = 'vn' + (c.waiting ? ' show' : '');   // the same number as the Admin button
 }
 async function loadStockRequests(quiet){
@@ -871,7 +878,35 @@ async function loadStockRequests(quiet){
   if(center.view === 'stocks'){                    // while something is being checked or added, look again every few seconds
     const moving = rq.items.some(r => r.status === 'checking' || r.status === 'adding');
     rq.timer = setTimeout(() => { if(!document.hidden && center.view === 'stocks') loadStockRequests(true); }, moving ? 4000 : 30000);
+    if(nl.rows.some(x => { const r = rq.items.find(i => i.ticker === x.ticker); return r && r.status !== x.status; })) loadNewListings();   // a check finished
   }
+}
+// New listings (IPOs) of the last two months that aren't on Aymetrix (stock_requests.new_listings)
+const nl = { rows: [], busy: new Set() };
+function nlRow(r){
+  const when = new Date(r.date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const size = r.deal_value ? ` · raised $${r.deal_value >= 1e9 ? (r.deal_value / 1e9).toFixed(1) + 'B' : Math.round(r.deal_value / 1e6) + 'M'}` : '';
+  const can = !r.status || ['failed', 'unchecked', 'declined'].includes(r.status);
+  const btn = can ? `<button class="btn small go" type="button" data-nl="${escapeHtml(r.ticker)}"${nl.busy.has(r.ticker) ? ' disabled' : ''}>${r.status ? 'Check again' : 'Check'}</button>` : '';
+  return `<div class="rq-row"><div class="rq-s"><span class="rq-t">${escapeHtml(r.ticker)}</span> ${escapeHtml(r.company)}<div class="sub">${escapeHtml(r.exchange)} · listed ${escapeHtml(when)}${size}</div></div>
+    <div></div><div></div><div class="rq-st rq-${escapeHtml(r.status || 'none')}">${escapeHtml(r.status_label)}</div><div class="rq-act">${btn}</div></div>`;
+}
+async function loadNewListings(){
+  const el = document.getElementById('nl-list');
+  try {
+    const d = await call('/api/admin/new-listings');
+    nl.rows = d.listings || [];
+    el.innerHTML = (d.warnings || []).map(w => `<div class="sub" style="padding:6px 14px">${escapeHtml(w)}</div>`).join('')
+      + (nl.rows.length ? nl.rows.map(nlRow).join('') : '<div class="empty">No new listings to add right now. ✓</div>');
+  } catch(e){ el.innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; }
+}
+async function checkNewListing(ticker){
+  if(nl.busy.has(ticker)) return;
+  nl.busy.add(ticker); loadNewListings();
+  try { const d = await call(`/api/admin/new-listings/${encodeURIComponent(ticker)}/check`, { method: 'POST', body: '{}' }); toast(d.message, 'ok'); }
+  catch(e){ toast(e.message, 'err'); }
+  finally { nl.busy.delete(ticker); }
+  await loadStockRequests(true); renderStockRequests(); loadNewListings();
 }
 async function stockRequestAction(act, ticker){
   const r = rq.items.find(x => x.ticker === ticker); if(!r || rq.busy.has(ticker)) return;
@@ -1005,6 +1040,8 @@ document.getElementById('view-learn').addEventListener('click', e => { const b =
 document.getElementById('rq-tabs').addEventListener('click', e => { const t = e.target.closest('button[data-rqtab]'); if(t){ rq.tab = t.dataset.rqtab; renderStockRequests(); } });
 document.getElementById('rq-search').addEventListener('input', e => { rq.query = e.target.value; renderStockRequests(); });
 document.getElementById('rq-refresh').addEventListener('click', () => loadStockRequests(false));
+document.getElementById('nl-refresh').addEventListener('click', loadNewListings);
+document.getElementById('nl-list').addEventListener('click', e => { const b = e.target.closest('button[data-nl]'); if(b) checkNewListing(b.dataset.nl); });
 document.getElementById('rq-del-failed').addEventListener('click', () => {
   const n = rq.counts.failed || 0;
   if(!n){ toast('There are no failed stocks.', 'ok'); return; }

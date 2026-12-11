@@ -108,8 +108,8 @@ class FakeStore:
         self.log.clear()
 
 
-def history(years=5, price=20.0, volume=2_000_000, end=TODAY):
-    days = pd.bdate_range(start=end - timedelta(days=int(365.25 * years)), end=end)
+def history(years=5, price=20.0, volume=2_000_000, end=TODAY, days=None):
+    days = pd.bdate_range(end=end, periods=days) if days else pd.bdate_range(start=end - timedelta(days=int(365.25 * years)), end=end)
     return pd.DataFrame({"Close": [price] * len(days), "Volume": [volume] * len(days)}, index=days)
 
 
@@ -201,14 +201,36 @@ class TheChecks(Base):
         self.assertTrue(checks["history"]["ok"])
         self.assertEqual(sr.verdict(list(checks.values())), "failed")
 
-    def test_too_little_history_or_a_stock_that_stopped_trading_fails(self):
-        self.src.add("NEWW", "New Listing Inc.", hist=history(years=1))
+    def test_a_stock_that_stopped_trading_fails(self):
         self.src.add("GONE", "Gone Corp.", hist=history(end=TODAY - timedelta(days=30)))
-        new = {c["key"]: c for c in sr.run_checks({"ticker": "NEWW", "exchange": "NASDAQ"})}
-        self.assertFalse(new["history"]["ok"]); self.assertTrue(new["prediction"]["ok"])      # a year is enough for the model, not for us
         gone = {c["key"]: c for c in sr.run_checks({"ticker": "GONE", "exchange": "NASDAQ"})}
         self.assertFalse(gone["history"]["ok"]); self.assertFalse(gone["prediction"]["ok"])
         self.assertIn("last", gone["history"]["value"])
+
+    def test_a_new_listing_gets_the_lighter_checks(self):
+        self.src.add("ANT", "Anthropic PBC", hist=history(days=16), years=0)          # listed 16 trading days ago, no results yet
+        checks = sr.run_checks({"ticker": "ANT", "exchange": "NASDAQ", "name": "Anthropic PBC"})
+        c = {x["key"]: x for x in checks}
+        self.assertEqual(sr.verdict(checks), "ready", checks)
+        self.assertTrue(c["history"]["new"]); self.assertIn("New listing", c["history"]["value"])
+        self.assertIn("later", c["results"]["value"])
+        self.assertIn("Forecast in about", c["prediction"]["value"])
+        self.assertTrue(c["type"]["ok"])
+
+    def test_a_listing_of_a_year_also_counts_as_new(self):
+        self.src.add("NEWW", "New Listing Inc.", hist=history(years=1), years=1)
+        c = {x["key"]: x for x in sr.run_checks({"ticker": "NEWW", "exchange": "NASDAQ", "name": "New Listing Inc."})}
+        self.assertTrue(c["history"]["ok"]); self.assertTrue(c["history"].get("new")); self.assertTrue(c["prediction"]["ok"])
+
+    def test_a_new_spac_fails(self):
+        self.src.add("BLNK", "Blank Acquisition Corp", hist=history(days=20))
+        c = {x["key"]: x for x in sr.run_checks({"ticker": "BLNK", "exchange": "NASDAQ", "name": "Blank Acquisition Corp"})}
+        self.assertFalse(c["type"]["ok"])
+
+    def test_a_new_listing_that_stopped_trading_fails(self):
+        self.src.add("STOP", "Stopped Inc.", hist=history(days=20, end=TODAY - timedelta(days=20)))
+        c = {x["key"]: x for x in sr.run_checks({"ticker": "STOP", "exchange": "NASDAQ", "name": "Stopped Inc."})}
+        self.assertFalse(c["history"]["ok"])
 
     def test_wrong_looking_price_data_fails_the_prediction_check(self):
         self.src.add("ODDD", "Odd Data Inc.", price=3.0)                                       # history says 20, today says 3
@@ -399,6 +421,60 @@ class TheAdminCenter(Base):
         first = d["requests"][0]
         self.assertNotIn("user_id", json.dumps(d))                                             # counts only, never who
         self.assertIn("status_label", first)
+
+
+class NewListings(Base):
+    """IPOs of the last two months that aren't on Aymetrix: the administrator sees them even if nobody asked."""
+
+    CAL = {"ipos": [
+        {"ticker": "ANT", "company": "Anthropic PBC", "exchange": "NASDAQ", "date": "2026-11-19", "days_until": -22, "deal_value": 81e9,
+         "in_database": False, "is_spac": False},
+        {"ticker": "AAPL", "company": "Apple Inc.", "exchange": "NASDAQ", "date": "2026-11-20", "days_until": -21, "in_database": False, "is_spac": False},
+        {"ticker": "BLNK", "company": "Blank Acquisition Corp", "exchange": "NASDAQ", "date": "2026-11-25", "days_until": -16, "in_database": False, "is_spac": True},
+        {"ticker": "SOON", "company": "Soon Inc.", "exchange": "NYSE", "date": "2026-12-20", "days_until": 9, "in_database": False, "is_spac": False},
+        {"ticker": "SPCX", "company": "SpaceX", "exchange": "NASDAQ", "date": "2026-11-01", "days_until": -40, "in_database": True, "is_spac": False}],
+        "warnings": []}
+
+    def setUp(self):
+        super().setUp()
+        import ipo_data
+        p = mock.patch.object(ipo_data, "get_ipos", lambda days_back, days_ahead: self.CAL)
+        p.start()
+        self.src.add("ANT", "Anthropic PBC", hist=history(days=16), years=0, sector="Technology", industry="Software - Infrastructure")
+
+    def test_only_listed_operating_companies_we_dont_have_are_shown(self):
+        out = sr.new_listings(now=NOW)
+        self.assertEqual([r["ticker"] for r in out["listings"]], ["ANT"])                 # not ours, not a SPAC, already trading
+        self.assertEqual(out["listings"][0]["status_label"], "Not checked yet")
+        self.assertEqual(out["days"], 60)
+
+    def test_the_administrator_checks_it_and_adds_it_like_any_request_nobody_is_notified(self):
+        self.assertEqual(sr.admin_check_listing(1, "ANT", now=NOW)["state"], "checking")
+        row = self.store.get("ANT")
+        self.assertEqual((row["status"], row["sector"]), ("ready", "Cloud & SaaS"))
+        self.assertEqual(sr.new_listings(now=NOW)["listings"][0]["status_label"], "Passed · ready to add")
+        self.assertEqual(sr.admin_check_listing(1, "ANT", now=NOW + 1)["state"], "ready")    # pressing again changes nothing
+        sr.admin_add(1, "ANT", "Cloud & SaaS", now=NOW + 2)
+        self.assertEqual(self.loaded, [("ANT", "Cloud & SaaS")])
+        self.assertEqual(self.user_notices(), [])
+        self.assertEqual(sr.listed_since("ANT"), self.src.stocks["ANT"]["hist"].index[0].date().isoformat())
+        self.assertIsNone(sr.listed_since("AAPL"))
+
+    def test_a_stock_we_have_or_yahoo_doesnt_know_cant_be_checked(self):
+        with self.assertRaises(sr.RequestError) as e:
+            sr.admin_check_listing(1, "AAPL", now=NOW)
+        self.assertEqual(e.exception.status, 409)
+        with self.assertRaises(sr.RequestError) as e:
+            sr.admin_check_listing(1, "SOON", now=NOW)
+        self.assertEqual(e.exception.status, 404)
+
+    def test_a_typed_ticker_beats_a_name_that_contains_it(self):
+        self.src.add("QANT", "Quantum Antenna Inc.")
+        self.assertEqual(sr.search(7, "ANT", now=NOW)["stock"]["ticker"], "ANT")
+
+    def test_the_bell_asks_about_a_transaction(self):
+        sr.search(7, "lucid", now=NOW); sr.admin_add(1, "LCID", "Automotive", now=NOW + 1)
+        self.assertIn("add a transaction", self.user_notices()[0][3])
 
 
 class TellingTheAdministrators(Base):

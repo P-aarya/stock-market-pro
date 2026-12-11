@@ -354,7 +354,7 @@ h1,h2,h3,th,.subhead{font-weight:700!important;}
     <section class="section" id="sec-requests" aria-label="My stock requests">
       <div class="card">
         <h2>My stock requests</h2>
-        <p class="lead">Stocks you looked for that weren't on Aymetrix yet. Our team checks each one and adds those that have enough price history, news and financial results for every part of the dashboard. You get a notification in the bell when one is added, and you can add it to your Watchlist from there or here. You can ask for up to 10 new stocks a day: type it in the dashboard's search bar or the Watchlist's add box and press Enter. Requesting new stocks comes with the Basic plan and up.</p>
+        <p class="lead">Stocks you looked for that weren't on Aymetrix yet. Our team checks each one and adds those that have enough price history, news and financial results for every part of the dashboard. You get a notification in the bell when one is added, and from there or here you can add a transaction for it or add it to your Watchlist. You can ask for up to 10 new stocks a day: type it in the dashboard's search bar, the Watchlist's add box or the Add Transaction "Stock" box and press Enter. Newly listed companies (IPOs) can be asked for too. Requesting new stocks comes with the Basic plan and up.</p>
         <div class="tickets" id="sr-list" aria-live="polite"><div class="empty">Loading…</div></div>
       </div>
     </section>
@@ -388,7 +388,7 @@ h1,h2,h3,th,.subhead{font-weight:700!important;}
       <details><summary>How do I change my password or email?</summary><div class="ans"><p>Your password is under <a href="#security">Security</a>. Your email is on the <a href="#account">Account</a> page, under Email, with a Change email button. If you forgot your password, use "Forgot password?" on the sign-in page.</p></div></details>
       <details><summary>Who can see the details I have given?</summary><div class="ans"><p>Only you and our administrators.</p></div></details>
       <details><summary>How do I download my data?</summary><div class="ans"><p>Open <a href="#data">Your data</a> and press the download button. You get an Excel file of your portfolio and transactions.</p></div></details>
-      <details><summary>A stock I want isn't on Aymetrix. Can I ask for it?</summary><div class="ans"><p>Yes. Type its ticker or company name in the dashboard's search bar or the Watchlist's add box and press Enter. We find the stock, check that it has enough price history, news and financial results, and our team adds the ones that pass. You get a notification in the bell when it's added. You can ask for up to 10 new stocks a day, and see them under <a href="#requests">Stock requests</a>. Requesting new stocks comes with the Basic plan and up.</p></div></details>
+      <details><summary>A stock I want isn't on Aymetrix. Can I ask for it?</summary><div class="ans"><p>Yes. Type its ticker or company name in the dashboard's search bar, the Watchlist's add box or the Add Transaction "Stock" box and press Enter. That sends it to our team; there is nothing else to fill in. We find the stock, check that it has enough price history, news and financial results, and our team adds the ones that pass. You get a notification in the bell when it's added, with buttons to add a transaction for it or add it to your Watchlist. Newly listed companies (IPOs) can be asked for too. You can ask for up to 10 new stocks a day, and see them under <a href="#requests">Stock requests</a>. Requesting new stocks comes with the Basic plan and up.</p></div></details>
       <details><summary>What do the notifications cover?</summary><div class="ans"><p>The bell on the dashboard tells you when a price alert is reached, and about important market news, economic events and Help Desk replies. Choose what you get under <a href="#notifications">Notifications</a>.</p></div></details>
       <details><summary>How do I delete my account?</summary><div class="ans"><p>Open the account icon at the top right of the dashboard, choose Profile and plan, then Delete my account, and enter your password.</p><p>You have 30 days to change your mind: sign in again within 30 days and you can restore it.</p></div></details>
       </div>
@@ -716,7 +716,8 @@ function stockRequestRow(r){
   const when = new Date(r.at * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   const wl = r.state !== 'added' ? '' : srWatch.includes(r.ticker) ? ' <span class="sr-in">★ In your Watchlist</span>'
            : ` <button type="button" class="btn sr-wl" data-wl="${escapeHtml(r.ticker)}">☆ Add to Watchlist</button>`;
-  const state = r.state === 'added' ? `<a class="badge s-in_progress" href="/?stock=${encodeURIComponent(r.ticker)}">Added · open it</a>${wl}`
+  const tx = r.state !== 'added' ? '' : ` <a class="btn sr-wl" href="/?stock=${encodeURIComponent(r.ticker)}&do=tx">Add transaction</a>`;
+  const state = r.state === 'added' ? `<a class="badge s-in_progress" href="/?stock=${encodeURIComponent(r.ticker)}">Added · open it</a>${tx}${wl}`
               : `<span class="badge ${r.state === 'declined' ? 'sr-no' : 's-open'}">${escapeHtml(r.label)}</span>`;
   return `<div class="tk sr-row"><span class="sub">${escapeHtml(r.ticker)} · ${escapeHtml(r.company_name)}</span><span>${state}</span>
     <span class="meta">${r.how === 'requested' ? 'Requested' : 'Searched'} ${escapeHtml(when)}</span></div>`;

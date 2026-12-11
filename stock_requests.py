@@ -2,7 +2,8 @@
 Stock requests: people ask for stocks that aren't on Aymetrix yet, the server checks them, an administrator adds them.
 
 How it works
-  1. Someone searches for a stock we don't have and presses Enter, or clicks "Request" under it. The server finds the real
+  1. Someone types a stock we don't have and presses Enter: in the search bar, the Watchlist's add box, or the Add Transaction
+     "Stock" box (there is no separate Request button). The server finds the real
      company on Yahoo's search (by ticker or by name: "lucid motors" finds LCID), notes that this person wants it, and starts
      checking it straight away in the background, so the search itself stays fast.
   2. The checks (CHECKS below) look at Yahoo and Nasdaq: is it a normal US stock, is the price and the company big enough, does
@@ -16,7 +17,11 @@ How it works
   4. Everyone who searched for it or requested it gets a bell notification, with an "Add to Watchlist" button. Nothing is
      added to anyone's Watchlist unless they click it.
 
-Every administrator gets a bell notification the moment someone asks for a stock (Enter on a search, or Request), and can
+New listings (IPOs) get lighter checks: they can't have two years of prices or results yet (NEW_LISTINGS_DAYS and run_checks).
+The Admin Center also lists the IPOs of the last two months that aren't on Aymetrix (new_listings), so an administrator can
+check and add them even if nobody asked. Nothing is ever added without an administrator clicking Add.
+
+Every administrator gets a bell notification the moment someone asks for a stock (Enter on a search), and can
 open the Admin Center from it. Failed stocks can be deleted from the list (they start fresh if someone asks again).
 
 Limits: each person can start 10 new stocks in any 24 hours (searches and requests together; administrators have no limit).
@@ -61,6 +66,12 @@ NEWS_DAYS = 30
 MIN_RESULT_YEARS = 2
 MODEL_ROWS = 200                   # the prediction model skips stocks with fewer daily prices than this (predict_aarya.py)
 MAX_GAP = 0.60                     # today's price this far from the last close means mixed-up data (remove_broken_stocks.py)
+
+# New listings: a company that started trading less than MIN_HISTORY_DAYS ago can't have two years of prices or results yet,
+# so it gets lighter checks: it must trade on a US exchange now, be big enough, trade enough, have news, and not be a SPAC
+# (a blank-check shell). Results and the forecast come later; the dashboard says when (dashboard.html, fsNewListing).
+NEW_LISTINGS_DAYS = 60             # the Admin Center lists IPOs from this many days back that aren't on Aymetrix yet
+SPAC_NAME = re.compile(r"\b(acquisition|merger|blank check)\b", re.I)
 
 US_EXCHANGES = {"NMS": "NASDAQ", "NGM": "NASDAQ", "NCM": "NASDAQ", "NAS": "NASDAQ", "NASDAQ": "NASDAQ",
                 "NYQ": "NYSE", "NYS": "NYSE", "NYSE": "NYSE", "ASE": "NYSE American", "AMEX": "NYSE American",
@@ -346,10 +357,16 @@ def run_checks(info, src=None, now=None):
     else:
         add("volume", "Trading", vol >= MIN_AVG_VOLUME, f"{shares(vol)}/day")
 
+    span = (last_day - first_day).days if rows else 0
+    new = bool(rows) and span < MIN_HISTORY_DAYS and (now.date() - first_day).days < MIN_HISTORY_DAYS
     if hist is False:
         add("history", "Price history", None, "Couldn't check")
+    elif new:
+        fresh = (now.date() - last_day).days <= FRESH_DAYS
+        add("history", "Price history", fresh, f"New listing · trading since {first_day:%d %b %Y}"
+            + ("" if fresh else f", last {last_day:%d %b %Y}"))
+        out[-1].update(new=True, since=first_day.isoformat())
     else:
-        span = (last_day - first_day).days if rows else 0
         fresh = bool(last_day) and (now.date() - last_day).days <= FRESH_DAYS
         years = span / 365.25
         text = "No prices" if not rows else ("5+ yrs prices" if years >= 4.9 else f"{years:.1f} yrs prices".replace(".0 yrs", " yrs"))
@@ -368,7 +385,9 @@ def run_checks(info, src=None, now=None):
         years = src.result_years(t)
     except Exception:
         years = None
-    if years is None:
+    if new:                                                 # a new listing publishes its yearly results later
+        add("results", "Results", True, f"{years} yrs results (new listing)" if years else "Results come later (new listing)")
+    elif years is None:
         add("results", "Results", None, "Couldn't check")
     else:
         add("results", "Results", years >= MIN_RESULT_YEARS, f"{years} yrs results")
@@ -380,7 +399,14 @@ def run_checks(info, src=None, now=None):
         fresh = bool(last_day) and (now.date() - last_day).days <= FRESH_DAYS
         sane = not (price and last_close) or abs(price / last_close - 1) <= MAX_GAP
         ok = rows >= MODEL_ROWS and len(clean) == rows and fresh and sane
-        add("prediction", "Prediction", ok, "Enough history" if ok else ("Price data looks wrong" if not sane else "Too little clean history"))
+        if new and not ok and sane and fresh and rows < MODEL_ROWS:   # not a fault: the forecast starts when there is enough
+            weeks = math.ceil((MODEL_ROWS - rows) / 5)
+            add("prediction", "Prediction", True, f"Forecast in about {weeks} weeks (new listing)")
+        else:
+            add("prediction", "Prediction", ok, "Enough history" if ok else ("Price data looks wrong" if not sane else "Too little clean history"))
+    if new:
+        spac = bool(SPAC_NAME.search(str(info.get("name") or "")))
+        add("type", "Company type", not spac, "Looks like a SPAC (blank-check company)" if spac else "Operating company")
     return out
 
 
@@ -633,7 +659,7 @@ def _check_job(ticker):
         return
     started = time.time()
     try:
-        checks = run_checks({"ticker": ticker, "exchange": row.get("exchange")})
+        checks = run_checks({"ticker": ticker, "exchange": row.get("exchange"), "name": row.get("company_name")})
         status, note = verdict(checks), ""
     except Exception:                                        # noqa: BLE001
         log.exception("Checking %s failed", ticker)
@@ -778,6 +804,8 @@ def search(user_id, q, is_admin=False, now=None):
         return {"status": "unavailable", "query": q}
     if not found:
         return {"status": "not_found", "query": q}
+    exact = [f for f in found if f["ticker"] == q.upper()]          # "ANT" means ANT, even if a name contains "ant"
+    found = exact + [f for f in found if f["ticker"] != q.upper()]
     have = store.have([f["ticker"] for f in found[:4]])
     top = found[0]
     if top["ticker"] in have:
@@ -868,7 +896,7 @@ def admin_list(now=None):
         events = []
     rules = {"daily_limit": DAILY_LIMIT, "min_price": MIN_PRICE, "min_market_cap": MIN_MARKET_CAP, "min_volume": MIN_AVG_VOLUME,
              "min_history_years": MIN_HISTORY_DAYS // 365, "min_news": MIN_NEWS, "news_days": NEWS_DAYS,
-             "min_result_years": MIN_RESULT_YEARS, "model_rows": MODEL_ROWS}
+             "min_result_years": MIN_RESULT_YEARS, "model_rows": MODEL_ROWS, "new_listings_days": NEW_LISTINGS_DAYS}
     return {"requests": items, "counts": counts, "events": events, "sectors": SECTORS, "rules": rules}
 
 
@@ -929,7 +957,8 @@ def notify(ticker, name, now):
     for uid in users:
         try:
             support.store.add_notice(uid, "stock", f"{ticker} is now on Aymetrix",
-                                     f"{name}, which you looked for, has been added. Tap to open it.", f"/?stock={ticker}", now)
+                                     f"{name}, which you looked for, has been added. Do you want to add a transaction for it?",
+                                     f"/?stock={ticker}", now)
             done.append(uid)
         except Exception as e:                               # noqa: BLE001
             log.error("Could not tell user %s that %s was added: %s", uid, ticker, e)
@@ -997,6 +1026,76 @@ def admin_delete_event(admin_id, event_id):
 def admin_clear_events(admin_id):
     store.clear_events()
     return {"deleted": "all"}
+
+
+# ── new listings (IPOs) nobody has asked for yet ──
+
+def new_listings(now=None):
+    """The IPO calendar's companies that started trading in the last NEW_LISTINGS_DAYS days and aren't on Aymetrix, so an
+    administrator can check and add them even if nobody searched for them. SPACs are left out (they never pass)."""
+    import ipo_data
+    now = _now(now)
+    cal = ipo_data.get_ipos(days_back=NEW_LISTINGS_DAYS, days_ahead=0)
+    rows = [r for r in cal["ipos"] if r.get("ticker") and not r.get("in_database") and not r.get("is_spac") and r["days_until"] <= 0]
+    have = store.have([r["ticker"] for r in rows])
+    out = []
+    for r in rows:
+        if r["ticker"] in have:
+            continue
+        req = store.get(r["ticker"]) or {}
+        st = req.get("status") or ""
+        out.append({"ticker": r["ticker"], "company": r.get("company") or r["ticker"], "exchange": r.get("exchange") or "",
+                    "date": r["date"], "deal_value": r.get("deal_value"), "status": st,
+                    "status_label": STATUS_LABELS.get(st, "Not checked yet") if st else "Not checked yet"})
+    out.sort(key=lambda r: r["date"], reverse=True)
+    return {"listings": out, "days": NEW_LISTINGS_DAYS, "warnings": cal.get("warnings") or []}
+
+
+def admin_check_listing(admin_id, ticker, now=None):
+    """An administrator checks a new listing from the list above. It then shows in the requested stocks like any other,
+    and is added the same way (Add). Nobody is notified, because nobody asked."""
+    now = _now(now)
+    t = clean_ticker(ticker)
+    if not t:
+        raise RequestError("That isn't a ticker.")
+    if t in store.have([t]):
+        raise RequestError(f"{t} is already on Aymetrix.", 409)
+    row = store.get(t)
+    if row:
+        if row["status"] in ("checking", "adding", "ready", "added"):
+            return {"ticker": t, "state": row["status"]}
+        start_check(t, now)
+        _event(t, "recheck", "new listing", now)
+        return {"ticker": t, "state": "checking"}
+    try:
+        found = lookup(t, None, now)
+    except SourceDown:
+        raise RequestError("We couldn't reach Yahoo just now. Please try again in a minute.", 503)
+    info = next((f for f in found if f["ticker"] == t), None)
+    if not info:
+        raise RequestError(f"Yahoo doesn't list {t} as a US stock yet. Try again after its first full trading day.", 404)
+    store.create({"ticker": t, "company_name": info.get("name") or t, "exchange": info.get("exchange") or "",
+                  "yahoo_sector": info.get("yahoo_sector") or "", "industry": info.get("industry") or "",
+                  "sector": suggest_sector(info.get("yahoo_sector"), info.get("industry")), "status": "checking",
+                  "check_started": now, "first_seen": now, "last_seen": now})
+    _event(t, "listing", "new listing, checking", now)
+    _once(("check", t), _check_job, t)
+    return {"ticker": t, "state": "checking"}
+
+
+def listed_since(ticker):
+    """For a new listing added from a request: the day it started trading (YYYY-MM-DD), so the stock page can say which
+    numbers need more trading days. None for every other stock."""
+    try:
+        row = store.get(clean_ticker(ticker))
+        if not row or row.get("status") != "added":
+            return None
+        for c in json.loads(row.get("checks") or "[]"):
+            if c.get("key") == "history" and c.get("new"):
+                return c.get("since")
+    except Exception:                                        # noqa: BLE001 - the stock page works without it
+        pass
+    return None
 
 
 def added_tickers(cursor):

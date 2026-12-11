@@ -1309,6 +1309,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
       <div><label class="flbl">Notes (optional)</label><input class="finp" id="tx-notes" maxlength="200" placeholder=""/></div>
       <div style="display:flex;gap:8px"><button class="btn btnp" id="tx-save-btn" onclick="saveTx()">Add</button><button class="btn" id="tx-cancel-btn" style="display:none" onclick="cancelTxEdit()">Cancel</button></div>
     </div>
+    <div id="tx-req" class="tx-req" style="display:none" aria-live="polite"></div>
     <div id="tx-msg" style="margin-top:10px;font-size:12px;font-weight:700;min-height:16px"></div>
     <div class="peer-legend">Every buy and sale updates your Portfolio automatically.<br><b>Dividend:</b> cash a company pays to the people who own its shares.</div>
   </div>
@@ -1662,6 +1663,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
     <div class="fssec on" id="fss-overview">
       <!-- The price at a glance: a simple Pulse line (green or red for the period); the full chart is on the Price Chart tab -->
       <div class="card spc-card"><div id="fs-simple"></div></div>
+      <div id="fs-newlist"></div>
       <div class="mgrid" id="fs-met"></div>
       <div class="fs2">
         <div class="card"><div class="chdr"><div class="ctitle">Technical Indicators</div></div><div class="mgrid" style="grid-template-columns:repeat(3,1fr)" id="fs-tech"></div></div>
@@ -5038,7 +5040,8 @@ async function openStock(ticker){
 
   if(!d){document.getElementById('fs-met').innerHTML='<div style="color:var(--red);padding:20px;font-weight:700">Failed to load '+ticker+'</div>';return;}
   addRecent(ticker);
-  window._fsData=d;
+  window._fsData=d;window._fsTicker=ticker;
+  fsNewListing(d);
   renderRanges(d);
   loadBuySell(ticker);
 
@@ -6010,7 +6013,11 @@ async function loadPrediction(){
   const d=await api('/api/ai-predictions/'+curTick);
 
   if(!d||!d.target_1m){
-    document.getElementById('pred-wrap').innerHTML='<div class="empty">No prediction available for '+curTick+' yet. A newly added stock gets its first forecast with the weekly update on Monday.</div>';
+    const nl=window._fsData&&window._fsTicker===curTick&&window._fsData.new_listing_since;
+    const w=nl?Math.max(1,Math.ceil((200-tradingDaysSince(nl))/5)):0;
+    document.getElementById('pred-wrap').innerHTML='<div class="empty">'+(nl
+      ?escapeHtml(curTick)+' is a new listing. Its first forecast needs about 200 trading days of prices, so it comes in about '+(w>8?Math.round(w/4.3)+' months':w+' week'+(w===1?'':'s'))+'.'
+      :'No prediction available for '+escapeHtml(curTick)+' yet. A newly added stock gets its first forecast with the weekly update on Monday.')+'</div>';
     return;
   }
 
@@ -6562,7 +6569,7 @@ function buildTxCharts(){
   if(c2)charts['txm-c']=new ClassicChart(c2,{type:'bar',data:{labels:months,datasets:[{data:months.map(m=>mm[m]),backgroundColor:'rgba(79,142,247,0.65)',borderRadius:4,borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#9aa3b0',font:{size:10}},grid:{color:'rgba(28,28,48,0.5)'}},y:{ticks:{color:'#9aa3b0',callback:v=>fb(v)},grid:{color:'rgba(28,28,48,0.5)'}}}}});
 }
 function resetTxForm(){
-  txEditId=null;
+  txEditId=null;txReqClose();
   ['tx-tick','tx-qty','tx-px','tx-dt','tx-notes'].forEach(id=>{document.getElementById(id).value='';});
   document.getElementById('tx-tick').readOnly=false;document.getElementById('tx-type').disabled=false;
   const txc=document.getElementById('tx-com');if(txc){txc.value='';txc.disabled=false;}
@@ -6582,8 +6589,28 @@ function editTx(id){
   document.getElementById('tx-form-title').textContent='Edit '+t.transaction_type+' '+holdingName(t);document.getElementById('tx-save-btn').textContent='Save Changes';document.getElementById('tx-cancel-btn').style.display='inline-block';
   txSay('');document.getElementById('tx-form-card').scrollIntoView({behavior:'smooth',block:'center'});
 }
+/** Add Transaction's "Stock" box: a stock that isn't on Aymetrix is sent to our team (only the name is needed for that).
+ *  Returns true when it did, so saving stops: a transaction needs the stock's live price. */
+function txNotOnAymetrix(){
+  if(formKind.tx==='commodity'||txEditId!=null||!STOCK_DIR.loaded)return false;
+  const typed=document.getElementById('tx-tick').value.trim();if(!typed)return false;
+  const t=resolveTicker(typed);
+  if(STOCK_DIR.rows.some(r=>r.ticker===t))return false;
+  txSay('',true);stockRequestSearch(typed,'transaction');return true;
+}
+function txStockEnter(){ if(!txNotOnAymetrix()){ txReqClose(); document.getElementById('tx-qty')?.focus(); } }
+function txReqClose(){ const b=document.getElementById('tx-req'); if(b){ b.style.display='none'; b.innerHTML=''; } }
+/** From the bell or Settings → My stock requests: open Add Transaction with the stock filled in. */
+function openTxFor(t){
+  const btn=document.getElementById('ntab-transactions'); if(btn) showPage('transactions',btn);
+  if(txEditId!=null) resetTxForm();
+  if(formKind.tx==='commodity') setFormKind('tx','stock');
+  txReqClose(); const i=document.getElementById('tx-tick'); if(i) i.value=t;
+  setTimeout(()=>{ document.getElementById('tx-form-card')?.scrollIntoView({behavior:'smooth',block:'center'}); document.getElementById('tx-qty')?.focus(); },300);
+}
 async function saveTx(){
   const txCom=formKind.tx==='commodity';
+  if(txNotOnAymetrix())return;
   const t=txEditId!=null?String((aTx.find(x=>x.id===txEditId)||{}).ticker||document.getElementById('tx-tick').value).trim().toUpperCase()
     :txCom?document.getElementById('tx-com').value:resolveTicker(document.getElementById('tx-tick').value),type=document.getElementById('tx-type').value;
   const qRaw=document.getElementById('tx-qty').value,pRaw=document.getElementById('tx-px').value,d=document.getElementById('tx-dt').value,notes=document.getElementById('tx-notes').value.trim();
@@ -6711,6 +6738,14 @@ function stockSuggest(inputId, opts){
     if(last.length >= 2) out.push({text:last, start:v.length - last.length});
     return out;
   };
+  // A close match: the ticker is it or starts with it, or a word of the name starts with it ("ant" is not Darden Restaurants).
+  // In the search bar, Enter opens a close match; with none, Enter looks for the stock beyond Aymetrix (onNoMatch).
+  const strong = (s, q) => {
+    if(!s || s._com || s.match === 'brand') return !!s;
+    const u = String(q || '').trim().toUpperCase(), l = u.toLowerCase();
+    return !!u && ((s.ticker||'').toUpperCase().startsWith(u) || new RegExp('(^|[^a-z0-9])'+reEsc(l)).test((s.company_name||'').toLowerCase()));
+  };
+  let moved = false;                 // the person chose a row with the arrow keys
   const fits = (s, q) => {           // free questions: only stocks whose ticker or a word of the name starts with what was typed
     if(opts.mode !== 'token' || s.match === 'brand' || s.match === 'near' || s._com) return true;
     const u = q.toUpperCase();
@@ -6726,7 +6761,8 @@ function stockSuggest(inputId, opts){
         + (s.current_price!=null ? `<span class="ssug-p">$${Number(s.current_price).toFixed(2)}</span>` : '')
         + (s.price_change_pct!=null ? `<span class="ssug-c ${cls}">${c>=0?'+':''}${c.toFixed(2)}%</span>` : '')
         + '</div>';
-    }).join('');
+    }).join('') + (opts.onNoMatch && part && !list.some(x => strong(x, part.text))
+      ? `<div class="ssug-note">Not here? Press Enter to look for "${esc(part.text)}" beyond Aymetrix.</div>` : '');
     box.classList.toggle('show', list.length > 0); paint();
   };
   const pick = (i) => {
@@ -6750,7 +6786,8 @@ function stockSuggest(inputId, opts){
         const list = [...local, ...rankStocks(q.text, 10).filter(x => fits(x, q.text))].slice(0, opts.max || 10);
         if(list.length){ part = q; show(list); return list; }
       }
-      if(loud) note('No stocks match "' + qs[0].text + '"' + (opts.onNoMatch ? ' on Aymetrix. Press Enter to look for it.' : '')); else close();
+      if(loud) note('No stocks match "' + qs[0].text + '"' + (opts.onNoMatch ? ' on Aymetrix. Press Enter to look for it.' : ''));
+      else if(opts.noMatchHint) note(opts.noMatchHint(qs[0].text)); else close();
       return [];
     }
     if(loud) note('Searching...');
@@ -6768,23 +6805,25 @@ function stockSuggest(inputId, opts){
       if(list.length){ part = q; show(list); return list; }
     }
     if(loud) note(failed ? "Search isn't available right now. Please try again." : 'No stocks match "'+qs[0].text+'"' + (opts.onNoMatch ? ' on Aymetrix. Press Enter to look for it.' : ''));
-    else close();
+    else if(opts.noMatchHint && !failed) note(opts.noMatchHint(qs[0].text)); else close();
     return [];
   };
-  const onTyping = () => { syncX(); clearTimeout(timer); if(STOCK_DIR.loaded){ lookup(opts.mode === 'whole'); return; } timer = setTimeout(()=>lookup(opts.mode === 'whole'), 200); };
+  const onTyping = () => { moved = false; syncX(); clearTimeout(timer); if(STOCK_DIR.loaded){ lookup(opts.mode === 'whole'); return; } timer = setTimeout(()=>lookup(opts.mode === 'whole'), 200); };
   const onKey = async (e) => {
     const box = getBox(), open = box && box.classList.contains('show') && items.length;
-    if(e.key === 'ArrowDown' && open){ e.preventDefault(); active = (active+1) % items.length; paint(); return; }
-    if(e.key === 'ArrowUp' && open){ e.preventDefault(); active = (active-1+items.length) % items.length; paint(); return; }
+    if(e.key === 'ArrowDown' && open){ e.preventDefault(); moved = true; active = (active+1) % items.length; paint(); return; }
+    if(e.key === 'ArrowUp' && open){ e.preventDefault(); moved = true; active = (active-1+items.length) % items.length; paint(); return; }
     if(e.key === 'Escape'){ if(box && box.classList.contains('show')){ e.preventDefault(); close(); } return; }
     if(e.key === 'Enter'){
       e.preventDefault();
-      if(open && active >= 0){ pick(active); return; }
+      const typed = (getInput()?.value || '').trim();
+      if(open && active >= 0 && (moved || !opts.onNoMatch || strong(items[active], typed))){ pick(active); return; }
       clearTimeout(timer);
-      if(opts.mode === 'whole'){                                    // Enter searches straight away and opens the best match
+      if(opts.mode === 'whole'){                                    // Enter searches straight away and opens the best close match
         const list = await lookup(true);
-        if(list.length){ active = 0; pick(0); }
-        else if(opts.onNoMatch){ const t = (getInput()?.value || '').trim(); if(t) opts.onNoMatch(t); }
+        const best = opts.onNoMatch ? list.findIndex(x => strong(x, typed)) : (list.length ? 0 : -1);
+        if(best >= 0){ active = best; pick(best); }
+        else if(opts.onNoMatch && typed) opts.onNoMatch(typed);
         return;
       }
       close(); seq++;
@@ -6810,44 +6849,51 @@ function initStockSuggest(){
   mktSuggest = stockSuggest('mkt-search', { mode:'whole', max:10, clearBtn:'mkt-search-x',
     extra: q => onCommoditiesPage() ? commodityMatches(q) : [],   // on the Commodities tab, commodities come first
     onPick: s => s._com ? showCommodity(s) : openFS(s.ticker),
-    onNoMatch: q => stockRequestSearch(q, 'search'),                // not on Aymetrix: find the real stock, offer Request
+    onNoMatch: q => stockRequestSearch(q, 'search'),                // not on Aymetrix: Enter sends it to our team
     onAction: (what, t) => { srWhere = 'search'; srAction(what, t); },
     onEnter: () => {} });
   aiSuggest = stockSuggest('ai-query', { mode:'token', clearBtn:'ai-query-x', onEnter: () => runAI() });
   pfSuggest = stockSuggest('pf-tickers', { mode:'list', clearBtn:'pf-tickers-x', onEnter: () => runPfReview('list') });
   // the "Stock" box when adding a transaction: type a ticker or a company name, pick from the list
-  txSuggest = stockSuggest('tx-tick', { mode:'field', max:8, onEnter: () => {} });
+  txSuggest = stockSuggest('tx-tick', { mode:'field', max:8, onEnter: () => txStockEnter(),
+    noMatchHint: q => formKind.tx === 'commodity' ? '' : `"${q}" isn't on Aymetrix. Press Enter to send it to our team.` });
 }
 // ─── Stocks that aren't on Aymetrix yet ───
 // Enter on a search that found nothing asks the server to find the real stock (by ticker or by name: "lucid motors" finds LCID).
-// The server notes that this person is interested and starts checking the stock at once; the person can also Request it.
+// That is the request: the server notes that this person wants it, tells the administrators and starts checking it at once.
+// There is no separate Request button. Typing alone sends nothing; Enter does.
 // Each person can start 10 new stocks a day. Nothing is added to the Watchlist unless they click "Add to Watchlist" in the bell.
-// The same box works in the search bar and in the Watchlist's "add" box (srWhere says which). Requesting comes with Basic.
+// The same box works in the search bar, the Watchlist's "add" box and Add Transaction's "Stock" box (srWhere says which).
+// Requesting comes with Basic.
 let srSeq = 0, srWhere = 'search';
 const srEsc = t => escapeHtml(String(t ?? ''));
-const SR_PLACES = { search: { box: 'mkt-search-sug', input: 'mkt-search' }, watchlist: { box: 'wl-suggestions', input: 'wl-add-input' } };
+const SR_PLACES = { search: { box: 'mkt-search-sug', input: 'mkt-search' }, watchlist: { box: 'wl-suggestions', input: 'wl-add-input' },
+                    transaction: { box: 'tx-req', input: 'tx-tick' } };
+const srOwnBox = () => srWhere !== 'search';         // the Watchlist and Add Transaction boxes stay open until closed
 function srBox(){ return document.getElementById(SR_PLACES[srWhere].box); }
 function srInput(){ return document.getElementById(SR_PLACES[srWhere].input); }
 function srShow(html){
   const b = srBox(); if(!b) return;
   b.innerHTML = '<div class="sr">' + html + '</div>';
-  if(srWhere === 'watchlist'){ b.style.display = 'block'; b.dataset.req = (srInput()?.value || '').trim(); }   // the typing list leaves it alone
+  if(srOwnBox()){ b.style.display = 'block'; b.dataset.req = (srInput()?.value || '').trim(); }   // the typing list leaves it alone
   else b.classList.add('show');
 }
-function srClose(){ const b = srBox(); if(!b) return; if(srWhere === 'watchlist') b.style.display = 'none'; else b.classList.remove('show'); b.innerHTML = ''; }
+function srClose(){ const b = srBox(); if(!b) return; if(srOwnBox()) b.style.display = 'none'; else b.classList.remove('show'); b.innerHTML = ''; }
 function srOpen(t){ srClose(); const i = srInput(); if(i) i.value = ''; if(srWhere === 'search') mktSuggest?.syncX?.(); openFS(t); }
 /** In the Watchlist: a stock that is on Aymetrix after all is added straight away. */
 function srAddToWatchlist(t){ srClose(); const i = srInput(); if(i) i.value = ''; if(!watchlist.includes(t)){ watchlist.push(t); saveWatchlist(); } loadWatchlist(); }
+/** In Add Transaction: a stock that is on Aymetrix after all goes into the "Stock" box. */
+function srUseForTx(t){ srClose(); const i = srInput(); if(i){ i.value = t; } document.getElementById('tx-qty')?.focus(); }
 function srAction(what, t){
-  if(what === 'request') stockRequestSend(t);
-  else if(what === 'open') srOpen(t);
+  if(what === 'open') srOpen(t);
   else if(what === 'wl') srAddToWatchlist(t);
+  else if(what === 'tx') srUseForTx(t);
   else if(what === 'settings') location.href = '/settings#requests';
   else if(what === 'plans') showUpgrade('stock_requests');
 }
-function srLine(s, requested){
+function srLine(s, sent){
   return `<div class="sr-opt"><div class="sr-who"><span class="sr-t">${srEsc(s.ticker)}</span><span class="sr-n">${srEsc(s.name)}</span><span class="sr-x">${srEsc(s.exchange)}</span></div>`
-    + (requested ? '<span class="sr-done">✓ Requested</span>' : `<button type="button" class="sr-btn" data-sr="request" data-t="${srEsc(s.ticker)}">Request ${srEsc(s.ticker)}</button>`) + '</div>';
+    + (sent ? '<span class="sr-done">✓ Sent to our team</span>' : '') + '</div>';
 }
 function srLimitText(d){
   const h = Math.max(1, Number(d.wait_hours) || 1);
@@ -6879,32 +6925,48 @@ async function stockRequestSearch(q, where){
 function srRender(d){
   const q = d.query || '';
   if(d.result === 'have'){
-    const t = d.stock.ticker, wl = srWhere === 'watchlist';
-    srShow(`<div class="sr-msg">That's ${srEsc(d.stock.name)}, already on Aymetrix.</div><div class="sr-opt"><div class="sr-who"><span class="sr-t">${srEsc(t)}</span><span class="sr-n">${srEsc(d.stock.name)}</span></div><button type="button" class="sr-btn" data-sr="${wl ? 'wl' : 'open'}" data-t="${srEsc(t)}">${wl ? 'Add ' + srEsc(t) + ' to Watchlist' : 'Open ' + srEsc(t)}</button></div>`);
+    const t = d.stock.ticker, act = srWhere === 'watchlist' ? 'wl' : srWhere === 'transaction' ? 'tx' : 'open';
+    const label = act === 'wl' ? 'Add ' + srEsc(t) + ' to Watchlist' : act === 'tx' ? 'Use ' + srEsc(t) : 'Open ' + srEsc(t);
+    srShow(`<div class="sr-msg">That's ${srEsc(d.stock.name)}, already on Aymetrix.</div><div class="sr-opt"><div class="sr-who"><span class="sr-t">${srEsc(t)}</span><span class="sr-n">${srEsc(d.stock.name)}</span></div><button type="button" class="sr-btn" data-sr="${act}" data-t="${srEsc(t)}">${label}</button></div>`);
     return;
   }
   if(d.result === 'not_found'){ srShow(`<div class="sr-msg">No US-listed stock found for "${srEsc(q)}". Check the spelling or try the ticker.</div>`); return; }
   if(d.result === 'unavailable'){ srShow(`<div class="sr-msg">We couldn't look for new stocks just now. Please try again in a minute.</div>`); return; }
   const others = (d.others || []).map(s => srLine(s, false)).join('');
   if(d.result === 'limit'){
-    srShow(`<div class="sr-msg">"${srEsc(q)}" isn't on Aymetrix yet. We found:</div>${srLine(d.stock, true).replace('<span class="sr-done">✓ Requested</span>', '')}<div class="sr-info">${srEsc(srLimitText(d))}</div>`);
+    srShow(`<div class="sr-msg">"${srEsc(q)}" isn't on Aymetrix yet. We found:</div>${srLine(d.stock, false)}<div class="sr-info">${srEsc(srLimitText(d))}</div>`);
     return;
   }
-  srShow(`<div class="sr-msg">"${srEsc(q)}" isn't on Aymetrix yet. We found:</div>${srLine(d.stock, d.requested)}`
-    + `<div class="sr-info">We've noted your interest and our team is reviewing it. You'll get a notification if it's added${srWhere === 'watchlist' ? ', with a button to add it to your Watchlist' : ''}.</div>`
-    + (others ? `<div class="sr-msg sr-also">Not the one? Also found:</div>${others}` : '') + srLeft(d));
+  const after = srWhere === 'watchlist' ? ', with a button to add it to your Watchlist'
+              : srWhere === 'transaction' ? ', with a button to add this transaction' : '';
+  srShow(`<div class="sr-msg"><b>${srEsc(d.stock.ticker)} · ${srEsc(d.stock.name)}</b> isn't on Aymetrix yet.</div>${srLine(d.stock, true)}`
+    + (srWhere === 'transaction' ? `<div class="sr-info">So this transaction can't be saved yet: we need its live price.</div>` : '')
+    + `<div class="sr-info">We've sent it to our team for checking. You'll get a bell when it's added${after}. See it in <button type="button" class="sr-link" data-sr="settings" data-t="">Settings → My stock requests</button>.</div>`
+    + (others ? `<div class="sr-msg sr-also">Not the one? Type its ticker and press Enter. We also found:</div>${others}` : '') + srLeft(d));
 }
-async function stockRequestSend(t){
-  const btn = srBox()?.querySelector(`[data-sr="request"][data-t="${CSS.escape(t)}"]`);
-  if(btn){ btn.disabled = true; btn.textContent = 'Sending…'; }
-  let d;
-  try { d = await srPost('/api/stock-requests', {ticker: t}); }
-  catch(e){ if(btn){ btn.disabled = false; btn.textContent = 'Request ' + t; } srShow((srBox()?.querySelector('.sr')?.innerHTML || '') + `<div class="sr-info sr-err">${srEsc(e.message)}</div>`); return; }
-  if(!d) return;
-  if(d.result === 'have'){ if(srWhere === 'watchlist') srAddToWatchlist(t); else srOpen(t); return; }
-  if(d.result === 'limit'){ srShow(`<div class="sr-info">${srEsc(srLimitText(d))}</div>`); return; }
-  srShow(`<div class="sr-ok"><b>✓ Request sent for ${srEsc(t)}.</b><span>We'll notify you when it's added. See it in <button type="button" class="sr-link" data-sr="settings" data-t="">Settings → My stock requests</button>.</span></div>`
-    + (d.result === 'already' ? '' : srLeft(d)));
+// A new listing (an IPO added from a request) hasn't traded long enough for some numbers yet. Say which ones and when,
+// instead of leaving dashes unexplained. Trading days each one needs: RSI 15, MACD 35, the moving averages 50 and 200, the
+// forecast 200 (MODEL_ROWS in stock_requests.py), the 52-week change a year (252).
+const NEW_LISTING_NEEDS = [['RSI', 15], ['MACD', 35], ['50-day average', 50], ['Forecast', 200], ['200-day average', 200], ['52-week change', 252]];
+function tradingDaysSince(iso){
+  const d = new Date(iso + 'T12:00:00Z'), now = new Date(); let n = 0;
+  for(const x = new Date(d); x <= now; x.setUTCDate(x.getUTCDate() + 1)){ const w = x.getUTCDay(); if(w && w < 6) n++; }
+  return n;
+}
+function fsNewListing(d){
+  const el = document.getElementById('fs-newlist'); if(!el) return;
+  const since = d && d.new_listing_since;
+  if(!since){ el.innerHTML = ''; return; }
+  const have = tradingDaysSince(since);
+  if(have >= 252){ el.innerHTML = ''; return; }
+  const day = new Date(since + 'T12:00:00Z').toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric', timeZone:'UTC'});
+  const pills = [['Price and chart', 0], ['News', 0], ['Company value', 0], ...NEW_LISTING_NEEDS].map(([name, need]) => {
+    if(have >= need) return `<span class="nl-pill ok">${escapeHtml(name)}</span>`;
+    const w = Math.ceil((need - have) / 5);
+    return `<span class="nl-pill">${escapeHtml(name)} · ${w > 8 ? 'in about ' + Math.round(w / 4.3) + ' months' : 'in about ' + w + ' week' + (w === 1 ? '' : 's')}</span>`;
+  }).join('');
+  el.innerHTML = `<div class="card nl-card"><div class="nl-h">New listing · trading since ${escapeHtml(day)}</div>`
+    + `<div class="nl-pills">${pills}</div><div class="nl-note">Grey ones need more trading days and appear by themselves. Until then they show as "--". We never show a made-up number.</div></div>`;
 }
 /** What was typed in a "Stock" box, as a ticker: a ticker we know, or the company whose name starts with the text. */
 function resolveTicker(raw){
@@ -7087,9 +7149,10 @@ function selectWlStock(ticker, name, e){
   loadWatchlist();
 }
 
-document.addEventListener('click', e => {           // Request / Add / Settings buttons in the Watchlist's box
-  const b = e.target.closest && e.target.closest('#wl-suggestions [data-sr]');
-  if(b){ e.preventDefault(); e.stopPropagation(); srWhere = 'watchlist'; srAction(b.dataset.sr, b.dataset.t); }
+document.addEventListener('input', e => { if(e.target && e.target.id === 'tx-tick') txReqClose(); }, true);
+document.addEventListener('click', e => {           // Add / Use / Settings buttons in the Watchlist's and Add Transaction's boxes
+  const b = e.target.closest && e.target.closest('#wl-suggestions [data-sr], #tx-req [data-sr]');
+  if(b){ e.preventDefault(); e.stopPropagation(); srWhere = b.closest('#tx-req') ? 'transaction' : 'watchlist'; srAction(b.dataset.sr, b.dataset.t); }
 }, true);
 function closeWlSuggestions(){
   const s = document.getElementById('wl-suggestions');
@@ -7565,7 +7628,7 @@ function addToWatchlistManual(){
   const input = document.getElementById('wl-add-input');
   const typed = input.value.trim();
   if(!typed){alert('Please type a ticker or company name first');return;}
-  // Not on Aymetrix (a ticker we don't have, or a name that matches nothing): find the real stock and offer Request,
+  // Not on Aymetrix (a ticker we don't have, or a name that matches nothing): find the real stock and send it to our team,
   // instead of putting something in the list that has no prices.
   const known = STOCK_DIR.loaded ? resolveTicker(typed) : typed.toUpperCase();
   if(STOCK_DIR.loaded && !STOCK_DIR.rows.some(r => r.ticker === known)){ clearTimeout(wlSearchTimeout); stockRequestSearch(typed, 'watchlist'); return; }
@@ -8383,6 +8446,13 @@ html{scroll-padding-top:calc(var(--navh,62px) + var(--srchh,0px) + 10px);}   /* 
 .ssug{max-height:min(420px,60vh);overflow-y:auto;}
 .ssug-note{padding:10px 14px;font-size:12px;font-weight:600;color:var(--t3);}
 /* a stock that isn't on Aymetrix yet (stockRequestSearch) */
+.tx-req{margin-top:10px;border:1px solid var(--b1);border-radius:10px;background:var(--bg2);}
+.nl-card{margin:12px 0;}
+.nl-h{font-size:13px;font-weight:700;color:var(--t1);margin-bottom:8px;}
+.nl-pills{display:flex;flex-wrap:wrap;gap:6px;}
+.nl-pill{font-size:11px;font-weight:600;padding:3px 9px;border-radius:20px;background:var(--bg3);color:var(--t3);border:1px solid var(--b1);}
+.nl-pill.ok{color:var(--blue);border-color:rgba(79,142,247,.35);background:rgba(79,142,247,.08);}
+.nl-note{margin-top:8px;font-size:11px;color:var(--t3);}
 .sr{padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:12px;}
 .sr-msg{color:var(--t3);}
 .sr-also{margin-top:2px;}
@@ -9186,12 +9256,14 @@ function ntRenderBell(){
       <div class="nt-item-time">${ago(h.ts)}</div>
     </div>`).join('') + '<button class="nt-clear" onclick="ntClearHistory(event)">Clear all</button>';
 }
-// A stock you asked for was added: open it, or add it to your Watchlist (only if you click; nothing is added by itself).
+// A stock you asked for was added: add a transaction for it, add it to your Watchlist, or open it
+// (only if you click; nothing is added by itself).
 function ntStockButtons(h, i){
   const t = h.kind === 'stock' && h.action && h.action.ticker;
   if(!t) return '';
   const safe = ntEsc(t);
-  return `<div class="nt-acts"><button type="button" class="nt-act go" onclick="event.stopPropagation();ntDoAction(ntHistory[${i}].action)">Open ${safe}</button>`
+  return `<div class="nt-acts"><button type="button" class="nt-act go" onclick="event.stopPropagation();ntCloseBell();openTxFor(ntHistory[${i}].action.ticker)">Add transaction</button>`
+    + `<button type="button" class="nt-act" onclick="event.stopPropagation();ntDoAction(ntHistory[${i}].action)">Open ${safe}</button>`
     + (watchlist.includes(t) ? `<span class="nt-act-done">★ In your Watchlist</span>`
        : `<button type="button" class="nt-act" onclick="ntAddToWatchlist(event, ${i})">☆ Add to Watchlist</button>`) + '</div>';
 }
@@ -10248,10 +10320,12 @@ document.addEventListener('DOMContentLoaded',()=>{try{
   profileReturned(kind);
 }catch(e){}});
 // Settings → My stock requests links to /?stock=LCID for a stock that was added: open it.
+// With &do=tx it opens Add Transaction with the stock filled in instead.
 document.addEventListener('DOMContentLoaded',()=>{try{
-  const q=new URLSearchParams(location.search),t=String(q.get('stock')||'').toUpperCase();if(!t)return;
-  q.delete('stock');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q.toString():'')+location.hash);
-  if(/^[A-Z][A-Z0-9.\-]{0,11}$/.test(t))setTimeout(()=>openFS(t),600);
+  const q=new URLSearchParams(location.search),t=String(q.get('stock')||'').toUpperCase(),act=q.get('do');if(!t)return;
+  q.delete('stock');q.delete('do');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q.toString():'')+location.hash);
+  if(!/^[A-Z][A-Z0-9.\-]{0,11}$/.test(t))return;
+  setTimeout(()=>act==='tx'?openTxFor(t):openFS(t),600);
 }catch(e){}});
 </script>
 </body>

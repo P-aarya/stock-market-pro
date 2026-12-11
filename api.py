@@ -1048,6 +1048,9 @@ def get_stock(ticker: str):
     out = r[0]
     if isinstance(out.get("debt_to_equity"), (int, float)):              # Yahoo saves it as a percentage: the plain ratio here
         out["debt_to_equity"] = round(out["debt_to_equity"] / 100, 4)
+    since = stock_requests.listed_since(ticker)                          # a new listing: the stock page says what comes later
+    if since:
+        out["new_listing_since"] = since
     return out
 
 @app.get("/api/stocks/{ticker}/historical")
@@ -3459,6 +3462,27 @@ def admin_stock_requests_delete_failed(admin_id: int = Depends(require_admin_act
         out = stock_requests.admin_delete_failed(admin_id)
         n = len(out["deleted"])
         return {"status": "success", **out, "message": f"Deleted {n} failed {'stock' if n == 1 else 'stocks'}." if n else "There were no failed stocks."}
+    return _requests_call(work)
+
+
+@app.get("/api/admin/new-listings")
+def admin_new_listings(admin_id: int = Depends(require_admin)):
+    """IPOs of the last two months that aren't on Aymetrix, so an administrator can check and add them."""
+    import ipo_data
+    def work():
+        try:
+            return {"status": "success", **stock_requests.new_listings()}
+        except ipo_data.IPOUnavailable:
+            return {"status": "success", "listings": [], "days": stock_requests.NEW_LISTINGS_DAYS,
+                    "warnings": ["The IPO calendar can't be reached right now. Try again in a few minutes."]}
+    return _requests_call(work)
+
+
+@app.post("/api/admin/new-listings/{ticker}/check")
+def admin_new_listing_check(ticker: str, admin_id: int = Depends(require_admin_action)):
+    def work():
+        out = stock_requests.admin_check_listing(admin_id, ticker)
+        return {"status": "success", **out, "message": f"Checking {out['ticker']}. It shows in the list above in about half a minute."}
     return _requests_call(work)
 
 

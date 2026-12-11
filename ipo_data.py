@@ -25,7 +25,8 @@ logging.getLogger("yfinance").setLevel(logging.CRITICAL)
 
 ET = ZoneInfo("America/New_York")
 CACHE_TTL = 1800          # seconds
-DAYS_BACK = 14            # recently priced IPOs still shown
+DAYS_BACK = 14            # recently priced IPOs still shown on the IPO page
+FETCH_DAYS_BACK = 60      # how far back the calendar is fetched: the Admin Center lists two months of new listings
 DAYS_AHEAD = 60
 NASDAQ_URL = "https://api.nasdaq.com/api/ipo/calendar?date={month}"
 NASDAQ_HEADERS = {
@@ -205,7 +206,7 @@ def _merge(yahoo: list, nasdaq: list) -> list:
 
 def _build() -> dict:
     today = datetime.now(ET).date()
-    start, end = today - timedelta(days=DAYS_BACK), today + timedelta(days=DAYS_AHEAD)
+    start, end = today - timedelta(days=FETCH_DAYS_BACK), today + timedelta(days=DAYS_AHEAD)
     warnings = []
 
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -238,7 +239,8 @@ def _build() -> dict:
     existing = set()
     if doubtful:
         with ThreadPoolExecutor(max_workers=8) as pool:
-            existing = {t for t, flag in zip(doubtful, pool.map(_already_trading, doubtful)) if flag}
+            days = {r["ticker"]: r["date"] for r in merged if r["ticker"] in doubtful}
+            existing = {t for t, flag in zip(doubtful, pool.map(lambda t: _already_trading(t, days.get(t)), doubtful)) if flag}
     rows = []
     for r in merged:
         if r["ticker"] in existing and r["sources"] == ["Yahoo Finance"]:
@@ -260,19 +262,22 @@ def _build() -> dict:
 
 
 ESTABLISHED_AFTER_DAYS = 45   # price history older than this means the company was already trading
+EARLY_DAYS = 10               # prices from this many days before the listing date mean it traded before
 
 
-def _already_trading(ticker: str) -> bool:
+def _already_trading(ticker: str, ipo_day=None) -> bool:
     """
-    True if Yahoo has price history for this ticker from well before today. A real IPO has little or no history
-    (it has only just started trading), so a long history means an existing company that appears on the calendar
-    for another reason, such as a relisting, a transfer between exchanges or a new share class.
+    True if Yahoo has prices for this ticker from before its listing date (or from well before today when the date is
+    unknown). A real IPO has no prices before it lists, so earlier prices mean an existing company that appears on the
+    calendar for another reason, such as a relisting, a transfer between exchanges or a new share class.
     """
     try:
-        hist = yf.Ticker(ticker).history(period="3mo", timeout=10)
+        hist = yf.Ticker(ticker).history(period="6mo", timeout=10)
         if hist is None or hist.empty:
             return False
         first = hist.index[0].to_pydatetime().replace(tzinfo=None)
+        if ipo_day:
+            return (ipo_day - first.date()).days > EARLY_DAYS
         return (datetime.now() - first).days > ESTABLISHED_AFTER_DAYS
     except Exception:
         return False  # when in doubt, keep the row
