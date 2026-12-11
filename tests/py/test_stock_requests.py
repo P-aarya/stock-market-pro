@@ -222,6 +222,39 @@ class TheChecks(Base):
         c = {x["key"]: x for x in sr.run_checks({"ticker": "NEWW", "exchange": "NASDAQ", "name": "New Listing Inc."})}
         self.assertTrue(c["history"]["ok"]); self.assertTrue(c["history"].get("new")); self.assertTrue(c["prediction"]["ok"])
 
+    def test_a_new_listing_with_an_unknown_company_value_can_still_be_added(self):
+        self.src.add("NEWC", "New Co Inc.", hist=history(days=10), cap=None, news=0)
+        self.src.stocks["NEWC"]["news"] = 0
+        with mock.patch.object(self.src, "news_times", side_effect=RuntimeError("down"), create=True):
+            checks = sr.run_checks({"ticker": "NEWC", "exchange": "NYSE", "name": "New Co Inc."})
+        c = {x["key"]: x for x in checks}
+        self.assertIsNone(c["market_cap"]["ok"]); self.assertIsNone(c["news"]["ok"])
+        self.assertEqual(sr.verdict(checks), "ready")
+        self.assertTrue(sr.some_unknown(checks))
+
+    def test_nasdaqs_quote_gives_a_new_listing_its_company_value(self):
+        self.src.add("NEWC", "New Co Inc.", hist=history(days=10), cap=None)
+        with mock.patch.object(self.src, "market_cap", lambda t: 2.4e9, create=True):
+            c = {x["key"]: x for x in sr.run_checks({"ticker": "NEWC", "exchange": "NYSE", "name": "New Co Inc."})}
+        self.assertEqual((c["market_cap"]["ok"], c["market_cap"]["value"]), (True, "$2.4B"))
+
+    def test_an_old_stock_with_an_unknown_still_waits(self):
+        self.src.add("OLDC", "Old Co Inc.", cap=None)
+        self.assertEqual(sr.verdict(sr.run_checks({"ticker": "OLDC", "exchange": "NYSE"})), "unchecked")
+
+    def test_shell_companies_and_spac_names_fail(self):
+        self.src.add("RACV", "Research Alliance Corporation V", hist=history(days=10))
+        c = {x["key"]: x for x in sr.run_checks({"ticker": "RACV", "exchange": "NASDAQ", "name": "Research Alliance Corporation V"})}
+        self.assertFalse(c["type"]["ok"])
+        self.src.add("SHEL", "Plain Name Holdings", hist=history(days=10))
+        c = {x["key"]: x for x in sr.run_checks({"ticker": "SHEL", "exchange": "NASDAQ", "name": "Plain Name Holdings", "industry": "Shell Companies"})}
+        self.assertFalse(c["type"]["ok"])
+
+    def test_nasdaq_fifth_letter_units_warrants_and_rights_are_not_shares(self):
+        for t in ("FBLLU", "ABCDW", "ABCDR"):
+            self.assertFalse(sr.is_share(t, "Something Inc."), t)
+        self.assertTrue(sr.is_share("GOOGL", "Alphabet Inc.")); self.assertTrue(sr.is_share("ANT", "Anthropic, PBC"))
+
     def test_a_new_spac_fails(self):
         self.src.add("BLNK", "Blank Acquisition Corp", hist=history(days=20))
         c = {x["key"]: x for x in sr.run_checks({"ticker": "BLNK", "exchange": "NASDAQ", "name": "Blank Acquisition Corp"})}
@@ -431,6 +464,8 @@ class NewListings(Base):
          "in_database": False, "is_spac": False},
         {"ticker": "AAPL", "company": "Apple Inc.", "exchange": "NASDAQ", "date": "2026-11-20", "days_until": -21, "in_database": False, "is_spac": False},
         {"ticker": "BLNK", "company": "Blank Acquisition Corp", "exchange": "NASDAQ", "date": "2026-11-25", "days_until": -16, "in_database": False, "is_spac": True},
+        {"ticker": "FBLLU", "company": "Football Manager SPAC Inc.", "exchange": "NASDAQ", "date": "2026-12-04", "days_until": -7, "in_database": False, "is_spac": False},
+        {"ticker": "RACV", "company": "Research Alliance Corporation V", "exchange": "NASDAQ", "date": "2026-12-02", "days_until": -9, "in_database": False, "is_spac": False},
         {"ticker": "SOON", "company": "Soon Inc.", "exchange": "NYSE", "date": "2026-12-20", "days_until": 9, "in_database": False, "is_spac": False},
         {"ticker": "SPCX", "company": "SpaceX", "exchange": "NASDAQ", "date": "2026-11-01", "days_until": -40, "in_database": True, "is_spac": False}],
         "warnings": []}

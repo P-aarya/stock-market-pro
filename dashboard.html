@@ -6874,7 +6874,8 @@ function srBox(){ return document.getElementById(SR_PLACES[srWhere].box); }
 function srInput(){ return document.getElementById(SR_PLACES[srWhere].input); }
 function srShow(html){
   const b = srBox(); if(!b) return;
-  b.innerHTML = '<div class="sr">' + html + '</div>';
+  const x = srWhere === 'transaction' ? '<button type="button" class="sr-close" data-sr="close" data-t="" title="Clear" aria-label="Clear">✕</button>' : '';
+  b.innerHTML = '<div class="sr">' + x + html + '</div>';
   if(srOwnBox()){ b.style.display = 'block'; b.dataset.req = (srInput()?.value || '').trim(); }   // the typing list leaves it alone
   else b.classList.add('show');
 }
@@ -6885,7 +6886,8 @@ function srAddToWatchlist(t){ srClose(); const i = srInput(); if(i) i.value = ''
 /** In Add Transaction: a stock that is on Aymetrix after all goes into the "Stock" box. */
 function srUseForTx(t){ srClose(); const i = srInput(); if(i){ i.value = t; } document.getElementById('tx-qty')?.focus(); }
 function srAction(what, t){
-  if(what === 'open') srOpen(t);
+  if(what === 'close'){ srClose(); const i = srInput(); if(i){ i.value = ''; i.focus(); } }
+  else if(what === 'open') srOpen(t);
   else if(what === 'wl') srAddToWatchlist(t);
   else if(what === 'tx') srUseForTx(t);
   else if(what === 'settings') location.href = '/settings#requests';
@@ -8453,7 +8455,10 @@ html{scroll-padding-top:calc(var(--navh,62px) + var(--srchh,0px) + 10px);}   /* 
 .nl-pill{font-size:11px;font-weight:600;padding:3px 9px;border-radius:20px;background:var(--bg3);color:var(--t3);border:1px solid var(--b1);}
 .nl-pill.ok{color:var(--blue);border-color:rgba(79,142,247,.35);background:rgba(79,142,247,.08);}
 .nl-note{margin-top:8px;font-size:11px;color:var(--t3);}
-.sr{padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:12px;}
+.sr{padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:12px;position:relative;}
+.sr-close{position:absolute;top:8px;right:8px;width:24px;height:24px;border:1px solid var(--b2);border-radius:6px;background:var(--bg2);color:var(--t2);cursor:pointer;font-size:12px;line-height:1;padding:0;}
+.sr-close:hover{color:var(--t1);border-color:var(--t3);}
+.tx-req .sr>.sr-msg:first-of-type{padding-right:30px;}
 .sr-msg{color:var(--t3);}
 .sr-also{margin-top:2px;}
 .sr-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--b1);border-radius:9px;}

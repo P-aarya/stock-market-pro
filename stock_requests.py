@@ -71,7 +71,10 @@ MAX_GAP = 0.60                     # today's price this far from the last close 
 # so it gets lighter checks: it must trade on a US exchange now, be big enough, trade enough, have news, and not be a SPAC
 # (a blank-check shell). Results and the forecast come later; the dashboard says when (dashboard.html, fsNewListing).
 NEW_LISTINGS_DAYS = 60             # the Admin Center lists IPOs from this many days back that aren't on Aymetrix yet
-SPAC_NAME = re.compile(r"\b(acquisition|merger|blank check)\b", re.I)
+SPAC_NAME = re.compile(r"\b(acquisition|merger|blank check|spac)\b|\b(corp|corporation|inc|ltd|co)\.?\s+[IVX]+$", re.I)
+SHELL_INDUSTRY = "shell companies"         # Yahoo's industry for SPACs and other blank-check companies
+# A new listing must pass these; the others may stay unknown ("?"), since a new company has less data about it.
+NEW_LISTING_MUST = ("exchange", "price", "volume", "history", "type")
 
 US_EXCHANGES = {"NMS": "NASDAQ", "NGM": "NASDAQ", "NCM": "NASDAQ", "NAS": "NASDAQ", "NASDAQ": "NASDAQ",
                 "NYQ": "NYSE", "NYS": "NYSE", "NYSE": "NYSE", "ASE": "NYSE American", "AMEX": "NYSE American",
@@ -94,7 +97,7 @@ WAITING = ("ready", "checking", "adding", "failed", "unchecked")
 
 _TICKER = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
 # Not shares: warrants (QSPC-WT, ABCDW), units (ABCD-U, ABCDU) and rights (ABCD-R) trade next to some companies' shares.
-_NOT_SHARES = re.compile(r"[-.](W|WS|WT|U|UN|R|RT)$")
+_NOT_SHARES = re.compile(r"[-.](W|WS|WT|U|UN|R|RT)$|^[A-Z]{4}[WUR]$")   # Nasdaq's 5th letter W/U/R: warrant, unit, right
 _NOT_SHARES_NAME = re.compile(r"\b(warrants?|units?|rights?|WT|WS)\b\.?$|\bwarrant", re.I)
 
 
@@ -240,6 +243,27 @@ class YahooSources:
         except Exception:
             return None
 
+    def market_cap(self, ticker):
+        """The company value from Nasdaq's quote page (it has one for new listings too), else from Yahoo's chart data."""
+        try:
+            import requests
+            import company_profile
+            r = requests.get(f"https://api.nasdaq.com/api/quote/{ticker.replace('-', '.')}/summary", params={"assetclass": "stocks"},
+                             headers=company_profile.NASDAQ_HEADERS, timeout=10)
+            r.raise_for_status()
+            data = ((r.json() or {}).get("data") or {}).get("summaryData") or {}
+            v = company_profile.number((data.get("MarketCap") or {}).get("value"))
+            if v and v > 0:
+                return v
+        except Exception:
+            pass
+        try:
+            import yfinance as yf
+            v = yf.Ticker(ticker).fast_info.get("marketCap")
+            return v if _num(v) and v > 0 else None
+        except Exception:
+            return None
+
     def news_times(self, ticker):
         """When each recent headline about the stock was published (UTC), from Yahoo's news and its RSS feed."""
         import news_store
@@ -342,8 +366,13 @@ def run_checks(info, src=None, now=None):
         except Exception:
             n = None
         cap = n * price if n else None
+    if cap is None and hasattr(src, "market_cap"):          # a new company: no shareholder filings yet, so Nasdaq's quote
+        try:
+            cap = _num(src.market_cap(t))
+        except Exception:
+            cap = None
     if cap is None:
-        add("market_cap", "Company value", None, "Unknown")
+        add("market_cap", "Company value", None, "Company value unknown")
     else:
         add("market_cap", "Company value", cap >= MIN_MARKET_CAP, money(cap))
 
@@ -377,7 +406,7 @@ def run_checks(info, src=None, now=None):
     try:
         cutoff = now - timedelta(days=NEWS_DAYS)
         n = sum(1 for ts in (src.news_times(t) or []) if ts and ts >= cutoff)
-        add("news", "News", n >= MIN_NEWS, f"{n} news in {NEWS_DAYS} days")
+        add("news", "News", True if n >= MIN_NEWS else (None if new else False), f"{n} news in {NEWS_DAYS} days")   # new: not a blocker
     except Exception:
         add("news", "News", None, "Couldn't check")
 
@@ -405,17 +434,23 @@ def run_checks(info, src=None, now=None):
         else:
             add("prediction", "Prediction", ok, "Enough history" if ok else ("Price data looks wrong" if not sane else "Too little clean history"))
     if new:
-        spac = bool(SPAC_NAME.search(str(info.get("name") or "")))
-        add("type", "Company type", not spac, "Looks like a SPAC (blank-check company)" if spac else "Operating company")
+        spac = bool(SPAC_NAME.search(str(info.get("name") or ""))) or str(info.get("industry") or "").strip().lower() == SHELL_INDUSTRY
+        add("type", "Company type", not spac, "SPAC or shell company" if spac else "Operating company")
     return out
 
 
 def verdict(checks):
     if any(c["ok"] is False for c in checks):
         return "failed"
-    if any(c["ok"] is None for c in checks):
+    new = any(c["key"] == "history" and c.get("new") for c in checks)
+    if any(c["ok"] is None and (not new or c["key"] in NEW_LISTING_MUST) for c in checks):
         return "unchecked"
     return "ready"
+
+
+def some_unknown(checks):
+    """A new listing that passed with a detail we couldn't find (Passed · some details unknown)."""
+    return any(c.get("ok") is None for c in checks)
 
 
 # ── the database ──
@@ -659,7 +694,8 @@ def _check_job(ticker):
         return
     started = time.time()
     try:
-        checks = run_checks({"ticker": ticker, "exchange": row.get("exchange"), "name": row.get("company_name")})
+        checks = run_checks({"ticker": ticker, "exchange": row.get("exchange"), "name": row.get("company_name"),
+                             "industry": row.get("industry")})
         status, note = verdict(checks), ""
     except Exception:                                        # noqa: BLE001
         log.exception("Checking %s failed", ticker)
@@ -861,7 +897,8 @@ def _view(r):
     st = r.get("status") or "checking"
     return {"ticker": r["ticker"], "company_name": r.get("company_name") or r["ticker"], "exchange": r.get("exchange") or "",
             "sector": r.get("sector") or "", "yahoo_sector": r.get("yahoo_sector") or "", "industry": r.get("industry") or "",
-            "status": st, "status_label": STATUS_LABELS.get(st, st), "checks": checks, "note": r.get("note") or "",
+            "status": st, "status_label": "Passed · some details unknown" if st == "ready" and some_unknown(checks) else STATUS_LABELS.get(st, st),
+            "checks": checks, "note": r.get("note") or "",
             "checked_at": r.get("checked_at"), "check_seconds": r.get("check_seconds"), "first_seen": r.get("first_seen"),
             "last_seen": r.get("last_seen"), "added_at": r.get("added_at"), "searched": int(r.get("searched") or 0),
             "requested": int(r.get("requested") or 0), "notified": int(r.get("notified") or 0)}
@@ -1036,17 +1073,24 @@ def new_listings(now=None):
     import ipo_data
     now = _now(now)
     cal = ipo_data.get_ipos(days_back=NEW_LISTINGS_DAYS, days_ahead=0)
-    rows = [r for r in cal["ipos"] if r.get("ticker") and not r.get("in_database") and not r.get("is_spac") and r["days_until"] <= 0]
+    rows = [r for r in cal["ipos"] if r.get("ticker") and not r.get("in_database") and not r.get("is_spac") and r["days_until"] <= 0
+            and is_share(r["ticker"], r.get("company")) and not SPAC_NAME.search(r.get("company") or "")]
     have = store.have([r["ticker"] for r in rows])
     out = []
     for r in rows:
         if r["ticker"] in have:
             continue
         req = store.get(r["ticker"]) or {}
+        if str(req.get("industry") or "").strip().lower() == SHELL_INDUSTRY:
+            continue                                             # Yahoo says it's a SPAC or shell company
         st = req.get("status") or ""
+        try:
+            checks = json.loads(req.get("checks") or "[]")
+        except ValueError:
+            checks = []
+        label = ("Passed · some details unknown" if st == "ready" and some_unknown(checks) else STATUS_LABELS.get(st, st)) if st else "Not checked yet"
         out.append({"ticker": r["ticker"], "company": r.get("company") or r["ticker"], "exchange": r.get("exchange") or "",
-                    "date": r["date"], "deal_value": r.get("deal_value"), "status": st,
-                    "status_label": STATUS_LABELS.get(st, "Not checked yet") if st else "Not checked yet"})
+                    "date": r["date"], "deal_value": r.get("deal_value"), "status": st, "status_label": label})
     out.sort(key=lambda r: r["date"], reverse=True)
     return {"listings": out, "days": NEW_LISTINGS_DAYS, "warnings": cal.get("warnings") or []}
 
@@ -1138,6 +1182,8 @@ def load_stock(ticker, row):
     if cap is None:                                          # Yahoo refused: shares outstanding (Nasdaq) x price
         n = _num(sources.shares(ticker))
         cap = n * p["current_price"] if n else None
+    if cap is None:                                          # a new listing: Nasdaq's quote page
+        cap = _num(sources.market_cap(ticker))
 
     now = datetime.now()
     conn = get_db_connection()
