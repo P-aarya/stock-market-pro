@@ -1,0 +1,267 @@
+"""
+Financial statements for the stock page's Financials tab: the income statement (P&L), the balance sheet and the cash flow,
+yearly or quarterly, with the same numbers Yahoo Finance shows on its own Financials page (the same Yahoo source,
+"fundamentals time series").
+
+The yearly income statement and cash flow also get the current year: the last 12 months up to the latest reported
+quarter (Yahoo calls it TTM), shown as that year ("2026", with "12 months to 30 Sep 2026" under it). It is left out when
+it is the same period as the latest yearly report. The balance sheet is a snapshot on a date, so it has no such column:
+its latest is the newest quarter (Quarterly).
+
+The rows are Yahoo's main rows, in Yahoo's order, with some detail rows under them (level 1) that the page can open.
+On the balance sheet the reserves are shown at the top level: retained earnings, and the other reserves
+(gains and losses not affecting retained earnings). A debt-to-equity row (total debt / stockholders' equity, as a ratio,
+like everywhere else on Aymetrix) is worked out for each column.
+
+If Yahoo sends nothing for a stock, Nasdaq's statements (fewer rows) are used and the answer says so.
+Answers are kept in memory for CACHE_SECONDS.
+"""
+import math
+import threading
+import time
+from datetime import date, datetime
+
+CACHE_SECONDS = 6 * 3600
+CACHE_MOST = 400
+
+STATEMENTS = ("income", "balance", "cashflow")
+PERIODS = ("annual", "quarterly")
+
+# (Yahoo key, label, level): level 0 is a main row, level 1 a detail row under the main row before it
+ROWS = {
+    "income": [
+        ("TotalRevenue", "Total revenue", 0), ("OperatingRevenue", "Operating revenue", 1),
+        ("CostOfRevenue", "Cost of revenue", 0),
+        ("GrossProfit", "Gross profit", 0),
+        ("OperatingExpense", "Operating expense", 0), ("SellingGeneralAndAdministration", "Selling, general and admin", 1),
+        ("ResearchAndDevelopment", "Research and development", 1), ("OtherOperatingExpenses", "Other operating expenses", 1),
+        ("OperatingIncome", "Operating income", 0),
+        ("NetNonOperatingInterestIncomeExpense", "Net non-operating interest income", 0),
+        ("InterestIncomeNonOperating", "Interest income (non-operating)", 1), ("InterestExpenseNonOperating", "Interest expense (non-operating)", 1),
+        ("OtherIncomeExpense", "Other income / expense", 0), ("SpecialIncomeCharges", "Special income / charges", 1),
+        ("OtherNonOperatingIncomeExpenses", "Other non-operating income / expenses", 1),
+        ("PretaxIncome", "Pretax income", 0),
+        ("TaxProvision", "Tax provision", 0),
+        ("NetIncomeCommonStockholders", "Net income to common stockholders", 0), ("NetIncome", "Net income", 1),
+        ("MinorityInterests", "Minority interests", 1),
+        ("DilutedNIAvailtoComStockholders", "Diluted net income to common stockholders", 0),
+        ("BasicEPS", "Basic EPS", 0), ("DilutedEPS", "Diluted EPS", 0),
+        ("BasicAverageShares", "Basic average shares", 0), ("DilutedAverageShares", "Diluted average shares", 0),
+        ("TotalOperatingIncomeAsReported", "Total operating income as reported", 0),
+        ("TotalExpenses", "Total expenses", 0),
+        ("NetIncomeFromContinuingAndDiscontinuedOperation", "Net income from continuing and discontinued operations", 0),
+        ("NormalizedIncome", "Normalized income", 0),
+        ("InterestIncome", "Interest income", 0), ("InterestExpense", "Interest expense", 0), ("NetInterestIncome", "Net interest income", 0),
+        ("EBIT", "EBIT", 0), ("EBITDA", "EBITDA", 0),
+        ("ReconciledCostOfRevenue", "Reconciled cost of revenue", 0), ("ReconciledDepreciation", "Reconciled depreciation", 0),
+        ("NetIncomeFromContinuingOperationNetMinorityInterest", "Net income from continuing operations", 0),
+        ("NormalizedEBITDA", "Normalized EBITDA", 0),
+        ("TaxRateForCalcs", "Tax rate for calcs", 0),
+    ],
+    "balance": [
+        ("TotalAssets", "Total assets", 0), ("CurrentAssets", "Current assets", 1),
+        ("CashCashEquivalentsAndShortTermInvestments", "Cash, equivalents and short-term investments", 1),
+        ("Receivables", "Receivables", 1), ("Inventory", "Inventory", 1),
+        ("TotalNonCurrentAssets", "Non-current assets", 1), ("NetPPE", "Property, plant and equipment (net)", 1),
+        ("GoodwillAndOtherIntangibleAssets", "Goodwill and intangibles", 1),
+        ("TotalLiabilitiesNetMinorityInterest", "Total liabilities", 0), ("CurrentLiabilities", "Current liabilities", 1),
+        ("TotalNonCurrentLiabilitiesNetMinorityInterest", "Non-current liabilities", 1), ("LongTermDebt", "Long-term debt", 1),
+        ("TotalEquityGrossMinorityInterest", "Total equity", 0), ("StockholdersEquity", "Stockholders' equity", 1),
+        ("MinorityInterest", "Minority interest", 1),
+        ("CapitalStock", "Share capital", 0), ("CommonStock", "Common stock", 1), ("AdditionalPaidInCapital", "Additional paid-in capital", 1),
+        ("RetainedEarnings", "Retained earnings (reserves)", 0),
+        ("GainsLossesNotAffectingRetainedEarnings", "Other reserves (gains and losses not in retained earnings)", 0),
+        ("TreasuryStock", "Treasury stock", 0),
+        ("TotalCapitalization", "Total capitalization", 0),
+        ("CommonStockEquity", "Common stock equity", 0),
+        ("CapitalLeaseObligations", "Capital lease obligations", 0),
+        ("NetTangibleAssets", "Net tangible assets", 0),
+        ("WorkingCapital", "Working capital", 0),
+        ("InvestedCapital", "Invested capital", 0),
+        ("TangibleBookValue", "Tangible book value", 0),
+        ("TotalDebt", "Total debt", 0),
+        ("NetDebt", "Net debt", 0),
+        ("DebtToEquity", "Debt to equity", 0),
+        ("ShareIssued", "Shares issued", 0),
+        ("OrdinarySharesNumber", "Ordinary shares number", 0),
+        ("TreasurySharesNumber", "Treasury shares number", 0),
+    ],
+    "cashflow": [
+        ("OperatingCashFlow", "Operating cash flow", 0),
+        ("NetIncomeFromContinuingOperations", "Net income from continuing operations", 1),
+        ("DepreciationAndAmortization", "Depreciation and amortization", 1), ("StockBasedCompensation", "Stock-based compensation", 1),
+        ("ChangeInWorkingCapital", "Change in working capital", 1),
+        ("InvestingCashFlow", "Investing cash flow", 0), ("NetPPEPurchaseAndSale", "Property and equipment bought and sold", 1),
+        ("NetInvestmentPurchaseAndSale", "Investments bought and sold", 1),
+        ("FinancingCashFlow", "Financing cash flow", 0), ("NetIssuancePaymentsOfDebt", "Debt issued minus repaid", 1),
+        ("NetCommonStockIssuance", "Shares issued minus bought back", 1), ("CashDividendsPaid", "Dividends paid", 1),
+        ("EndCashPosition", "End cash position", 0), ("BeginningCashPosition", "Beginning cash position", 1),
+        ("ChangesInCash", "Change in cash", 1),
+        ("IncomeTaxPaidSupplementalData", "Income tax paid", 0),
+        ("InterestPaidSupplementalData", "Interest paid", 0),
+        ("CapitalExpenditure", "Capital expenditure", 0),
+        ("IssuanceOfDebt", "Issuance of debt", 0),
+        ("RepaymentOfDebt", "Repayment of debt", 0),
+        ("RepurchaseOfCapitalStock", "Repurchase of shares", 0),
+        ("FreeCashFlow", "Free cash flow", 0),
+    ],
+}
+PER_SHARE = {"BasicEPS", "DilutedEPS"}
+SHARES = {"BasicAverageShares", "DilutedAverageShares", "ShareIssued", "OrdinarySharesNumber", "TreasurySharesNumber"}
+RATIOS = {"TaxRateForCalcs", "DebtToEquity"}
+
+# Nasdaq's statements (company_profile.financials) when Yahoo has none: its names -> Yahoo's keys
+NASDAQ_KEYS = {"revenue": "TotalRevenue", "cost_of_revenue": "CostOfRevenue", "gross_profit": "GrossProfit",
+               "operating_expenses": "OperatingExpense", "operating_income": "OperatingIncome", "net_income": "NetIncomeCommonStockholders",
+               "cash": "CashCashEquivalentsAndShortTermInvestments", "current_assets": "CurrentAssets", "total_assets": "TotalAssets",
+               "current_liabilities": "CurrentLiabilities", "total_liabilities": "TotalLiabilitiesNetMinorityInterest",
+               "total_equity": "TotalEquityGrossMinorityInterest", "total_debt": "TotalDebt"}
+
+_cache = {}
+_lock = threading.Lock()
+
+
+class StatementError(Exception):
+    pass
+
+
+def _num(v):
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
+def _day(c):
+    if isinstance(c, datetime):
+        return c.date()
+    if isinstance(c, date):
+        return c
+    try:
+        return datetime.fromisoformat(str(c)[:10]).date()
+    except ValueError:
+        return None
+
+
+def _table(df):
+    """A Yahoo DataFrame (rows: keys, columns: period-end dates) -> {date: {key: value}}."""
+    out = {}
+    if df is None or getattr(df, "empty", True):
+        return out
+    for col in df.columns:
+        d = _day(col)
+        if not d:
+            continue
+        vals = {}
+        for key, v in df[col].items():
+            n = _num(v)
+            if n is not None:
+                vals[str(key)] = n
+        if vals:
+            out[d] = vals
+    return out
+
+
+def yahoo(ticker, statement, period):
+    """Yahoo's tables: (periods {date: {key: value}}, current {date: {key: value}} or {})."""
+    import yfinance as yf
+    t = yf.Ticker(ticker)
+    freq = "yearly" if period == "annual" else "quarterly"
+    get = {"income": t.get_income_stmt, "balance": t.get_balance_sheet, "cashflow": t.get_cash_flow}[statement]
+    periods = _table(get(freq=freq))
+    current = {}
+    if period == "annual" and statement != "balance":
+        try:
+            current = _table(get(freq="trailing"))
+        except Exception:                                    # noqa: BLE001 - the yearly columns are still worth showing
+            current = {}
+    return periods, current
+
+
+def nasdaq(ticker, statement, period):
+    if statement == "cashflow":
+        return {}, {}
+    import company_profile
+    out = {}
+    for rec in company_profile.financials(ticker, quarterly=(period == "quarterly")) or []:
+        d = _day(rec.get("period_ending"))
+        if not d:
+            continue
+        vals = {NASDAQ_KEYS[k]: _num(v) for k, v in rec.items() if k in NASDAQ_KEYS and _num(v) is not None}
+        if vals:
+            out[d] = vals
+    return out, {}
+
+
+def _label(d, period):
+    return f"{d.month}/{d.day}/{d.year}"
+
+
+def build(ticker, statement, period, periods, current, source):
+    """The answer the page draws: columns newest first, then the rows that have at least one number."""
+    dates = sorted(periods, reverse=True)[:5 if period == "annual" else 8]
+    cols = []
+    if current:
+        cur_day = max(current)
+        if not dates or cur_day > dates[0]:                  # newer than the latest yearly report
+            cols.append({"label": str(cur_day.year), "sub": f"12 months to {cur_day:%d %b %Y}", "date": cur_day.isoformat(),
+                         "current": True, "values": current[cur_day]})
+    for d in dates:
+        cols.append({"label": _label(d, period), "sub": "", "date": d.isoformat(), "current": False, "values": periods[d],
+                     "year": d.year})
+    if statement == "balance":                               # debt to equity, as a ratio, like the rest of Aymetrix
+        for c in cols:
+            debt, eq = c["values"].get("TotalDebt"), c["values"].get("StockholdersEquity") or c["values"].get("TotalEquityGrossMinorityInterest")
+            if debt is not None and eq:
+                c["values"]["DebtToEquity"] = round(debt / eq, 4)
+    rows = []
+    for key, label, level in ROWS[statement]:
+        vals = [c["values"].get(key) for c in cols]
+        if all(v is None for v in vals):
+            continue
+        kind = "per_share" if key in PER_SHARE else "shares" if key in SHARES else "ratio" if key in RATIOS else "money"
+        rows.append({"key": key, "label": label, "level": level, "kind": kind, "values": vals})
+    # a detail row whose own main row is missing becomes a main row, so nothing hangs under the wrong parent
+    parent, main = {}, None
+    for key, _name, level in ROWS[statement]:
+        if level == 0:
+            main = key
+        else:
+            parent[key] = main
+    shown = {r["key"] for r in rows}
+    for r in rows:
+        if r["level"] == 1 and parent.get(r["key"]) not in shown:
+            r["level"] = 0
+    return {"ticker": ticker, "statement": statement, "period": period, "source": source,
+            "columns": [{k: c[k] for k in ("label", "sub", "date", "current")} for c in cols], "rows": rows}
+
+
+def get(ticker, statement, period, now=None):
+    if statement not in STATEMENTS or period not in PERIODS:
+        raise StatementError("Choose income, balance or cashflow, and annual or quarterly.")
+    now = time.time() if now is None else now
+    key = (ticker, statement, period)
+    with _lock:
+        hit = _cache.get(key)
+        if hit and now - hit[0] < CACHE_SECONDS:
+            return hit[1]
+    source = "Yahoo Finance"
+    try:
+        periods, current = yahoo(ticker, statement, period)
+    except Exception:                                        # noqa: BLE001 - Nasdaq next
+        periods, current = {}, {}
+    if not periods:
+        try:
+            periods, current = nasdaq(ticker, statement, period)
+            source = "Nasdaq"
+        except Exception:                                    # noqa: BLE001
+            periods, current = {}, {}
+    out = build(ticker, statement, period, periods, current, source)
+    if out["rows"]:
+        with _lock:
+            if len(_cache) >= CACHE_MOST:
+                for k in sorted(_cache, key=lambda k: _cache[k][0])[:CACHE_MOST // 4]:
+                    del _cache[k]
+            _cache[key] = (now, out)
+    return out

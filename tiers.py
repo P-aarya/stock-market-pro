@@ -265,7 +265,7 @@ _RULES = [
     ("*",    r"/api/finance(/(monthly|giving|goals|wishlist|wishlist-stocks)(/[^/]+)?)?", "personal_finance"),   # Your personal finance
     ("GET",  r"/api/stocks(/(directory|search|batch))?", _INITIAL),                  # "/api/stocks" is the full list that Home's cards are drawn from
     ("GET",  rf"/api/stocks/{_P}", _INITIAL),
-    ("GET",  rf"/api/stocks/{_P}/(price-history|intraday|price-range|period|period-spikes|price-spikes|news-sentiment|historical|quarterly|company|dividends|buy-sell)", _INITIAL),
+    ("GET",  rf"/api/stocks/{_P}/(price-history|intraday|price-range|period|period-spikes|price-spikes|news-sentiment|historical|statements|quarterly|company|dividends|buy-sell)", _INITIAL),
     ("GET",  r"/api/market/(summary|gainers|losers|most-active|sectors|indices|sentiment|pe-vs-growth|rsi-distribution|volume-by-sector|"
              r"most-volatile|dividend-leaders|52week-proximity|breadth|volume-spikes|index-levels)", _INITIAL),
     ("GET",  r"/api/analyst/(consensus|sectors)", _INITIAL),

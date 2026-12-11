@@ -82,6 +82,16 @@ main{flex:1;display:flex;flex-direction:column;justify-content:space-evenly;gap:
 .strip svg{flex:none;width:30px;height:30px;color:var(--blue)}
 .foot{margin:0;text-align:center;color:var(--muted);font-size:12px}
 /* The copyright line: fixed in the bottom-right corner of the screen, small, and never in the way of a click. */
+.contact{position:fixed;right:calc(16px + env(safe-area-inset-right));bottom:calc(34px + env(safe-area-inset-bottom));z-index:41}
+.contact summary{list-style:none;display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;background:var(--blue);color:#fff;
+  font-weight:700;font-size:14px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.45);user-select:none}
+.contact summary::-webkit-details-marker{display:none}
+.contact summary:hover{background:#3d7de0}
+.contact-card{position:absolute;right:0;bottom:calc(100% + 10px);width:260px;padding:14px 16px;border:1px solid var(--line2);border-radius:12px;
+  background:var(--card);display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text2);box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.contact-card b{color:var(--text);font-size:14px}
+.contact-card a{color:var(--cyan);font-weight:700;font-size:15px;text-decoration:none}
+.contact-card a:hover{text-decoration:underline}
 .copyright{position:fixed;right:calc(10px + env(safe-area-inset-right));bottom:calc(4px + env(safe-area-inset-bottom));z-index:40;max-width:calc(100vw - 20px);padding:1px 8px;
   border-radius:6px;background:rgba(7,7,13,.8);color:var(--muted);font-size:11px;line-height:1.5;pointer-events:none}
 /* a smaller laptop screen: a little tighter so it still fits without scrolling */
@@ -172,6 +182,15 @@ main{flex:1;display:flex;flex-direction:column;justify-content:space-evenly;gap:
   <p class="foot">For information only. Not investment advice.</p>
 </main>
 </div>
+<!-- Contact us: a bubble bottom right, above the copyright line; opens a small card with the email address (no script needed) -->
+<details class="contact">
+  <summary aria-label="Contact us"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><span>Contact us</span></summary>
+  <div class="contact-card">
+    <b>Contact us</b>
+    <span>Questions about Aymetrix? Email us and we'll get back to you.</span>
+    <a href="mailto:info@ayeim.com">info@ayeim.com</a>
+  </div>
+</details>
 <footer class="copyright">Copyright © 2027 AYEIM LLC. All rights reserved</footer>
 </body>
 </html>

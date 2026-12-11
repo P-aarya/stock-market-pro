@@ -1724,28 +1724,22 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
     </div>
 
     <div class="fssec" id="fss-financials">
-      <!-- 4 financial charts in one row (2 on smaller screens, 1 on a phone) -->
+      <!-- The statements, with Yahoo's numbers (statements.py): choose one, and yearly or quarterly -->
+      <div class="st-ctrl">
+        <select class="finp st-sel" id="st-kind" aria-label="Statement" onchange="stChoose()">
+          <option value="income">Income statement (P&amp;L)</option><option value="balance">Balance sheet</option><option value="cashflow">Cash flow</option>
+        </select>
+        <div class="st-seg" role="group" aria-label="Yearly or quarterly"><button type="button" class="on" data-p="annual" onclick="stPeriod('annual')">Annual</button><button type="button" data-p="quarterly" onclick="stPeriod('quarterly')">Quarterly</button></div>
+        <span class="st-note" id="st-note"></span>
+      </div>
+      <!-- 4 charts from the income statement, for the same years or quarters (2 on smaller screens, 1 on a phone) -->
       <div class="fsch4">
-        <div class="card"><div class="chdr"><div class="ctitle">5-Year Revenue ($B)</div></div><div style="height:160px"><canvas id="rev-c"></canvas></div></div>
-        <div class="card"><div class="chdr"><div class="ctitle">5-Year Net Income ($B)</div></div><div style="height:160px"><canvas id="inc-c"></canvas></div></div>
-        <div class="card"><div class="chdr"><div class="ctitle">5-Year EBITDA ($B)</div></div><div style="height:160px"><canvas id="ebt-c"></canvas></div></div>
-        <div class="card"><div class="chdr"><div class="ctitle">5-Year Operating Income ($B)</div></div><div style="height:160px"><canvas id="opi-c"></canvas></div></div>
+        <div class="card"><div class="chdr"><div class="ctitle">Revenue ($B)</div></div><div style="height:160px"><canvas id="rev-c"></canvas></div></div>
+        <div class="card"><div class="chdr"><div class="ctitle">Net Income ($B)</div></div><div style="height:160px"><canvas id="inc-c"></canvas></div></div>
+        <div class="card"><div class="chdr"><div class="ctitle">EBITDA ($B)</div></div><div style="height:160px"><canvas id="ebt-c"></canvas></div></div>
+        <div class="card"><div class="chdr"><div class="ctitle">Operating Income ($B)</div></div><div style="height:160px"><canvas id="opi-c"></canvas></div></div>
       </div>
-      <!-- Balance Sheet + P&L Tables -->
-      <div class="fs2" style="margin-top:8px;">
-        <div class="card">
-          <div class="chdr"><div class="ctitle">Balance Sheet</div></div>
-          <div id="fs-balance-sheet">
-            <div class="load"><div class="spin"></div>Loading...</div>
-          </div>
-        </div>
-        <div class="card">
-          <div class="chdr"><div class="ctitle">Profit &amp; Loss</div></div>
-          <div id="fs-pnl">
-            <div class="load"><div class="spin"></div>Loading...</div>
-          </div>
-        </div>
-      </div>
+      <div class="card st-card"><div id="st-table"><div class="load"><div class="spin"></div>Loading...</div></div></div>
     </div>
 
     <div class="fssec" id="fss-intelligence">
@@ -5185,7 +5179,7 @@ async function openStock(ticker){
 
   window._hist=hist;
   loadPxChart();
-  setTimeout(()=>drawHistCharts(),300);
+  if(document.getElementById('fss-financials')?.classList.contains('on')) setTimeout(()=>drawHistCharts(),300);   // else when the tab opens
   return Promise.resolve();
 }
 
@@ -5460,134 +5454,84 @@ function loadPxChart(){
   proChartLoad('fs-pro',curTick,{w52:w});
 }
 
-function drawHistCharts(){
-  const hist=window._hist;if(!hist||!hist.length)return;
-  const years=hist.map(h=>h.year);
-  const bOpt=()=>({responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'$'+f2(c.raw,2)+'B'}}},scales:{x:{ticks:{color:'#c0cce0',font:{size:11,weight:'normal'}},grid:{color:'rgba(28,28,48,0.5)'}},y:{ticks:{color:'#9aa3b0',callback:v=>'$'+v+'B'},grid:{color:'rgba(28,28,48,0.5)'}}}});
-  mkC('rev-c',{type:'bar',data:{labels:years,datasets:[{data:hist.map(h=>(h.revenue||0)/1e9),backgroundColor:'#4f8ef7',borderRadius:5,borderWidth:0}]},options:bOpt()});
-  mkC('inc-c',{type:'bar',data:{labels:years,datasets:[{data:hist.map(h=>(h.net_income||0)/1e9),backgroundColor:hist.map(h=>(h.net_income||0)>=0?'rgba(0,230,118,0.7)':'rgba(255,68,68,0.7)'),borderRadius:5,borderWidth:0}]},options:bOpt()});
-  mkC('ebt-c',{type:'bar',data:{labels:years,datasets:[{data:hist.map(h=>(h.ebitda||0)/1e9),backgroundColor:'#818cf8',borderRadius:5,borderWidth:0}]},options:bOpt()});
-  mkC('opi-c',{type:'bar',data:{labels:years,datasets:[{data:hist.map(h=>(h.operating_income||0)/1e9),backgroundColor:'#22d3ee',borderRadius:5,borderWidth:0}]},options:bOpt()});
-  // Load Balance Sheet and P&L
-  loadBalanceSheetAndPnL();
+// ── The Financials tab: the statements with Yahoo's numbers (/api/stocks/{t}/statements, statements.py) ──
+// The yearly income statement and cash flow start with the current year (the last 12 months up to the latest quarter),
+// named by its year. Detail rows (level 1) open under their main row with ▸.
+const ST = { kind: 'income', period: 'annual', cache: {}, open: new Set() };
+async function stLoad(kind, period){
+  const tick = curTick, key = tick + '|' + kind + '|' + period;
+  if(ST.cache[key]) return ST.cache[key];
+  const d = await api(`/api/stocks/${encodeURIComponent(tick)}/statements?statement=${kind}&period=${period}`);
+  if(d && d.status === 'success') ST.cache[key] = d;
+  return d;
 }
-
-async function loadBalanceSheetAndPnL(){
-  if(!curTick)return;
-  const bsEl = document.getElementById('fs-balance-sheet');
-  const pnlEl = document.getElementById('fs-pnl');
-  if(!bsEl||!pnlEl)return;
-
-  bsEl.innerHTML='<div class="load"><div class="spin"></div>Loading...</div>';
-  pnlEl.innerHTML='<div class="load"><div class="spin"></div>Loading...</div>';
-
-  const fmt = v => {
-    if(v==null||v===0) return '--';
-    const abs = Math.abs(v);
-    const neg = v < 0;
-    const str = abs>=1e9?'$'+(abs/1e9).toFixed(2)+'B':abs>=1e6?'$'+(abs/1e6).toFixed(2)+'M':'$'+abs.toLocaleString();
-    return neg?'('+str+')':str;
+function stMoney(v){
+  if(v == null) return '--';
+  const a = Math.abs(v), sign = v < 0 ? '-' : '';
+  return sign + (a >= 1e12 ? (a/1e12).toFixed(2)+'T' : a >= 1e9 ? (a/1e9).toFixed(2)+'B' : a >= 1e6 ? (a/1e6).toFixed(2)+'M' : a >= 1e3 ? (a/1e3).toFixed(2)+'K' : a.toFixed(0));
+}
+function stValue(v, kind){
+  if(v == null) return '--';
+  if(kind === 'per_share' || kind === 'ratio') return Number(v).toFixed(2);
+  return stMoney(v);
+}
+function stChoose(){ ST.kind = document.getElementById('st-kind').value; stDraw(); }
+function stPeriod(p){
+  ST.period = p;
+  document.querySelectorAll('.st-seg button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  stDraw();
+}
+function stToggle(key){ ST.open.has(key) ? ST.open.delete(key) : ST.open.add(key); stDraw(); }
+/** Bar labels: a year ("2026", "2025") for yearly columns, the month for quarters ("Sep 2026"). */
+function stShort(c, period){
+  if(c.current) return c.label;
+  const d = new Date(c.date + 'T12:00:00Z');
+  return period === 'annual' ? String(d.getUTCFullYear()) : d.toLocaleDateString('en-US', {month:'short', year:'numeric', timeZone:'UTC'});
+}
+function stCharts(d){
+  if(!d || !d.rows) return;
+  const cols = d.columns.slice().reverse();                   // oldest first, left to right
+  let labels = cols.map(c => stShort(c, d.period));
+  labels = labels.map((l, i) => labels.indexOf(l) !== i || labels.lastIndexOf(l) !== i ? (cols[i].current ? l + ' (12 mo)' : cols[i].label) : l);
+  const row = (...keys) => { for(const k of keys){ const r = d.rows.find(x => x.key === k); if(r) return r.values.slice().reverse(); } return cols.map(() => null); };
+  const bOpt = () => ({responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.raw==null?'--':'$'+f2(c.raw,2)+'B'}}},
+    scales:{x:{ticks:{color:'#c0cce0',font:{size:11,weight:'normal'}},grid:{color:'rgba(28,28,48,0.5)'}},y:{ticks:{color:'#9aa3b0',callback:v=>'$'+v+'B'},grid:{color:'rgba(28,28,48,0.5)'}}}});
+  const draw = (id, vals) => {
+    const b = vals.map(v => v == null ? null : v / 1e9);
+    mkC(id, {type:'bar', data:{labels, datasets:[{data:b, backgroundColor:b.map((v, i) => v != null && v < 0 ? '#94a3b8' : cols[i].current ? '#7fb0ff' : '#4f8ef7'), borderRadius:5, borderWidth:0}]}, options:bOpt()});
   };
-
-  try {
-    const hist = (await api(`/api/stocks/${curTick}/historical`))||[];
-    const years = hist.slice(-3).reverse(); // last 3 years newest first
-    const yrs = years.map(h=>h.year);
-
-    const grid = `grid-template-columns:2fr ${yrs.map(()=>'1fr').join(' ')}`;
-
-    const hdr = `<div style="display:grid;${grid};gap:4px;padding:8px 0;border-bottom:2px solid var(--b2);margin-bottom:4px;">
-      <span style="font-size:11px;font-weight:800;color:var(--t3);text-transform:uppercase;letter-spacing:1px;">Item</span>
-      ${yrs.map(y=>`<span style="font-size:11px;font-weight:800;color:var(--cyan);text-align:right;">${y}</span>`).join('')}
-    </div>`;
-
-    const row = (label, vals) => `
-      <div style="display:grid;${grid};gap:4px;padding:7px 0;border-bottom:1px solid var(--b1);">
-        <span style="font-size:12px;color:var(--t3);">${label}</span>
-        ${vals.map(v=>`<span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:var(--mono);">${fmt(v)}</span>`).join('')}
-      </div>`;
-
-    const pctRow = (label, vals) => `
-      <div style="display:grid;${grid};gap:4px;padding:7px 0;border-bottom:1px solid var(--b1);">
-        <span style="font-size:12px;color:var(--t3);">${label}</span>
-        ${vals.map(v=>`<span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:var(--mono);">${v!=null?v.toFixed(1)+'%':'--'}</span>`).join('')}
-      </div>`;
-
-    const secHdr = label=>`<div style="font-size:10px;font-weight:800;color:var(--cyan);text-transform:uppercase;letter-spacing:1px;padding:10px 0 4px;">${label}</div>`;
-
-    // ── P&L 3-Year Comparison (the balance sheet below is drawn either way) ──
-    if(!yrs.length) pnlEl.innerHTML='<div style="color:var(--t3);padding:16px;">No profit and loss history is available for this stock.</div>';
-    else pnlEl.innerHTML = hdr +
-      secHdr('Revenue & Profit') +
-      row('Total Revenue', years.map(h=>h.revenue)) +
-      row('Operating Income', years.map(h=>h.operating_income)) +
-      row('EBITDA', years.map(h=>h.ebitda)) +
-      row('Net Income', years.map(h=>h.net_income)) +
-      row('Free Cash Flow', years.map(h=>h.free_cash_flow)) +
-      secHdr('Margins') +
-      pctRow('Operating Margin', years.map(h=>h.operating_income&&h.revenue?h.operating_income/h.revenue*100:null)) +
-      pctRow('Net Margin', years.map(h=>h.net_income&&h.revenue?h.net_income/h.revenue*100:null)) +
-      pctRow('EBITDA Margin', years.map(h=>h.ebitda&&h.revenue?h.ebitda/h.revenue*100:null));
-
-    // ── Balance Sheet - Multi-year from company API ──
-    const tick = curTick;
-    const d = await api(`/api/stocks/${encodeURIComponent(tick)}/company`);
-    if(curTick!==tick) return;                                   // another stock was opened meanwhile
-    const bsYears = d?.balance_sheet_years || [];
-
-    if(bsYears.length > 0){
-      const bsYrs = bsYears.map(y=>y.year);
-      const bsg = `grid-template-columns:2fr ${bsYrs.map(()=>'1fr').join(' ')}`;
-      const bshdr = `<div style="display:grid;${bsg};gap:4px;padding:8px 0;border-bottom:2px solid var(--b2);margin-bottom:4px;">
-        <span style="font-size:11px;font-weight:800;color:var(--t3);text-transform:uppercase;letter-spacing:1px;">Item</span>
-        ${bsYrs.map(y=>`<span style="font-size:11px;font-weight:800;color:var(--cyan);text-align:right;">${y}</span>`).join('')}
-      </div>`;
-      const bsrow = (label, key) => `
-        <div style="display:grid;${bsg};gap:4px;padding:7px 0;border-bottom:1px solid var(--b1);">
-          <span style="font-size:12px;color:var(--t3);">${label}</span>
-          ${bsYears.map(y=>`<span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:var(--mono);">${fmt(y[key])}</span>`).join('')}
-        </div>`;
-      const bsratiorow = (label, vals) => `
-        <div style="display:grid;${bsg};gap:4px;padding:7px 0;border-bottom:1px solid var(--b1);">
-          <span style="font-size:12px;color:var(--t3);">${label}</span>
-          ${vals.map(v=>`<span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:var(--mono);">${v!=null?v.toFixed(2):'--'}</span>`).join('')}
-        </div>`;
-
-      const bsmoneyrow = (label, vals) => `
-        <div style="display:grid;${bsg};gap:4px;padding:7px 0;border-bottom:1px solid var(--b1);">
-          <span style="font-size:12px;color:var(--t3);">${label}</span>
-          ${vals.map(v=>`<span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:var(--mono);">${fmt(v)}</span>`).join('')}
-        </div>`;
-      bsEl.innerHTML = bshdr +
-        secHdr('Assets') +
-        bsrow('Total Assets', 'total_assets') +
-        bsrow('Current Assets', 'current_assets') +
-        bsrow('Cash & Equivalents', 'cash') +
-        bsrow('Non-Current Assets', 'non_current_assets') +
-        secHdr('Liabilities') +
-        bsrow('Total Liabilities', 'total_liabilities') +
-        bsrow('Current Liabilities', 'current_liabilities') +
-        bsrow('Total Debt', 'total_debt') +
-        secHdr('Equity & Working Capital') +
-        bsrow('Total Equity', 'total_equity') +
-        bsmoneyrow('Working Capital', bsYears.map(y=>y.current_assets&&y.current_liabilities?y.current_assets-y.current_liabilities:null)) +
-        secHdr('Key Ratios') +
-        bsratiorow('Debt to Equity', bsYears.map(y=>y.total_debt&&y.total_equity?y.total_debt/y.total_equity:null)) +
-        bsratiorow('Current Ratio', bsYears.map(y=>y.current_assets&&y.current_liabilities?y.current_assets/y.current_liabilities:null));
-    } else if(d&&d.total_assets!=null){
-      // Fallback to single year
-      const sg = 'grid-template-columns:2fr 1fr';
-      const sr = (label,val) => `<div style="display:grid;${sg};gap:4px;padding:7px 0;border-bottom:1px solid var(--b1);"><span style="font-size:12px;color:var(--t3);">${label}</span><span style="font-size:12px;font-weight:700;color:#ffffff;text-align:right;font-family:var(--mono);">${fmt(val)}</span></div>`;
-      bsEl.innerHTML = sr('Total Assets',d.total_assets)+sr('Total Liabilities',d.total_liabilities)+sr('Total Equity',d.total_equity)+sr('Total Debt',d.total_debt)+sr('Cash',d.cash);
-    } else {
-      bsEl.innerHTML='<div style="color:var(--t3);padding:16px;">No balance sheet data available.</div>';
-    }
-
-  } catch(e){
-    bsEl.innerHTML='<div style="color:var(--t3);padding:16px;">Error loading data: '+e.message+'</div>';
-    pnlEl.innerHTML='<div style="color:var(--t3);padding:16px;">Error loading data</div>';
-  }
+  draw('rev-c', row('TotalRevenue')); draw('inc-c', row('NetIncome', 'NetIncomeCommonStockholders'));
+  draw('ebt-c', row('EBITDA', 'NormalizedEBITDA')); draw('opi-c', row('OperatingIncome', 'TotalOperatingIncomeAsReported'));
 }
+function stTable(d){
+  const el = document.getElementById('st-table'); if(!el) return;
+  if(!d || !d.rows || !d.rows.length){ el.innerHTML = `<div class="empty">No ${ST.kind === 'balance' ? 'balance sheet' : ST.kind === 'cashflow' ? 'cash flow' : 'income statement'} figures are available for this stock.</div>`; return; }
+  const hasKids = new Set(); let main = null;
+  d.rows.forEach(r => { if(r.level === 0) main = r.key; else if(main) hasKids.add(main); });
+  const head = '<tr><th>Breakdown</th>' + d.columns.map(c => `<th class="${c.current ? 'st-cur' : ''}">${escapeHtml(c.label)}${c.sub ? `<div class="st-sub">${escapeHtml(c.sub)}</div>` : ''}</th>`).join('') + '</tr>';
+  main = null;
+  const body = d.rows.map(r => {
+    if(r.level === 0) main = r.key;
+    else if(!ST.open.has(ST.kind + ':' + main)) return '';
+    const k = ST.kind + ':' + r.key, kids = r.level === 0 && hasKids.has(r.key);
+    const name = kids ? `<button type="button" class="st-tog" onclick="stToggle('${escapeHtml(k)}')">${ST.open.has(k) ? '▾' : '▸'}</button>${escapeHtml(r.label)}` : escapeHtml(r.label);
+    return `<tr class="${r.level ? 'st-kid' : ''}"><td>${name}</td>` + r.values.map((v, i) => `<td class="${d.columns[i].current ? 'st-cur' : ''}">${stValue(v, r.kind)}</td>`).join('') + '</tr>';
+  }).join('');
+  el.innerHTML = `<div class="st-wrap"><table class="st-t">${head}${body}</table></div>`;
+}
+async function stDraw(){
+  if(!curTick) return;
+  const tick = curTick, el = document.getElementById('st-table'), note = document.getElementById('st-note');
+  if(el && !ST.cache[tick + '|' + ST.kind + '|' + ST.period]) el.innerHTML = '<div class="load"><div class="spin"></div>Loading...</div>';
+  const [table, income] = await Promise.all([stLoad(ST.kind, ST.period), ST.kind === 'income' ? null : stLoad('income', ST.period)]);
+  if(tick !== curTick) return;                                // another stock was opened meanwhile
+  stTable(table); stCharts(ST.kind === 'income' ? table : income);
+  if(note) note.textContent = table && table.rows && table.rows.length
+    ? 'All numbers in US$' + (ST.kind === 'balance' ? (ST.period === 'annual' ? ' · the latest balance sheet is under Quarterly' : '') : ST.period === 'annual' && table.columns.some(c => c.current) ? ' · the first column is the last 12 months up to the latest quarter' : '')
+    : '';
+}
+/** Called when the Financials tab opens (and once the stock page has loaded). */
+function drawHistCharts(){ stDraw(); }
 
 // ── Prediction Chart: Past → Today → Future ──
 let curPredData = null;
@@ -8447,6 +8391,26 @@ html{scroll-padding-top:calc(var(--navh,62px) + var(--srchh,0px) + 10px);}   /* 
 .msearch .msearch-in:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(79,142,247,0.15);}
 .ssug{max-height:min(420px,60vh);overflow-y:auto;}
 .ssug-note{padding:10px 14px;font-size:12px;font-weight:600;color:var(--t3);}
+/* the Financials tab's statements */
+.st-ctrl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;}
+.st-sel{width:auto;min-width:220px;font-weight:700;}
+.st-seg{display:flex;border:1px solid var(--b2);border-radius:8px;overflow:hidden;}
+.st-seg button{background:none;border:0;padding:8px 14px;color:var(--t3);font:700 12px var(--sans);cursor:pointer;}
+.st-seg button.on{background:var(--blue);color:#fff;}
+.st-note{margin-left:auto;font-size:11px;color:var(--t3);}
+.st-card{margin-top:8px;}
+.st-wrap{overflow-x:auto;}
+.st-t{width:100%;border-collapse:collapse;font-size:12px;}
+.st-t th{font-size:11px;font-weight:800;color:var(--t3);text-align:right;padding:8px 10px;border-bottom:2px solid var(--b2);white-space:nowrap;vertical-align:bottom;}
+.st-t th:first-child,.st-t td:first-child{text-align:left;}
+.st-t td{padding:7px 10px;border-bottom:1px solid var(--b1);text-align:right;font-family:var(--mono);color:var(--t1);white-space:nowrap;}
+.st-t td:first-child{font-family:var(--sans);color:var(--t2);white-space:normal;min-width:200px;}
+.st-t tr:not(.st-kid) td:first-child{color:var(--t1);font-weight:600;}
+.st-t tr.st-kid td:first-child{padding-left:30px;}
+.st-t .st-cur{background:rgba(79,142,247,.07);}
+.st-sub{font-size:10px;font-weight:600;color:var(--t3);margin-top:2px;}
+.st-tog{background:none;border:0;color:var(--t3);cursor:pointer;padding:0 6px 0 0;font-size:11px;}
+
 /* a stock that isn't on Aymetrix yet (stockRequestSearch) */
 .tx-req{margin-top:10px;border:1px solid var(--b1);border-radius:10px;background:var(--bg2);}
 .nl-card{margin:12px 0;}

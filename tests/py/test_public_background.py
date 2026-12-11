@@ -152,10 +152,15 @@ class TheStartPage(unittest.TestCase):
         self.assertEqual(re.findall(r'href="([^"]+)"', bar), ["/login", "/register"])
         self.assertIn("justify-content:flex-end", self.rule(".bar"))
 
-    def test_nothing_is_fixed_in_place_except_the_copyright_line(self):
+    def test_nothing_is_fixed_in_place_except_the_copyright_line_and_the_contact_bubble(self):
         fixed = re.findall(r"([^{}\n]+)\{[^}]*position:fixed", self.css)
-        self.assertEqual([s.strip() for s in fixed], [".copyright"])
+        self.assertEqual([s.strip() for s in fixed], [".contact", ".copyright"])
         self.assertGreater(self.page.index('<footer class="copyright"'), self.page.index("</main>"))     # outside the page's own content
+        self.assertGreater(self.page.index('<details class="contact"'), self.page.index("</main>"))
+
+    def test_the_contact_bubble_opens_the_email_address(self):
+        self.assertIn('<summary aria-label="Contact us">', self.page)
+        self.assertIn('<a href="mailto:info@ayeim.com">info@ayeim.com</a>', self.page)
 
 
 if __name__ == "__main__":

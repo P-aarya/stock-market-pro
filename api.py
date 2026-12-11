@@ -1053,6 +1053,22 @@ def get_stock(ticker: str):
         out["new_listing_since"] = since
     return out
 
+@app.get("/api/stocks/{ticker}/statements")
+def get_statements(ticker: str, statement: str = "income", period: str = "annual"):
+    """The Financials tab: income statement, balance sheet or cash flow, yearly or quarterly, as Yahoo Finance shows it
+    (statements.py)."""
+    import statements
+    t = ticker.upper().strip()
+    if not re.match(r"^[A-Z][A-Z0-9.\-]{0,11}$", t):
+        return agent_error(400, "That isn't a ticker.")
+    try:
+        return {"status": "success", **statements.get(t, statement, period)}
+    except statements.StatementError as e:
+        return agent_error(400, str(e))
+    except Exception:
+        log.exception("Statements for %s failed", t)
+        return agent_error(500, "The financial statements couldn't be loaded just now. Please try again.")
+
 @app.get("/api/stocks/{ticker}/historical")
 def get_historical(ticker: str):
     return query("SELECT * FROM stocks_historical WHERE ticker=%s ORDER BY year ASC", [ticker.upper()])
