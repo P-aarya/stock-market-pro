@@ -3,10 +3,16 @@ Financial statements for the stock page's Financials tab: the income statement (
 yearly or quarterly, with the same numbers Yahoo Finance shows on its own Financials page (the same Yahoo source,
 "fundamentals time series").
 
-The yearly income statement and cash flow also get the current year: the last 12 months up to the latest reported
-quarter (Yahoo calls it TTM), shown as that year ("2026", with "12 months to 30 Sep 2026" under it). It is left out when
-it is the same period as the latest yearly report. The balance sheet is a snapshot on a date, so it has no such column:
-its latest is the newest quarter (Quarterly).
+Every number is Yahoo's own: nothing is made up or worked out here, except the one debt-to-equity row below.
+
+Like Yahoo, the yearly view has the last 4 financial years (a 5th, older year that Yahoo sends almost empty is left out,
+and so is any column with hardly any numbers in it). The yearly income statement and cash flow start with Yahoo's own
+current column (TTM: the last 12 months up to the latest reported quarter), shown as that year ("2026", with
+"12 months to 30 Sep 2026" under it); it is left out when Yahoo has none or it is the same date as the latest year.
+The balance sheet has no such column, as on Yahoo; its latest quarter is under Quarterly.
+
+When Yahoo's answer leaves out one of the main totals (it sometimes does: NVDA came without total revenue and total
+liabilities), Yahoo is asked again for just those lines. If it still doesn't send them, they show as "--".
 
 The rows are Yahoo's main rows, in Yahoo's order, with some detail rows under them (level 1) that the page can open.
 On the balance sheet the reserves are shown at the top level: retained earnings, and the other reserves
@@ -22,6 +28,16 @@ import time
 from datetime import date, datetime
 
 CACHE_SECONDS = 6 * 3600
+YEARS = 4                                    # yearly columns, as on Yahoo
+QUARTERS = 5                                 # quarterly columns, as on Yahoo
+SPARSE = 0.3                                 # a column with fewer numbers than this share of the fullest one is left out
+
+# the main totals: if Yahoo's full answer leaves one out, Yahoo is asked again for just these lines
+TOTALS = {
+    "income": ("TotalRevenue", "GrossProfit", "OperatingIncome", "NetIncomeCommonStockholders", "EBITDA"),
+    "balance": ("TotalAssets", "TotalLiabilitiesNetMinorityInterest", "TotalEquityGrossMinorityInterest", "TotalDebt"),
+    "cashflow": ("OperatingCashFlow", "InvestingCashFlow", "FinancingCashFlow", "FreeCashFlow"),
+}
 CACHE_MOST = 400
 
 STATEMENTS = ("income", "balance", "cashflow")
@@ -163,17 +179,38 @@ def _table(df):
     return out
 
 
+def _ask_again(t, freq, keys):
+    """Only these lines from Yahoo (a short request), for totals its full answer left out. {date: {key: value}}"""
+    try:
+        return _table(t._fundamentals.financials._get_financials_time_series(freq, list(keys)))
+    except Exception:                                        # noqa: BLE001 - then they show as "--"
+        return {}
+
+
+def _complete(t, statement, freq, table):
+    """Asks again for main totals missing from every column of Yahoo's answer."""
+    if not table:
+        return table
+    missing = [k for k in TOTALS[statement] if all(k not in v for v in table.values())]
+    if missing:
+        for d, vals in _ask_again(t, freq, missing).items():
+            if d in table:
+                for k, v in vals.items():
+                    table[d].setdefault(k, v)
+    return table
+
+
 def yahoo(ticker, statement, period):
     """Yahoo's tables: (periods {date: {key: value}}, current {date: {key: value}} or {})."""
     import yfinance as yf
     t = yf.Ticker(ticker)
     freq = "yearly" if period == "annual" else "quarterly"
     get = {"income": t.get_income_stmt, "balance": t.get_balance_sheet, "cashflow": t.get_cash_flow}[statement]
-    periods = _table(get(freq=freq))
+    periods = _complete(t, statement, freq, _table(get(freq=freq)))
     current = {}
-    if period == "annual" and statement != "balance":
+    if period == "annual" and statement != "balance":       # Yahoo's TTM column; its balance sheet has none
         try:
-            current = _table(get(freq="trailing"))
+            current = _complete(t, statement, "trailing", _table(get(freq="trailing")))
         except Exception:                                    # noqa: BLE001 - the yearly columns are still worth showing
             current = {}
     return periods, current
@@ -198,15 +235,25 @@ def _label(d, period):
     return f"{d.month}/{d.day}/{d.year}"
 
 
+def _full(table):
+    """Leaves out columns with hardly any numbers (Yahoo's 5th, older year comes almost empty)."""
+    if not table:
+        return table
+    most = max(len(v) for v in table.values())
+    return {d: v for d, v in table.items() if len(v) >= max(2, most * SPARSE)}
+
+
 def build(ticker, statement, period, periods, current, source):
     """The answer the page draws: columns newest first, then the rows that have at least one number."""
-    dates = sorted(periods, reverse=True)[:5 if period == "annual" else 8]
+    periods = {d: dict(v) for d, v in _full(periods).items()}
+    current = {d: dict(v) for d, v in _full(current).items()} if statement != "balance" else {}
+    dates = sorted(periods, reverse=True)[:YEARS if period == "annual" else QUARTERS]
     cols = []
     if current:
         cur_day = max(current)
         if not dates or cur_day > dates[0]:                  # newer than the latest yearly report
-            cols.append({"label": str(cur_day.year), "sub": f"12 months to {cur_day:%d %b %Y}", "date": cur_day.isoformat(),
-                         "current": True, "values": current[cur_day]})
+            cols.append({"label": str(cur_day.year), "sub": f"12 months to {cur_day:%d %b %Y}", "date": cur_day.isoformat(), "current": True,
+                         "values": current[cur_day]})
     for d in dates:
         cols.append({"label": _label(d, period), "sub": "", "date": d.isoformat(), "current": False, "values": periods[d],
                      "year": d.year})

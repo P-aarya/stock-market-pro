@@ -5482,20 +5482,20 @@ function stPeriod(p){
   stDraw();
 }
 function stToggle(key){ ST.open.has(key) ? ST.open.delete(key) : ST.open.add(key); stDraw(); }
-/** Bar labels: a year ("2026", "2025") for yearly columns, the month for quarters ("Sep 2026"). */
+/** Bar labels: the current year as "2026", financial years as "FY25" (the year it ends in: NVIDIA's FY26 ended in
+ *  January 2026), quarters by month ("Sep '26"). Short, so they stay straight and never clash. */
 function stShort(c, period){
   if(c.current) return c.label;
   const d = new Date(c.date + 'T12:00:00Z');
-  return period === 'annual' ? String(d.getUTCFullYear()) : d.toLocaleDateString('en-US', {month:'short', year:'numeric', timeZone:'UTC'});
+  return period === 'annual' ? 'FY' + String(d.getUTCFullYear()).slice(2) : d.toLocaleDateString('en-US', {month:'short', timeZone:'UTC'}) + " '" + String(d.getUTCFullYear()).slice(2);
 }
 function stCharts(d){
   if(!d || !d.rows) return;
   const cols = d.columns.slice().reverse();                   // oldest first, left to right
-  let labels = cols.map(c => stShort(c, d.period));
-  labels = labels.map((l, i) => labels.indexOf(l) !== i || labels.lastIndexOf(l) !== i ? (cols[i].current ? l + ' (12 mo)' : cols[i].label) : l);
+  const labels = cols.map(c => stShort(c, d.period));
   const row = (...keys) => { for(const k of keys){ const r = d.rows.find(x => x.key === k); if(r) return r.values.slice().reverse(); } return cols.map(() => null); };
   const bOpt = () => ({responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.raw==null?'--':'$'+f2(c.raw,2)+'B'}}},
-    scales:{x:{ticks:{color:'#c0cce0',font:{size:11,weight:'normal'}},grid:{color:'rgba(28,28,48,0.5)'}},y:{ticks:{color:'#9aa3b0',callback:v=>'$'+v+'B'},grid:{color:'rgba(28,28,48,0.5)'}}}});
+    scales:{x:{ticks:{color:'#c0cce0',font:{size:11,weight:'normal'},maxRotation:0,autoSkip:false},grid:{color:'rgba(28,28,48,0.5)'}},y:{ticks:{color:'#9aa3b0',callback:v=>'$'+v+'B'},grid:{color:'rgba(28,28,48,0.5)'}}}});
   const draw = (id, vals) => {
     const b = vals.map(v => v == null ? null : v / 1e9);
     mkC(id, {type:'bar', data:{labels, datasets:[{data:b, backgroundColor:b.map((v, i) => v != null && v < 0 ? '#94a3b8' : cols[i].current ? '#7fb0ff' : '#4f8ef7'), borderRadius:5, borderWidth:0}]}, options:bOpt()});
@@ -5527,7 +5527,7 @@ async function stDraw(){
   if(tick !== curTick) return;                                // another stock was opened meanwhile
   stTable(table); stCharts(ST.kind === 'income' ? table : income);
   if(note) note.textContent = table && table.rows && table.rows.length
-    ? 'All numbers in US$' + (ST.kind === 'balance' ? (ST.period === 'annual' ? ' · the latest balance sheet is under Quarterly' : '') : ST.period === 'annual' && table.columns.some(c => c.current) ? ' · the first column is the last 12 months up to the latest quarter' : '')
+    ? 'All numbers in US$' + (table.columns.some(c => c.current) ? ' · the first column is the last 12 months up to the latest quarter' : '')
     : '';
 }
 /** Called when the Financials tab opens (and once the stock page has loaded). */

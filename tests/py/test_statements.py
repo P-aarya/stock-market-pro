@@ -68,11 +68,46 @@ class Statements(unittest.TestCase):
         self.assertIn("GainsLossesNotAffectingRetainedEarnings", rows)
         self.assertEqual(rows["DebtToEquity"]["values"], [round(0.24 / 7.2, 4)])
         self.assertEqual(rows["DebtToEquity"]["kind"], "ratio")
-        self.assertFalse(any(c["current"] for c in d["columns"]))                   # a snapshot has no 12-month column
+        self.assertFalse(any(c["current"] for c in d["columns"]))                   # the latest quarter is the year end itself here
 
     def test_a_detail_row_without_its_main_row_stands_on_its_own(self):
         d = st.build("X", "income", "quarterly", {date(2026, 9, 30): {"OperatingIncome": 1.0, "NetIncome": 2.0}}, {}, "Yahoo Finance")
         self.assertEqual({r["key"]: r["level"] for r in d["rows"]}, {"OperatingIncome": 0, "NetIncome": 0})
+
+    def test_four_years_like_yahoo_and_an_almost_empty_fifth_year_is_left_out(self):
+        years = {date(y, 1, 31): {"TotalRevenue": y * 1.0, "CostOfRevenue": 1.0, "GrossProfit": 2.0, "OperatingIncome": 3.0} for y in range(2022, 2027)}
+        years[date(2021, 1, 31)] = {"TreasuryStock": 0.0}
+        d = st.build("NVDA", "income", "annual", years, {}, "Yahoo Finance")
+        self.assertEqual([c["label"] for c in d["columns"]], ["1/31/2026", "1/31/2025", "1/31/2024", "1/31/2023"])
+        sparse = {date(2026, 1, 31): years[date(2026, 1, 31)], date(2022, 1, 31): {"TreasuryStock": 0.0}}
+        self.assertEqual(len(st.build("NVDA", "income", "annual", sparse, {}, "Yahoo Finance")["columns"]), 1)
+
+    def test_nothing_is_worked_out_a_total_yahoo_doesnt_send_stays_empty(self):
+        inc = st.build("NVDA", "income", "annual", {date(2026, 1, 31): {"GrossProfit": 150.0, "CostOfRevenue": 50.0, "OperatingIncome": 1.0}}, {}, "Y")
+        self.assertNotIn("TotalRevenue", [r["key"] for r in inc["rows"]])
+        bal = st.build("NVDA", "balance", "annual", {date(2026, 1, 31): {"TotalAssets": 206.8, "TotalEquityGrossMinorityInterest": 157.29,
+                                                                          "CurrentLiabilities": 32.16}}, {}, "Y")
+        self.assertNotIn("TotalLiabilitiesNetMinorityInterest", [r["key"] for r in bal["rows"]])
+
+    def test_a_total_yahoo_left_out_is_asked_for_again(self):
+        with mock.patch.object(st, "_ask_again", return_value={date(2025, 12, 31): {"TotalRevenue": 9.9e9}}) as again:
+            d = st.get("NVDA", "income", "quarterly")                                # Yahoo sent the total: nothing asked again
+        rev = next(r for r in d["rows"] if r["key"] == "TotalRevenue")
+        self.assertEqual(rev["values"][0], 3.9e9)                                      # Yahoo's own number is never replaced
+        again.assert_not_called()
+        with mock.patch.dict(YEARS[date(2025, 12, 31)]), mock.patch.dict(YEARS[date(2024, 12, 31)]):
+            del YEARS[date(2025, 12, 31)]["TotalRevenue"]; del YEARS[date(2024, 12, 31)]["TotalRevenue"]
+            st._cache.clear()
+            with mock.patch.object(st, "_ask_again", return_value={date(2025, 12, 31): {"TotalRevenue": 9.9e9}}) as again:
+                d = st.get("NVDA", "income", "quarterly")
+            again.assert_called()
+        self.assertEqual(next(r for r in d["rows"] if r["key"] == "TotalRevenue")["values"][0], 9.9e9)
+
+    def test_the_yearly_balance_sheet_has_no_current_column_like_yahoo(self):
+        q = {date(2026, 9, 30): dict(BALANCE[date(2025, 12, 31)], TotalAssets=9.6e9)}
+        d = st.build("PLTR", "balance", "annual", BALANCE, q, "Yahoo Finance")
+        self.assertEqual([c["label"] for c in d["columns"]], ["12/31/2025"])
+        self.assertEqual(next(r for r in d["rows"] if r["key"] == "TotalAssets")["values"], [8.9e9])
 
     def test_quarterly_has_no_current_column(self):
         d = st.get("PLTR", "income", "quarterly")
