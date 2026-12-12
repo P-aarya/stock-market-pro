@@ -15,7 +15,11 @@ When Yahoo's answer leaves out one of the main totals, Yahoo is asked again for 
 send them, they show as "--". Total revenue is the exception: since December 2026 Yahoo's statements feed doesn't send
 it at all (asked alone it answers with nothing), so it comes from Yahoo's company details feed instead (quoteSummary:
 incomeStatementHistory for each year, incomeStatementHistoryQuarterly for each quarter, financialData for the last
-12 months), matched to the same period-end dates. Those are Yahoo's own revenue figures, the ones its pages show.
+12 months), matched to the same period-end dates. When those lists come back without revenue, Yahoo's revenue chart data
+in the same feed is used (earnings.financialsChart: revenue and net income for each year and quarter, named like
+"3Q2027" rather than dated). Each of those is put on a column only if its net income is the same as the net income
+already in that column, so a figure can never land on the wrong period; otherwise it stays "--". These are all Yahoo's
+own revenue figures, the ones its pages show.
 
 The rows are Yahoo's main rows, in Yahoo's order, with some detail rows under them (level 1) that the page can open.
 On the balance sheet the reserves are shown at the top level: retained earnings, and the other reserves
@@ -205,6 +209,7 @@ def _complete(t, statement, freq, table):
 
 SUMMARY_URL = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/"
 NEAR_DAYS = 7                       # a details-feed date this close to a statement column's date is the same period
+SAME_INCOME = 0.005                 # net incomes this close (0.5%) mean the chart's period is the column's period
 
 
 def _raw(v):
@@ -215,7 +220,7 @@ def summary_revenue(ticker, period):
     """Yahoo's total revenue from its company details feed: ({date: revenue}, last-12-months revenue or None)."""
     from yfinance.data import YfData
     module = "incomeStatementHistory" if period == "annual" else "incomeStatementHistoryQuarterly"
-    res = YfData().get_raw_json(SUMMARY_URL + ticker, params={"modules": module + ",financialData", "formatted": "false",
+    res = YfData().get_raw_json(SUMMARY_URL + ticker, params={"modules": module + ",financialData,earnings", "formatted": "false",
                                                              "symbol": ticker, "corsDomain": "finance.yahoo.com"})
     r = (((res or {}).get("quoteSummary") or {}).get("result") or [{}])[0] or {}
     by_date = {}
@@ -223,7 +228,16 @@ def summary_revenue(ticker, period):
         end, rev = _raw(x.get("endDate")), _raw(x.get("totalRevenue"))
         if end and rev is not None:
             by_date[datetime.fromtimestamp(end, timezone.utc).date()] = rev
-    return by_date, _raw((r.get("financialData") or {}).get("totalRevenue"))
+    chart = []                                               # [(revenue, net income)] from Yahoo's revenue chart data
+    for x in (((r.get("earnings") or {}).get("financialsChart") or {}).get("yearly" if period == "annual" else "quarterly") or []):
+        rev, inc = _raw(x.get("revenue")), _raw(x.get("earnings"))
+        if rev is not None and inc is not None:
+            chart.append((rev, inc))
+    return by_date, _raw((r.get("financialData") or {}).get("totalRevenue")), chart
+
+
+def _same(a, b):
+    return a is not None and b is not None and abs(a - b) <= max(abs(a), abs(b)) * SAME_INCOME
 
 
 def _near(day, dates):
@@ -236,13 +250,20 @@ def add_revenue(ticker, period, periods, current):
     if not periods or all("TotalRevenue" in v for v in list(periods.values()) + list(current.values())):
         return
     try:
-        by_date, ttm = summary_revenue(ticker, period)
+        by_date, ttm, chart = summary_revenue(ticker, period)
     except Exception:                                        # noqa: BLE001 - then it stays "--"
         return
     for day, vals in periods.items():
         hit = _near(day, by_date)
         if "TotalRevenue" not in vals and hit is not None:
             vals["TotalRevenue"] = by_date[hit]
+    for day, vals in periods.items():                        # the chart data: only where the net income is the same
+        if "TotalRevenue" in vals:
+            continue
+        inc = vals.get("NetIncome", vals.get("NetIncomeCommonStockholders"))
+        hits = [rev for rev, ni in chart if _same(ni, inc)]
+        if len(hits) == 1:                                   # exactly one period matches, never a guess between two
+            vals["TotalRevenue"] = hits[0]
     if ttm is not None:
         for vals in current.values():
             vals.setdefault("TotalRevenue", ttm)

@@ -40,7 +40,8 @@ class FakeTicker:
 class Statements(unittest.TestCase):
     def setUp(self):
         st._cache.clear()
-        for p in (mock.patch("yfinance.Ticker", FakeTicker), mock.patch.object(st, "_ask_again", return_value={})):   # never the real Yahoo
+        for p in (mock.patch("yfinance.Ticker", FakeTicker), mock.patch.object(st, "_ask_again", return_value={}),
+                  mock.patch("yfinance.data.YfData.get_raw_json", return_value={})):                              # never the real Yahoo
             p.start()
         self.addCleanup(mock.patch.stopall)
 
@@ -129,6 +130,29 @@ class Statements(unittest.TestCase):
         with mock.patch("yfinance.data.YfData.get_raw_json") as asked:
             st.get("PLTR", "income", "annual")
         asked.assert_not_called()
+
+    def test_quarterly_revenue_from_yahoos_revenue_chart_matched_by_net_income(self):
+        q = {date(2026, 10, 26): {"OperatingIncome": 40e9, "NetIncome": 31.91e9},
+             date(2026, 7, 27): {"OperatingIncome": 37e9, "NetIncome": 26.42e9},
+             date(2026, 4, 27): {"OperatingIncome": 33e9, "NetIncome": 18.78e9}}
+        answer = {"quoteSummary": {"result": [{"incomeStatementHistoryQuarterly": {"incomeStatementHistoryQuarterly": []},
+            "earnings": {"financialsChart": {"quarterly": [
+                {"date": "1Q2027", "revenue": {"raw": 44.06e9}, "earnings": {"raw": 18.78e9}},
+                {"date": "2Q2027", "revenue": {"raw": 46.74e9}, "earnings": {"raw": 26.42e9}},
+                {"date": "3Q2027", "revenue": {"raw": 57.01e9}, "earnings": {"raw": 31.91e9}}]}}}]}}
+        with mock.patch("yfinance.data.YfData.get_raw_json", return_value=answer):
+            st.add_revenue("NVDA", "quarterly", q, {})
+        self.assertEqual([q[d].get("TotalRevenue") for d in sorted(q, reverse=True)], [57.01e9, 46.74e9, 44.06e9])
+
+    def test_a_chart_figure_that_matches_no_column_or_two_columns_is_not_used(self):
+        q = {date(2026, 10, 26): {"NetIncome": 10e9}, date(2026, 7, 27): {"NetIncome": 10e9}, date(2026, 4, 27): {"NetIncome": 5e9}}
+        answer = {"quoteSummary": {"result": [{"earnings": {"financialsChart": {"quarterly": [
+            {"date": "3Q2027", "revenue": {"raw": 50e9}, "earnings": {"raw": 10e9}},
+            {"date": "2Q2027", "revenue": {"raw": 40e9}, "earnings": {"raw": 10e9}},
+            {"date": "1Q2027", "revenue": {"raw": 30e9}, "earnings": {"raw": 7e9}}]}}}]}}
+        with mock.patch("yfinance.data.YfData.get_raw_json", return_value=answer):
+            st.add_revenue("X", "quarterly", q, {})
+        self.assertFalse(any("TotalRevenue" in v for v in q.values()))     # two equal incomes, and one with no match
 
     def test_if_the_details_feed_fails_revenue_stays_empty(self):
         without = {d: {k: v for k, v in vals.items() if k != "TotalRevenue"} for d, vals in YEARS.items()}
