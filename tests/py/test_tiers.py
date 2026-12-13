@@ -20,6 +20,7 @@ import learn
 import peers
 import support
 import tiers
+import ai_quota
 from test_integration import ONLY_AARYA_LATER
 
 # the real plans, without the "everything" stand-in the other tests sign in with
@@ -52,7 +53,7 @@ SAMPLE = {
     "raise_ticket":     ("GET", "/api/support/tickets"),
     "stock_requests":   ("POST", "/api/stock-requests/search"),
     "stock_prediction": ("GET", "/api/predictions/top"),
-    "ai_stock_finder":  ("POST", "/agent/recommend"),
+    "ai_stock_finder":  ("POST", "/api/screener"),           # Pro; Basic gets 3 "Ask AI" questions a day (FreeTries below)
     "peer_comparison":  ("GET", "/api/peers/AAPL"),
     "ai_interaction":   ("POST", "/agent/recommend/stream"),
     "learn":            ("GET", "/api/learn"),
@@ -251,6 +252,7 @@ class WhatEachPlanReaches(AccountsTestCase, unittest.TestCase):
         mock.patch.object(company_info, "filings", return_value={"filings": []}).start()
         import stock_requests
         mock.patch.object(stock_requests, "search", return_value={"status": "not_found", "query": "zzzz"}).start()   # no Yahoo in tests
+        mock.patch.object(ai_quota, "store", ai_quota.MemoryStore()).start()          # Basic's free AI questions, counted in memory
 
     def reached(self, client, feature):
         method, path = SAMPLE[feature]
@@ -294,7 +296,7 @@ class WhatEachPlanReaches(AccountsTestCase, unittest.TestCase):
             self.assertIn(f"It comes with the {plan} plan", r.json()["message"])
 
     def test_a_refused_ai_request_is_not_counted_against_the_rate_limit_or_sent_anywhere(self):
-        c = self.client(tier=2)
+        c = self.client(tier=1)
         self.assertEqual([c.post("/agent/recommend", json={"query": "hi"}).status_code for _ in range(3)], [403, 403, 403])
         self.assertEqual([c.post("/agent/recommend/stream", json={"query": "hi"}).status_code for _ in range(3)], [403, 403, 403])
         self.assertEqual(len(api._agent_hits), 0)

@@ -52,7 +52,7 @@ class TheFaq(unittest.TestCase):
     def test_it_answers_the_questions_people_ask_before_they_trust_a_finance_app(self):
         text = re.sub(r"<[^>]+>", " ", self.faq)
         for needle in ("information purposes only", "US stock market only", "Yahoo Finance", "Securities and Exchange Commission", "FRED",
-                       "once a minute", "once a week", "Only you and our administrators", "30 days", "Profile and plan"):
+                       "once a minute", "every night", "Only you and our administrators", "30 days", "Profile and plan"):
             self.assertIn(needle, text, needle)
 
     def test_the_plan_it_names_for_the_help_desk_is_the_one_tiers_py_says(self):

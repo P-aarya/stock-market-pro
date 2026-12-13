@@ -47,6 +47,8 @@ class PreviewTestCase(AccountsTestCase):
         mock.patch.object(ipo_data, "get_ipos", side_effect=ipo_data.IPOUnavailable("offline")).start()
         mock.patch.object(learn, "listing", return_value={"items": []}).start()
         mock.patch.object(support, "my_tickets", return_value=[]).start()
+        import ai_quota
+        mock.patch.object(ai_quota, "store", ai_quota.MemoryStore()).start()          # Basic's free AI questions, counted in memory
         mock.patch.object(peers, "suggest_peers", return_value={"target": "AAPL", "source": "ai", "peers": []}).start()
         mock.patch.object(company_info, "insider_deals", return_value={"deals": []}).start()
         mock.patch.object(company_info, "filings", return_value={"filings": []}).start()

@@ -892,15 +892,56 @@ def freshness_note(stocks: list) -> str:
 
 
 STOCK_INTENTS = {"specific_stock", "filter_stocks", "market_question", "commodity", "commodity_stocks", "compare", "portfolio"}
+# The AI Stock Finder's short answer (simple=True): these get one short card per stock (finder_cards.py) instead of a long text
+CARD_INTENTS = {"specific_stock", "filter_stocks", "market_question", "commodity_stocks", "compare"}   # portfolio keeps its written advice
+_simple = contextvars.ContextVar("finder_simple", default=False)
 
 
-def run_agent(user_query: str, portfolio_tickers: list = None, chat_history: list = None, reply_to: str = ""):
-    """Answer a chat query. Adds a data-age note whenever the answer is based on stock data."""
-    result = _run_agent(user_query, portfolio_tickers, chat_history, reply_to)
-    if result.get("intent") in STOCK_INTENTS:
-        note = freshness_note(result.get("top_stocks"))
-        if note:
-            result["recommendation"] = f"{result['recommendation']}\n\n{note}"
+def _long(make, *args, **kwargs):
+    """A long written answer, unless the finder asked for the short cards (then the cards replace it, so it isn't written)."""
+    return "" if _simple.get() else make(*args, **kwargs)
+
+
+def finder_cards(user_query: str, tickers: list) -> dict:
+    """The short answer cards for these stocks (finder_cards.py), from our database, Nasdaq and one short AI call."""
+    import finder_cards as fc
+    import company_profile
+    from screener import get_db_connection
+
+    def query_db(sql, params):
+        conn = get_db_connection()
+        try:
+            cur = conn.cursor(dictionary=True)
+            cur.execute(sql, params)
+            return cur.fetchall()
+        finally:
+            conn.close()
+    return fc.build(user_query, tickers, query_db, lambda prompt: llm_text(prompt, temperature=0.2), nasdaq=company_profile)
+
+
+def run_agent(user_query: str, portfolio_tickers: list = None, chat_history: list = None, reply_to: str = "", simple: bool = False):
+    """Answer a chat query. Adds a data-age note whenever the answer is based on stock data.
+    simple=True is the AI Stock Finder: stock answers come as short cards (result["cards"]) with a one-line intro."""
+    token = _simple.set(bool(simple))
+    try:
+        result = _run_agent(user_query, portfolio_tickers, chat_history, reply_to)
+    finally:
+        _simple.reset(token)
+    note = freshness_note(result.get("top_stocks")) if result.get("intent") in STOCK_INTENTS else ""
+    if simple and result.get("intent") in CARD_INTENTS and result.get("top_stocks"):
+        tickers = [s.get("ticker") for s in result["top_stocks"]]
+        try:
+            built = finder_cards(user_query, tickers)
+        except Exception:
+            built = {"intro": "", "cards": []}
+        result["cards"] = built["cards"]
+        found = result.get("stocks_found") or len(tickers)
+        result["recommendation"] = built["intro"] or (
+            f"Here {'is' if found == 1 else 'are'} the {'stock' if found == 1 else f'{min(found, 3)} best matches'} for your question.")
+        result["note"] = note.split("\n")[0] if note else ""
+        return result
+    if note:
+        result["recommendation"] = f"{result['recommendation']}\n\n{note}"
     return result
 
 
@@ -1019,7 +1060,7 @@ Do not quote any price or percentage other than the live data above, and do not 
             linked_stocks = screen_stocks(filters, limit=30) if filters else screen_stocks({"buy_signal": "BUY"}, limit=30)
 
         context = f"User is asking about stocks linked to commodities. {answer}"
-        recommendation = generate_recommendation(user_query, linked_stocks, context, chat_history)
+        recommendation = _long(generate_recommendation, user_query, linked_stocks, context, chat_history)
         return {
             "intent": "commodity_stocks",
             "stocks_found": len(linked_stocks),
@@ -1080,7 +1121,7 @@ Quote current numbers only from the live data above and describe what they show.
                 "all_stocks": []
             }
 
-        recommendation = generate_single_stock_response(ticker, user_query, chat_history)
+        recommendation = _long(generate_single_stock_response, ticker, user_query, chat_history)
         s = get_stock_snapshot(ticker.upper())
         top_stocks = [s] if s else []
         return {
@@ -1120,7 +1161,7 @@ Quote current numbers only from the live data above and describe what they show.
                 msg = "Tell me which stocks to compare, for example 'compare AAPL and MSFT' or 'Tesla vs Rivian'."
             return {"intent": "compare", "stocks_found": len(snapshots), "recommendation": msg, "portfolio_review": None, "top_stocks": snapshots, "all_stocks": snapshots}
 
-        recommendation = peer_note + generate_comparison(user_query, snapshots, chat_history)
+        recommendation = peer_note + _long(generate_comparison, user_query, snapshots, chat_history)
         if missing:
             recommendation = f"Note: I couldn't find {', '.join(missing)} in our database, so it's left out.\n\n" + recommendation
         return {
@@ -1136,7 +1177,7 @@ Quote current numbers only from the live data above and describe what they show.
     if intent == "market_question":
         stocks = screen_stocks({"buy_signal": "BUY"}, limit=30)
         context = "User is asking a general market or investment question."
-        recommendation = generate_recommendation(user_query, stocks, context, chat_history)
+        recommendation = _long(generate_recommendation, user_query, stocks, context, chat_history)
         return {
             "intent": "market_question",
             "stocks_found": len(stocks),
@@ -1155,7 +1196,7 @@ Quote current numbers only from the live data above and describe what they show.
     stocks = screen_stocks(filters, limit=30)
     print(f"Stocks found: {len(stocks)}")
 
-    recommendation = generate_recommendation(user_query, stocks, "", chat_history)
+    recommendation = _long(generate_recommendation, user_query, stocks, "", chat_history)
 
     return {
         "intent": intent,

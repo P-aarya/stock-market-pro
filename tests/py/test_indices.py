@@ -265,7 +265,7 @@ class ThePage(unittest.TestCase):
 
     def test_the_ai_stock_finder_line(self):
         self.assertNotIn("plain English", self.html.split("<script")[0])
-        self.assertIn("Find the right stocks for you: describe what you want, or use the filters below.", self.html)
+        self.assertIn("Ask about any stock, or describe the stocks you want, in your own words.", self.html)
 
     def test_signals_are_green_red_or_silver(self):
         self.assertNotIn(":'var(--yellow)';", self.html)                           # no signal falls back to yellow

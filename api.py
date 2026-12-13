@@ -40,6 +40,8 @@ import company_profile
 from concurrent.futures import ThreadPoolExecutor
 import support
 import tiers
+import ai_quota
+import asyncio
 
 app = FastAPI(title="Aymetrix API")
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:8000,http://127.0.0.1:8000").split(",") if o.strip()]
@@ -152,6 +154,32 @@ def _plan_denied(request: Request, feature: str, plan: dict):
     return HTMLResponse(auth_pages.notice_page("Not in your plan", message, "/", "Back to the dashboard"), status_code=403)
 
 
+async def _free_try(request: Request, call_next, user_id, level, feature, limit):
+    """Answers a request a plan allows a few times a day. A failed answer gives its try back. The response says how
+    many are left (X-Free-Tries-Left), so the page can show it."""
+    try:
+        ok, remaining = await asyncio.to_thread(ai_quota.take, user_id, feature, limit)
+    except Exception:
+        log.exception("Couldn't count a free try")
+        return agent_error(503, "We couldn't check your free questions just now. Please try again in a moment.")
+    if not ok:
+        info = tiers.upgrade_info(feature)
+        message = (f"You've used your {limit} free {info['label']} questions for today. They come back at {ai_quota.RESETS}"
+                   + (f", or the {info['required_name']} plan gives you unlimited questions." if info["required_name"] else "."))
+        return JSONResponse({"status": "error", "code": "daily_limit", "message": message, "tries_left": 0, "tries_a_day": limit, **info},
+                            status_code=403)
+    response = await call_next(request)
+    if response.status_code >= 400:
+        try:
+            await asyncio.to_thread(ai_quota.give_back, user_id, feature)
+            remaining += 1
+        except Exception:
+            log.exception("Couldn't give a free try back")
+    response.headers["X-Free-Tries-Left"] = str(remaining)
+    response.headers["X-Free-Tries-A-Day"] = str(limit)
+    return response
+
+
 @app.middleware("http")
 async def require_login(request: Request, call_next):
     request.state.user_id, request.state.is_admin, request.state.preview = None, False, None
@@ -173,6 +201,9 @@ async def require_login(request: Request, call_next):
         request.state.features = tiers.ADMIN_FEATURES if is_admin and preview is None else tiers.features_for(plan.level)
         needed = tiers.feature_for(request.method, request.url.path)
         if (not is_admin or preview is not None) and needed != tiers.NO_FEATURE and needed not in request.state.features:
+            free = tiers.try_for(plan.level, request.method, request.url.path)
+            if free:                                         # one of the plan's free tries a day (Basic: 3 AI finder questions)
+                return await _free_try(request, call_next, user["id"], plan.level, *free)
             return _plan_denied(request, needed, tiers.describe(plan.level))
         return await call_next(request)
     if request.url.path in _ANONYMOUS_PATHS:
@@ -585,7 +616,8 @@ def _dashboard_response(request: Request):
                 f'<meta name="smp-user-admin" content="{1 if getattr(request.state, "is_admin", False) and preview is None else 0}">'
                 f'<meta name="smp-plan" content="{_escape_html(_plan_label(request), quote=True)}">'
                 f'<meta name="smp-features" content="{",".join(sorted(getattr(request.state, "features", ())))}">'
-                f'<meta name="smp-locks" content="{_escape_html(json.dumps(_locked_features(request)), quote=True)}">')
+                f'<meta name="smp-locks" content="{_escape_html(json.dumps(_locked_features(request)), quote=True)}">'
+                f'<meta name="smp-tries" content="{_escape_html(json.dumps(_free_tries(request)), quote=True)}">')
         if preview is not None and getattr(request.state, "is_admin", False):
             meta += (f'<meta name="smp-preview" content="{_escape_html(tiers.describe(preview)["name"], quote=True)}">'
                      f'<meta name="smp-preview-level" content="{int(preview)}">'
@@ -836,6 +868,20 @@ _directory_lock = __import__("threading").Lock()
 def _plain_name(text):
     """'McDonald's Corp.' -> 'mcdonaldscorp' (lower case, letters and digits only)."""
     return __import__("re").sub(r"[^a-z0-9]", "", (text or "").lower())
+
+
+def _free_tries(request) -> dict:
+    """{feature: {"a_day": n, "left": n, "resets": "..."}}: the free tries a day this person's plan gives (tiers.DAILY_TRIES)."""
+    if getattr(request.state, "is_admin", False) and getattr(request.state, "preview", None) is None:
+        return {}
+    out = {}
+    for feature, n in tiers.tries_of(getattr(request.state, "tier", None)).items():
+        try:
+            left = ai_quota.left(request.state.user_id, feature, n)
+        except Exception:
+            left = n
+        out[feature] = {"a_day": n, "left": left, "resets": ai_quota.RESETS}
+    return out
 
 
 def _plan_features(request) -> frozenset:
@@ -2581,6 +2627,7 @@ from datetime import date as Date
 from pydantic import BaseModel, Field, field_validator
 
 from agent import run_agent, explain_single_stock, LLMUnavailable, set_stream_sink, clear_stream_sink
+import agent
 import ipo_data
 import news_feed
 import peers
@@ -2681,6 +2728,7 @@ class RecommendRequest(BaseModel):
     portfolio_tickers: List[str] = Field(default_factory=list, max_length=30)
     chat_history: List[ChatMessage] = Field(default_factory=list, max_length=20)
     reply_to: str = Field(default="", max_length=300)
+    simple: bool = False          # the AI Stock Finder: short answer cards instead of a long text (agent.run_agent)
 
     @field_validator("portfolio_tickers")
     @classmethod
@@ -2701,6 +2749,7 @@ class PortfolioRequest(BaseModel):
 class ExplainRequest(BaseModel):
     ticker: str = Field(pattern=r"^[A-Za-z0-9.\-^=]{1,10}$")
     query: str = Field(default="", max_length=500)
+    simple: bool = False          # the AI Stock Finder: one short answer card instead of a long text
 
 
 class HoldingIn(BaseModel):
@@ -3498,7 +3547,7 @@ def admin_new_listings(admin_id: int = Depends(require_admin)):
 def admin_new_listing_check(ticker: str, admin_id: int = Depends(require_admin_action)):
     def work():
         out = stock_requests.admin_check_listing(admin_id, ticker)
-        return {"status": "success", **out, "message": f"Checking {out['ticker']}. It shows in the list above in about half a minute."}
+        return {"status": "success", **out, "message": f"Checking {out['ticker']}. It shows under Requested stocks in about half a minute."}
     return _requests_call(work)
 
 
@@ -4016,8 +4065,9 @@ def recommend_payload(body: RecommendRequest) -> dict:
         portfolio_tickers=body.portfolio_tickers,
         chat_history=[m.model_dump() for m in body.chat_history],
         reply_to=body.reply_to.strip(),
+        simple=body.simple and not body.chat_history and not body.reply_to.strip(),
     )
-    return {
+    out = {
         "status": "success",
         "query": body.query,
         "intent": result.get("intent"),
@@ -4026,6 +4076,9 @@ def recommend_payload(body: RecommendRequest) -> dict:
         "top_stocks": result["top_stocks"],
         "all_stocks": result["all_stocks"]
     }
+    if "cards" in result:
+        out.update(cards=result["cards"], note=result.get("note") or "")
+    return out
 
 
 @app.post("/agent/recommend")
@@ -4081,6 +4134,13 @@ def agent_explain_stock(request: Request, body: ExplainRequest):
     limited = check_rate_limit(request)
     if limited:
         return limited
+    if body.simple:                                            # the finder's "explain another stock": one short card
+        def card():
+            built = agent.finder_cards(body.query or body.ticker, [body.ticker.upper()])
+            if not built["cards"]:
+                return agent_error(404, f"{body.ticker.upper()} isn't on Aymetrix.")
+            return {"status": "success", "ticker": body.ticker.upper(), "card": built["cards"][0], "explanation": ""}
+        return run_ai(card)
     return run_ai(lambda: {"status": "success", "ticker": body.ticker,
                            "explanation": explain_single_stock(body.ticker, body.query)})
 

@@ -55,6 +55,12 @@ TIERS = {
     5: Tier(5, "Deluxe",          39.99, ("commodities", "personal_finance")),
     6: Tier(6, "Premier",         49.99, ("pre_ipo", "insider_dealings", "filings")),
 }
+# A few free tries a day of a feature a plan doesn't include: {feature: {plan level: tries a day}}. The routes they cover are
+# TRY_ROUTES (Basic's tries are the AI Stock Finder's "Ask AI" questions; its manual filter search, /api/screener, stays Pro).
+# The server counts them per account and day (ai_quota.py); the plan cards and the profile say so (TRY_POINTS).
+DAILY_TRIES = {"ai_stock_finder": {2: 3}}
+TRY_ROUTES = [("POST", re.compile(r"/agent/(recommend|explain-stock)"), "ai_stock_finder")]
+TRY_POINTS = {"ai_stock_finder": "AI stock finder: {n} questions a day"}
 EXISTING_ACCOUNTS_TIER = 2     # accounts that existed before Free accounts did were all on Basic, so a database update keeps them there
 
 ADMIN_FEATURES = frozenset(FEATURES)
@@ -87,6 +93,34 @@ def resolve(level):
 def features_for(level) -> frozenset:
     """Every feature the plan of an account on `level` includes (its own and those of the plans below)."""
     return _features_up_to(resolve(level).level)
+
+
+def daily_tries(level, feature):
+    """How many free tries a day an account on `level` gets of a feature its plan doesn't include, or None."""
+    tier = resolve(level)
+    if feature in _features_up_to(tier.level):
+        return None
+    return DAILY_TRIES.get(feature, {}).get(tier.level)
+
+
+def try_for(level, method, path):
+    """(feature, tries a day) when this request is one an account on `level` may make as a free try, else None."""
+    method, path = method.upper(), (path.rstrip("/") or "/")
+    for rule_method, pattern, feature in TRY_ROUTES:
+        if rule_method == method and pattern.fullmatch(path):
+            n = daily_tries(level, feature)
+            return (feature, n) if n else None
+    return None
+
+
+def tries_of(level) -> dict:
+    """{feature: tries a day} for an account on `level` (what the page needs to know)."""
+    return {f: n for f in DAILY_TRIES if (n := daily_tries(level, f))}
+
+
+def try_points(level) -> list:
+    """The plan-card lines for the free tries a plan gives, e.g. "AI stock finder: 3 questions a day"."""
+    return [TRY_POINTS.get(f, FEATURES[f] + ": {n} a day").format(n=n) for f, by in DAILY_TRIES.items() for lv, n in by.items() if lv == level]
 
 
 def visitor_plan() -> Tier:
@@ -174,7 +208,8 @@ PLAN_POINTS = {
 def plan_cards() -> list:
     """Every plan, cheapest first, as the start page shows it: name, price, the plan it builds on and short points."""
     return [{"name": p["name"], "price": p["price"], "includes": p["includes"],
-             "points": [pt for f in p["adds"] for pt in PLAN_POINTS.get(f["key"], (f["label"],))]} for p in catalog()]
+             "points": [pt for f in p["adds"] for pt in PLAN_POINTS.get(f["key"], (f["label"],))] + try_points(p["level"])}
+            for p in catalog()]
 
 
 def feature_info(feature) -> dict:
@@ -191,7 +226,8 @@ def catalog() -> list:
     out, below = [], None
     for level, tier in sorted(TIERS.items()):
         out.append({"level": level, "name": tier.name, "price": tier.price, "account": tier.account,
-                    "includes": below.name if below else None, "adds": [feature_info(f) for f in tier.adds]})
+                    "includes": below.name if below else None, "adds": [feature_info(f) for f in tier.adds],
+                    "tries": try_points(level)})
         below = tier
     return out
 

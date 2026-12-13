@@ -134,8 +134,13 @@ code{font-family:var(--mono);background:var(--bg3);border:1px solid var(--b1);bo
 .btn.small{font-size:11px;padding:6px 10px;min-height:32px}
 .btn.gold{color:var(--yellow);border-color:var(--yellow)}.btn.gold:hover:not(:disabled){color:var(--yellow);border-color:var(--yellow);text-decoration:underline}
 /* Requested stocks */
-.rq-cols{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;align-items:start}
-.rq-cols>.panel{margin:0;min-width:0}
+.rqsw{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 14px;padding:5px;border:1px solid var(--b1);border-radius:12px;background:rgba(255,255,255,.02);width:max-content;max-width:100%}
+.rqsw button{border:0;background:none;color:var(--t3);font:700 13px var(--sans,inherit);padding:9px 16px;border-radius:9px;cursor:pointer;display:flex;gap:8px;align-items:center}
+.rqsw button.on{background:var(--blue);color:#fff}
+.rqsw .cnt{font-size:11px;padding:1px 7px;border-radius:10px;background:rgba(255,255,255,.12)}
+.rqsw .cnt:empty{display:none}
+.rqsw button:not(.on) .cnt.hot{background:var(--yellow);color:#111}
+.rqpart[hidden]{display:none !important}
 .rq-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"s side" "c c";gap:8px 12px;align-items:start;padding:12px 14px}
 .rq-row .rq-s{grid-area:s}.rq-row .rq-c{grid-area:c}
 .rq-side{grid-area:side;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
@@ -167,8 +172,8 @@ code{font-family:var(--mono);background:var(--bg3);border:1px solid var(--b1);bo
   .rq-row{grid-template-columns:1fr;grid-template-areas:"s" "side" "c"}
   .rq-side{align-items:flex-start}
   .rq-act{justify-content:flex-start}
-  .rq-two{grid-template-columns:1fr}
-  .rq-cols{grid-template-columns:1fr}
+  .rqsw{width:auto}
+  .rqsw button{padding:8px 11px}
 }
 /* Ticket status: just coloured text */
 
@@ -376,34 +381,41 @@ h1,h2,h3,th,.head,.thead,.pv-sub,.tile .l{font-weight:700!important;}
   </section>
 
   <section class="view" id="view-stocks" aria-label="Stock requests">
-    <h1>Requested stocks</h1>
-    <p class="lead">Stocks people searched for or requested that aren't on Aymetrix yet. Each one is checked as soon as someone asks (about half a minute). Add the ones that passed: they go live straight away and everyone who asked gets a bell notification. Every administrator also gets a bell the moment someone asks. You see how many people asked, never who.</p>
-    <div class="rq-cols">
-    <section class="panel">
+    <h1>Stock requests</h1>
+    <p class="lead">Stocks people asked for and recent IPOs that aren't on Aymetrix yet. Check them, then add the ones that passed: they go live straight away and everyone who asked gets a bell notification.</p>
+    <!-- one part at a time, so the page needs no long scrolling -->
+    <div class="rqsw" id="rq-switch" role="tablist" aria-label="Stock requests">
+      <button type="button" role="tab" data-sw="req" class="on" aria-selected="true">Requested stocks <span class="cnt" id="sw-req"></span></button>
+      <button type="button" role="tab" data-sw="nl" aria-selected="false">New listings <span class="cnt" id="sw-nl"></span></button>
+      <button type="button" role="tab" data-sw="act" aria-selected="false">Recent activity</button>
+      <button type="button" role="tab" data-sw="rules" aria-selected="false">How the checks work</button>
+    </div>
+    <section class="panel rqpart" data-part="req">
       <div class="bar">
-        <h2 style="margin:0;font-size:15px">Requested stocks</h2>
+        <div class="tabs" id="rq-tabs" role="tablist"></div>
         <span class="spacer"></span>
         <input class="search" id="rq-search" type="search" placeholder="Search ticker or name…" autocomplete="off" aria-label="Search requested stocks"/>
         <button class="refresh" id="rq-del-failed" type="button">🗑 Delete all failed</button>
         <button class="refresh" id="rq-refresh" type="button" title="Refresh">↻</button>
       </div>
-      <div class="bar"><div class="tabs" id="rq-tabs" role="tablist"></div></div>
       <div id="rq-list" aria-live="polite"><div class="empty">Loading…</div></div>
       <div class="rq-pg" id="rq-pg"></div>
     </section>
-    <section class="panel">
-      <div class="bar"><h2 style="margin:0;font-size:15px">New listings · last 2 months</h2><span class="spacer"></span>
+    <section class="panel rqpart" data-part="nl" hidden>
+      <div class="bar" style="flex-wrap:nowrap;align-items:flex-start"><span class="sub" style="margin:0;flex:1 1 0;min-width:0">Companies that started trading on a US exchange in the last 2 months and aren't on Aymetrix (from the IPO calendar; SPACs, shell companies and units left out). <b>Check</b> runs the checks; a stock that passes moves to <b>Requested stocks</b>, where you add it. Nothing is added by itself.</span>
         <button class="refresh" id="nl-refresh" type="button" title="Refresh">↻</button></div>
-      <p class="sub" style="padding:8px 14px 0;margin:0">From the IPO calendar, not on Aymetrix yet. SPACs, shell companies and units are left out. <b>Check</b> runs the new-listing checks; it then shows on the left, where you add it. Nothing is added by itself.</p>
       <div id="nl-list" aria-live="polite"><div class="empty">Loading…</div></div>
       <div class="rq-pg" id="nl-pg"></div>
     </section>
-    </div>
-    <div class="rq-two">
-      <div class="card"><div class="rq-cardhead"><h2>Recent activity</h2><button class="btn small plain" id="rq-clear" type="button">Clear all</button></div><div id="rq-events"><div class="empty">Loading…</div></div></div>
-      <div class="card"><h2>The checks</h2><div id="rq-rules"></div></div>
-    </div>
-    <p class="note">A stock is checked again by itself at most once a week, however many people ask; <b>Check again</b> re-runs the checks now. Each person can start 10 new stocks a day. <b>Delete</b> removes a failed stock from the list completely; if someone asks for it again, it starts fresh. <b>Add</b> loads prices, company details, fundamentals, technical indicators, earnings dates, yearly results and news; its first forecast comes with the Monday prediction run. A <b>new listing</b> (trading for less than 2 years) gets lighter checks: it can't have 2 years of prices or results yet, so those aren't required, but it must be trading now and must not be a SPAC.</p>
+    <section class="card rqpart" data-part="act" hidden>
+      <div class="rq-cardhead"><h2>Recent activity</h2><button class="btn small plain" id="rq-clear" type="button">Clear all</button></div>
+      <div id="rq-events"><div class="empty">Loading…</div></div>
+    </section>
+    <section class="card rqpart" data-part="rules" hidden>
+      <h2>Must pass to be added</h2><div id="rq-rules"></div>
+      <h2 style="margin-top:16px">Shown, but don't stop a stock</h2><div id="rq-info"></div>
+      <p class="note" style="margin-top:14px">An unknown company value (?) doesn't stop a stock either. A stock is checked again by itself at most once a week, however many people ask; <b>Check again</b> re-runs the checks now. Each person can start 10 new stocks a day. <b>Delete</b> removes a failed stock from the list completely; if someone asks for it again, it starts fresh. <b>Add</b> loads prices, company details, fundamentals, technical indicators, earnings dates, yearly results and news; its first forecast comes with the nightly prediction run once it has about 200 days of prices.</p>
+    </section>
   </section>
 
   <section class="view" id="view-activity" aria-label="Activity">
@@ -837,7 +849,9 @@ function rqChips(r){
   if(r.status === 'checking') return '<span class="sub">Checking on Yahoo… usually under 30 seconds</span>';
   if(r.status === 'adding') return '<span class="sub">Loading prices, company data, indicators and news…</span>';
   if(r.status === 'added') return `<span class="sub">${r.notified} ${r.notified === 1 ? 'person' : 'people'} notified${r.added_at ? ' · added ' + escapeHtml(day(r.added_at)) : ''}</span>`;
-  const chips = (r.checks || []).map(c => `<span class="rq-chip${c.ok === false ? ' x' : c.ok === null ? ' q' : ''}" title="${escapeHtml(c.label)}">${c.ok === false ? '✗' : c.ok === null ? '?' : '✓'} ${escapeHtml(c.value)}</span>`).join('');
+  // ✓ passed · ✗ failed a must-pass check · ? couldn't be found · • shown only (doesn't stop the stock)
+  const mark = c => c.ok === null ? '?' : c.ok === false ? (c.info ? '•' : '✗') : '✓';
+  const chips = (r.checks || []).map(c => `<span class="rq-chip${c.ok === false && !c.info ? ' x' : c.ok === null ? ' q' : ''}" title="${escapeHtml(c.label)}${c.info ? ' (shown only)' : ''}">${mark(c)} ${escapeHtml(c.value)}</span>`).join('');
   return `<div class="rq-chips">${chips || '<span class="sub">No results yet</span>'}</div>${r.note ? `<div class="sub" style="margin-top:6px">${escapeHtml(r.note)}</div>` : ''}`;
 }
 function rqActions(r){
@@ -863,8 +877,22 @@ function rqRow(r){
   </div>`;
 }
 const RQ_EVENT = { listing: 'new listing', searched: 'searched', requested: 'requested', checked: 'checked', recheck: 'checking again', added: 'added', add_failed: "couldn't be added", declined: 'marked Not adding', deleted: 'deleted', deleted_failed: 'Deleted' };
+// one part of the page at a time: Requested stocks, New listings, Recent activity, How the checks work
+let rqPart = 'req';
+function rqShow(part){
+  rqPart = part;
+  document.querySelectorAll('#view-stocks .rqpart').forEach(el => { el.hidden = el.dataset.part !== part; });
+  document.querySelectorAll('#rq-switch button').forEach(b => { const on = b.dataset.sw === part; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+}
+function rqCounts(){
+  const ready = (rq.counts && rq.counts.ready) || 0, waiting = nl.rows.filter(r => !r.status || ['failed', 'unchecked', 'declined'].includes(r.status)).length;
+  const a = document.getElementById('sw-req'), b = document.getElementById('sw-nl');
+  if(a){ a.textContent = ready ? ready + ' ready' : ''; a.classList.toggle('hot', !!ready); }
+  if(b){ b.textContent = nl.rows.length ? String(nl.rows.length) : ''; b.classList.toggle('hot', !!waiting); }
+}
 function renderStockRequests(){
   const c = rq.counts;
+  rqCounts();
   document.getElementById('rq-tabs').innerHTML = RQ_TABS.map(([key, name]) =>
     `<button class="tab${rq.tab === key ? ' on' : ''}" type="button" role="tab" data-rqtab="${key}" aria-selected="${rq.tab === key}">${name}<span class="n${key === 'ready' && c.ready ? ' alert' : ''}">${c[key] || 0}</span></button>`).join('');
   const all = rqVisible();
@@ -877,12 +905,17 @@ function renderStockRequests(){
     `<div class="mini rq-ev"><span class="e">${e.ticker ? `<span class="rq-t">${escapeHtml(e.ticker)}</span> ` : ''}${escapeHtml(RQ_EVENT[e.kind] || e.kind)}${e.detail ? (e.ticker ? ' · ' : ' ') + escapeHtml(e.detail) : ''}</span><span class="t" title="${escapeHtml(exact(e.at))}">${escapeHtml(ago(e.at) || '')}</span><button class="rq-x" type="button" data-ev="${e.id}" title="Remove this line" aria-label="Remove this line">✕</button></div>`).join('')
     : '<div class="empty">Nothing yet.</div>';
   const u = rq.rules;
-  if(u) document.getElementById('rq-rules').innerHTML = [
-    ['Exchange', 'NYSE, NASDAQ or NYSE American'], ['Price', `$${u.min_price} or more`], ['Company value', `$${u.min_market_cap / 1e6} million or more`],
-    ['Trading', `${Number(u.min_volume).toLocaleString('en-US')}+ shares a day`], ['Price history', `${u.min_history_years}+ years of daily prices, still trading`],
-    ['News', `${u.min_news}+ headlines in ${u.news_days} days`], ['Results', `${u.min_result_years}+ years of financial results`],
-    ['Prediction', `${u.model_rows}+ clean daily prices for the model`],
-    ['New listings', 'Trading under 2 years: on a US exchange, trading now, not a SPAC or shell company. Price history, results and the forecast come later; an unknown (?) company value or news doesn\'t stop it']].map(([k, v]) => `<div class="rq-rule"><span>${k}</span><span>${escapeHtml(v)}</span></div>`).join('');
+  const ruleRows = list => list.map(([k, v]) => `<div class="rq-rule"><span>${k}</span><span>${escapeHtml(v)}</span></div>`).join('');
+  if(u){
+    document.getElementById('rq-rules').innerHTML = ruleRows([
+      ['Exchange', 'NYSE, NASDAQ or NYSE American'], ['Price', `$${u.min_price} or more`],
+      ['Company value', `$${u.min_market_cap / 1e6} million or more (unknown is fine)`], ['Trading now', 'A price in the last 7 days'],
+      ['Price data', 'Prices look right (no mixed-up or zero prices)'], ['Company type', 'A real company: not a SPAC, shell company, warrant or unit']]);
+    document.getElementById('rq-info').innerHTML = ruleRows([
+      ['Daily trading', `Usually ${Number(u.min_volume).toLocaleString('en-US')}+ shares a day`], ['Price history', `${u.min_history_years}+ years of daily prices`],
+      ['Results', `${u.min_result_years}+ years of financial results`], ['News', `${u.min_news}+ headlines in ${u.news_days} days`],
+      ['Forecast', `Starts once there are ${u.model_rows} days of prices`]]);
+  }
   const vn = document.getElementById('vn-stocks'); vn.textContent = c.waiting || 0; vn.className = 'vn' + (c.waiting ? ' show' : '');   // the same number as the Admin button
 }
 async function loadStockRequests(quiet){
@@ -923,7 +956,7 @@ async function loadNewListings(){
   try {
     const d = await call('/api/admin/new-listings');
     nl.rows = d.listings || []; nl.warnings = d.warnings || [];
-    renderNewListings();
+    renderNewListings(); rqCounts();
   } catch(e){ el.innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; document.getElementById('nl-pg').innerHTML = ''; }
 }
 async function checkNewListing(ticker){
@@ -1067,6 +1100,7 @@ document.getElementById('rq-tabs').addEventListener('click', e => { const t = e.
 document.getElementById('rq-search').addEventListener('input', e => { rq.query = e.target.value; rq.page = 0; renderStockRequests(); });
 document.getElementById('rq-refresh').addEventListener('click', () => loadStockRequests(false));
 document.getElementById('nl-refresh').addEventListener('click', loadNewListings);
+document.getElementById('rq-switch').addEventListener('click', e => { const b = e.target.closest('button[data-sw]'); if(b) rqShow(b.dataset.sw); });
 document.getElementById('view-stocks').addEventListener('click', e => {      // Previous / Next under either list
   const b = e.target.closest('button[data-pg]'); if(!b || b.disabled) return;
   if(b.dataset.pg === 'rq'){ rq.page = Number(b.dataset.to) || 0; renderStockRequests(); }

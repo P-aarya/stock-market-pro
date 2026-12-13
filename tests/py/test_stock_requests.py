@@ -185,7 +185,7 @@ class Base(unittest.TestCase):
 class TheChecks(Base):
     def test_a_good_stock_passes_every_check(self):
         checks = sr.run_checks({"ticker": "LCID", "exchange": "NASDAQ"})
-        self.assertEqual([c["key"] for c in checks], ["exchange", "price", "market_cap", "volume", "history", "news", "results", "prediction"])
+        self.assertEqual([c["key"] for c in checks], ["exchange", "price", "market_cap", "volume", "trading", "history", "news", "results", "data", "prediction", "type"])
         self.assertTrue(all(c["ok"] is True for c in checks), checks)
         self.assertEqual(sr.verdict(checks), "ready")
         values = {c["key"]: c["value"] for c in checks}
@@ -203,9 +203,11 @@ class TheChecks(Base):
 
     def test_a_stock_that_stopped_trading_fails(self):
         self.src.add("GONE", "Gone Corp.", hist=history(end=TODAY - timedelta(days=30)))
-        gone = {c["key"]: c for c in sr.run_checks({"ticker": "GONE", "exchange": "NASDAQ"})}
-        self.assertFalse(gone["history"]["ok"]); self.assertFalse(gone["prediction"]["ok"])
-        self.assertIn("last", gone["history"]["value"])
+        checks = sr.run_checks({"ticker": "GONE", "exchange": "NASDAQ"})
+        gone = {c["key"]: c for c in checks}
+        self.assertFalse(gone["trading"]["ok"])
+        self.assertIn("Last traded", gone["trading"]["value"])
+        self.assertEqual(sr.verdict(checks), "failed")
 
     def test_a_new_listing_gets_the_lighter_checks(self):
         self.src.add("ANT", "Anthropic PBC", hist=history(days=16), years=0)          # listed 16 trading days ago, no results yet
@@ -238,9 +240,31 @@ class TheChecks(Base):
             c = {x["key"]: x for x in sr.run_checks({"ticker": "NEWC", "exchange": "NYSE", "name": "New Co Inc."})}
         self.assertEqual((c["market_cap"]["ok"], c["market_cap"]["value"]), (True, "$2.4B"))
 
-    def test_an_old_stock_with_an_unknown_still_waits(self):
+    def test_an_unknown_company_value_does_not_stop_any_stock(self):
         self.src.add("OLDC", "Old Co Inc.", cap=None)
-        self.assertEqual(sr.verdict(sr.run_checks({"ticker": "OLDC", "exchange": "NYSE"})), "unchecked")
+        checks = sr.run_checks({"ticker": "OLDC", "exchange": "NYSE"})
+        self.assertIsNone({c["key"]: c for c in checks}["market_cap"]["ok"])
+        self.assertEqual(sr.verdict(checks), "ready")
+        self.assertTrue(sr.some_unknown(checks))
+
+    def test_the_lighter_checks_only_show_trading_history_results_news_and_forecast(self):
+        self.src.add("THIN", "Thin Trading Corp.", hist=history(years=1.5, volume=20_000), news=0, years=1, cap=150e6)
+        checks = sr.run_checks({"ticker": "THIN", "exchange": "NYSE", "name": "Thin Trading Corp."})
+        c = {x["key"]: x for x in checks}
+        self.assertFalse(c["volume"]["ok"]); self.assertFalse(c["news"]["ok"])           # shown as below the old bar...
+        self.assertTrue(all(c[k].get("info") for k in ("volume", "history", "news", "results", "prediction")))
+        self.assertTrue(c["market_cap"]["ok"])                                           # $150M is over the new $100M
+        self.assertEqual(sr.verdict(checks), "ready")                                    # ...but don't stop it
+
+    def test_what_still_stops_a_stock(self):
+        self.src.add("TINY", "Tiny Corp.", cap=80e6)
+        self.src.add("PENY", "Penny Corp.", price=0.5, hist=history(price=0.5))
+        self.src.add("SHEL", "Plain Holdings", hist=history(days=40))
+        self.assertEqual(sr.verdict(sr.run_checks({"ticker": "TINY", "exchange": "NYSE"})), "failed")          # under $100M
+        self.assertEqual(sr.verdict(sr.run_checks({"ticker": "PENY", "exchange": "NYSE"})), "failed")          # under $1
+        self.assertEqual(sr.verdict(sr.run_checks({"ticker": "LCID", "exchange": "OTC"})), "failed")           # not a US exchange
+        self.assertEqual(sr.verdict(sr.run_checks({"ticker": "SHEL", "exchange": "NYSE", "name": "Plain Holdings",
+                                                   "industry": "Shell Companies"})), "failed")                # a shell company
 
     def test_shell_companies_and_spac_names_fail(self):
         self.src.add("RACV", "Research Alliance Corporation V", hist=history(days=10))
@@ -255,6 +279,13 @@ class TheChecks(Base):
             self.assertFalse(sr.is_share(t, "Something Inc."), t)
         self.assertTrue(sr.is_share("GOOGL", "Alphabet Inc.")); self.assertTrue(sr.is_share("ANT", "Anthropic, PBC"))
 
+    def test_a_warrant_fails_the_company_type_check(self):
+        self.src.add("QSPC-WT", "Quantum Space, Inc. WT")
+        checks = sr.run_checks({"ticker": "QSPC-WT", "exchange": "NYSE", "name": "Quantum Space, Inc. WT"})
+        c = {x["key"]: x for x in checks}
+        self.assertFalse(c["type"]["ok"]); self.assertIn("Warrant", c["type"]["value"])
+        self.assertEqual(sr.verdict(checks), "failed")
+
     def test_a_new_spac_fails(self):
         self.src.add("BLNK", "Blank Acquisition Corp", hist=history(days=20))
         c = {x["key"]: x for x in sr.run_checks({"ticker": "BLNK", "exchange": "NASDAQ", "name": "Blank Acquisition Corp"})}
@@ -262,12 +293,15 @@ class TheChecks(Base):
 
     def test_a_new_listing_that_stopped_trading_fails(self):
         self.src.add("STOP", "Stopped Inc.", hist=history(days=20, end=TODAY - timedelta(days=20)))
-        c = {x["key"]: x for x in sr.run_checks({"ticker": "STOP", "exchange": "NASDAQ", "name": "Stopped Inc."})}
-        self.assertFalse(c["history"]["ok"])
+        checks = sr.run_checks({"ticker": "STOP", "exchange": "NASDAQ", "name": "Stopped Inc."})
+        self.assertFalse({x["key"]: x for x in checks}["trading"]["ok"])
+        self.assertEqual(sr.verdict(checks), "failed")
 
     def test_wrong_looking_price_data_fails_the_prediction_check(self):
         self.src.add("ODDD", "Odd Data Inc.", price=3.0)                                       # history says 20, today says 3
-        self.assertFalse({c["key"]: c for c in sr.run_checks({"ticker": "ODDD", "exchange": "NASDAQ"})}["prediction"]["ok"])
+        checks = sr.run_checks({"ticker": "ODDD", "exchange": "NASDAQ"})
+        self.assertFalse({c["key"]: c for c in checks}["data"]["ok"])
+        self.assertEqual(sr.verdict(checks), "failed")
 
     def test_when_yahoo_cant_be_asked_the_stock_is_not_failed_but_unchecked(self):
         self.src.add("SLOW", "Slow Inc.", hist=RuntimeError("timeout"))
@@ -304,7 +338,7 @@ class Searching(Base):
         row = self.store.get("LCID")
         self.assertEqual(row["status"], "ready")                                               # the check ran straight away
         self.assertEqual(row["sector"], "Automotive")
-        self.assertEqual(len(json.loads(row["checks"])), 8)
+        self.assertEqual(len(json.loads(row["checks"])), 11)
         self.assertEqual(self.store.interest("LCID", 7)["how"], "search")
         self.assertEqual([e[1] for e in self.store.log], ["searched", "checked"])
 

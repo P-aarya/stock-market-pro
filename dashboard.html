@@ -449,6 +449,34 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
 .ai-result-text li,#explain-result-text li,.bm-bubble li{margin:2px 0;}
 .ai-result-text strong,#explain-result-text strong,.bm-bubble strong{color:var(--t1);font-weight:700;}
 .ai-meta{display:flex;gap:12px;margin-top:10px;flex-wrap:wrap;}
+/* the AI Stock Finder's short answer cards (finder_cards.py) */
+.ai-tries{font-size:12px;color:var(--t3);margin:-4px 0 12px;}
+.ai-tries b{color:var(--t1);}
+.ai-tries-up{background:none;border:1px solid var(--blue);color:var(--blue);border-radius:6px;padding:2px 8px;font:700 11px var(--sans);cursor:pointer;margin-left:6px;}
+.fc-limit{border:1px solid var(--b2);border-radius:10px;padding:12px 14px;color:var(--t1);font-size:13px;line-height:1.6;}
+.fc-list{display:flex;flex-direction:column;gap:12px;margin-top:10px;}
+.fc{border:1px solid var(--b2);border-radius:12px;padding:14px 16px;background:var(--bg2);}
+.fc-top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px;}
+.fc-tk{background:none;border:0;padding:0;cursor:pointer;font:800 17px var(--mono);color:var(--cyan);}
+.fc-nm{font-size:13px;color:var(--t2);flex:1;min-width:180px;}
+.fc-px{font:800 16px var(--mono);color:var(--t1);white-space:nowrap;}
+.fc-px span{font-size:12px;font-weight:700;}
+.fc-short{font-size:14px;line-height:1.55;color:var(--t1);margin-bottom:12px;}
+.fc-boxes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:4px;}
+.fc-box{position:relative;border:1px solid var(--b1);border-radius:10px;padding:9px 11px;background:var(--bg3);}
+.fc-bl{display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--t3);}
+.fc-q{width:16px;height:16px;border-radius:50%;border:1px solid var(--b3);background:none;color:var(--t3);font:700 10px var(--sans);cursor:pointer;padding:0;line-height:14px;}
+.fc-q:hover{color:var(--blue);border-color:var(--blue);}
+.fc-bv{font:800 14px var(--sans);color:var(--t1);margin-top:4px;}
+.fc-bs{font-size:11.5px;color:var(--t2);margin-top:2px;line-height:1.35;}
+.fc-tip{position:absolute;z-index:5;left:8px;right:8px;top:calc(100% + 6px);background:var(--bg4);border:1px solid var(--b3);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--t1);line-height:1.45;box-shadow:0 8px 20px rgba(0,0,0,.45);}
+.fc-sec{font-size:10px;font-weight:800;letter-spacing:1.1px;text-transform:uppercase;color:var(--blue);margin:12px 0 4px;}
+.fc-ul{margin:0;padding-left:18px;font-size:13px;line-height:1.6;color:var(--t2);}
+.fc-model{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;padding:9px 12px;border-radius:10px;background:var(--bg3);border:1px solid var(--b1);font-size:13px;color:var(--t2);}
+.fc-sig{font-weight:800;font-size:11px;border:1px solid;border-radius:6px;padding:2px 8px;}
+.fc-open{margin-left:auto;background:none;border:0;color:var(--blue);font:700 12px var(--sans);cursor:pointer;}
+.fc-nfa{font-size:11px;color:var(--t3);margin-top:2px;}
+@media (max-width:760px){.fc-boxes{grid-template-columns:repeat(2,minmax(0,1fr));}}
 .ai-meta-item{font-size:11px;font-weight:600;color:var(--t3);background:var(--bg2);border-radius:5px;padding:4px 10px;}
 .ai-stocks-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-top:12px;}
 .ai-stock-card{background:var(--bg2);border:1px solid var(--b1);border-radius:9px;padding:12px;cursor:pointer;transition:all 0.15s;}
@@ -947,7 +975,7 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
     <div class="ai-header">
       <div>
         <div class="ai-title">AI Stock Finder</div>
-        <div class="ai-sub">Find the right stocks for you: describe what you want, or use the filters below.</div>
+        <div class="ai-sub">Ask about any stock, or describe the stocks you want, in your own words.</div>
       </div>
     </div>
     <div class="ai-input-row">
@@ -964,22 +992,24 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
       <span style="font-size:11px;font-weight:600;color:var(--blue);cursor:pointer;" onclick="quickQ('technology stocks with strong revenue growth')">Tech growth stocks</span>
       <span style="font-size:11px;font-weight:600;color:var(--blue);cursor:pointer;" onclick="quickQ('energy stocks with low debt and strong cash flow')">Energy, strong cash flow</span>
     </div>
-    <div class="ai-loading" id="ai-loading"><div class="spin"></div>AI is analysing stocks — this takes about 10 seconds...</div>
+    <div class="ai-tries" id="ai-tries" style="display:none"></div>
+    <div class="ai-loading" id="ai-loading"><div class="spin"></div>AI is looking at the stocks. This takes about 10 seconds...</div>
     <div class="ai-result" id="ai-result">
       <button class="ai-close" title="Clear the results" onclick="clearAIFinder()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
-      <div class="ai-result-title">AI Recommendation</div>
+      <div class="ai-result-title">AI Answer</div>
       <div class="ai-result-text" id="ai-result-text"></div>
+      <div id="ai-cards" class="fc-list"></div>
       <div class="ai-meta" id="ai-meta"></div>
       <div id="ai-stocks-grid" class="ai-stocks-grid"></div>
       <div id="ai-explorer" style="display:none;margin-top:18px;border-top:1px solid var(--b2);padding-top:16px;">
-        <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;color:var(--t3);margin-bottom:10px;">Explore All Matched Stocks — Select Any for Full AI Explanation</div>
+        <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;color:var(--t3);margin-bottom:10px;">Explain another stock it found</div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <select id="ai-stock-select" style="flex:1;min-width:220px;background:var(--bg3);border:1px solid var(--b2);border-radius:9px;padding:10px 14px;color:var(--t1);font-size:13px;font-weight:600;outline:none;cursor:pointer;font-family:var(--sans);"><option value="">Select a company...</option></select>
-          <button class="ai-btn" onclick="explainSelectedStock()" style="padding:10px 20px;">Get AI Explanation</button>
+          <button class="ai-btn" onclick="explainSelectedStock()" style="padding:10px 20px;">Explain it</button>
         </div>
         <div class="ai-loading" id="explain-loading" style="margin-top:10px;"><div class="spin"></div>AI is analysing this stock...</div>
-        <div id="explain-result" style="display:none;margin-top:12px;background:var(--bg2);border:1px solid var(--b2);border-radius:10px;padding:16px 18px;">
-          <div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;color:var(--cyan);margin-bottom:10px;">Stock Explanation</div>
+        <div id="explain-result" style="display:none;margin-top:12px;">
+
           <div id="explain-result-text" style="font-size:13px;font-weight:500;color:var(--t2);line-height:1.7;"></div>
         </div>
       </div>
@@ -2098,7 +2128,8 @@ const PLAN=(()=>{
   const g=n=>document.querySelector('meta[name="'+n+'"]')?.content||'';
   const feats=document.querySelector('meta[name="smp-features"]');
   let locks={};try{locks=JSON.parse(g('smp-locks')||'{}');}catch(e){}
-  return{name:g('smp-plan'),features:feats?new Set(feats.content.split(',').filter(Boolean)):null,locks};
+  let tries={};try{tries=JSON.parse(g('smp-tries')||'{}');}catch(e){}
+  return{name:g('smp-plan'),features:feats?new Set(feats.content.split(',').filter(Boolean)):null,locks,tries};
 })();
 const can=f=>!f||!PLAN.features||PLAN.features.has(f);
 const LOCK_ICON='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
@@ -2120,7 +2151,9 @@ function lockElement(el,f){
 }
 function applyPlan(){
   document.querySelectorAll('[data-feature-hide]').forEach(el=>{if(!can(el.dataset.featureHide))el.style.setProperty('display','none','important');});
-  document.querySelectorAll('[data-feature]').forEach(el=>{if(!can(el.dataset.feature))lockElement(el,el.dataset.feature);});
+  // a feature with free tries a day (Basic: 3 AI Stock Finder questions) stays open; the server counts the tries
+  document.querySelectorAll('[data-feature]').forEach(el=>{if(!can(el.dataset.feature)&&!PLAN.tries[el.dataset.feature])lockElement(el,el.dataset.feature);});
+  if(typeof aiTriesShow === "function") aiTriesShow();   // the "N free questions left today" line
 }
 let upFocus=null;
 function showUpgrade(f){
@@ -5961,7 +5994,7 @@ async function loadPrediction(){
     const w=nl?Math.max(1,Math.ceil((200-tradingDaysSince(nl))/5)):0;
     document.getElementById('pred-wrap').innerHTML='<div class="empty">'+(nl
       ?escapeHtml(curTick)+' is a new listing. Its first forecast needs about 200 trading days of prices, so it comes in about '+(w>8?Math.round(w/4.3)+' months':w+' week'+(w===1?'':'s'))+'.'
-      :'No prediction available for '+escapeHtml(curTick)+' yet. A newly added stock gets its first forecast with the weekly update on Monday.')+'</div>';
+      :'No prediction available for '+escapeHtml(curTick)+' yet. Forecasts are updated every night after the US market closes; a newly added stock gets its first one in the next night\'s update.')+'</div>';
     return;
   }
 
@@ -7005,7 +7038,7 @@ async function loadTop5(){
   const tb = document.getElementById('tb-top5'); if(!tb) return;
   const d = await api('/api/predictions/top?limit=5');
   if(!Array.isArray(d)){ tb.innerHTML = '<tr><td colspan="8" class="empty">Top picks are unavailable right now.</td></tr>'; return; }
-  if(!d.length){ tb.innerHTML = '<tr><td colspan="8" class="empty">No stock meets the criteria right now. Run the weekly prediction script to refresh predictions.</td></tr>'; return; }
+  if(!d.length){ tb.innerHTML = '<tr><td colspan="8" class="empty">No stock meets the criteria right now. Forecasts are updated every night after the US market closes.</td></tr>'; return; }
   const money = v => v==null ? '--' : '$'+Number(v).toFixed(2);
   tb.innerHTML = d.map((r,i)=>`<tr>
       <td class="t5-rank">${i+1}</td>
@@ -7840,9 +7873,70 @@ function quickQ(q) {
   runAI();
 }
 
+// ── The AI Stock Finder's short answer: one card per stock (finder_cards.py) ──
+// Free tries: on a plan without the finder (Basic), a few questions a day. The server counts them and says how many are left.
+function aiTries(){ return (PLAN.tries || {}).ai_stock_finder || null; }
+function aiTriesShow(){
+  const el = document.getElementById('ai-tries'), t = aiTries(); if(!el) return;
+  if(!t){ el.style.display = 'none'; return; }
+  el.style.display = 'block';
+  el.innerHTML = t.left > 0
+    ? `<b>${t.left} of ${t.a_day}</b> free AI questions left today · unlimited with Pro`
+    : `You've used your ${t.a_day} free AI questions today. They come back at ${escapeHtml(t.resets || 'midnight')}. <button type="button" class="ai-tries-up" onclick="showUpgrade('ai_stock_finder')">See Pro</button>`;
+}
+function aiTriesFrom(res){
+  const t = aiTries(), left = res && res.headers && res.headers.get('X-Free-Tries-Left');
+  if(t && left !== null && left !== undefined && left !== ''){ t.left = Number(left); aiTriesShow(); }
+}
+/** The finder ran out of free questions today: the message instead of an answer. */
+function aiTriesUsed(data){
+  const t = aiTries(); if(t){ t.left = 0; aiTriesShow(); }
+  return `<div class="fc-limit">${escapeHtml(data.message || 'You have used your free AI questions for today.')}</div>`;
+}
+const FC_TIPS = {};
+function fcBox(b, id){
+  FC_TIPS[id] = b.tip || '';
+  return `<div class="fc-box"><div class="fc-bl">${escapeHtml(b.label)}${b.tip ? `<button type="button" class="fc-q" aria-label="What is ${escapeHtml(b.label)}?" onclick="fcTip(event,'${id}')">?</button>` : ''}</div>`
+    + `<div class="fc-bv">${escapeHtml(b.value)}</div><div class="fc-bs">${escapeHtml(b.line || '')}</div></div>`;
+}
+function fcTip(ev, id){
+  ev.stopPropagation();
+  document.querySelectorAll('.fc-tip').forEach(t => t.remove());
+  const box = ev.target.closest('.fc-box'); if(!box || !FC_TIPS[id]) return;
+  const tip = document.createElement('div'); tip.className = 'fc-tip'; tip.textContent = FC_TIPS[id];
+  box.appendChild(tip);
+}
+document.addEventListener('click', e => { if(!e.target.closest('.fc-q')) document.querySelectorAll('.fc-tip').forEach(t => t.remove()); });
+function fcCard(c, n){
+  const chg = c.change_pct, up = chg == null || chg >= 0;
+  const list = (title, items) => items && items.length ? `<div class="fc-sec">${title}</div><ul class="fc-ul">${items.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>` : '';
+  const sig = c.model && c.model.signal;
+  return `<div class="fc">
+    <div class="fc-top"><button type="button" class="fc-tk" onclick="openFS('${escapeHtml(c.ticker)}')">${escapeHtml(c.ticker)}</button>
+      <span class="fc-nm">${escapeHtml(c.company_name)}${c.does ? ' · ' + escapeHtml(c.does) : ''}</span>
+      ${c.price != null ? `<span class="fc-px">$${Number(c.price).toFixed(2)}${chg != null ? `<span class="${up ? 'g' : 'r'}"> ${up ? '▲ +' : '▼ '}${Math.abs(chg).toFixed(2)}% today</span>` : ''}</span>` : ''}</div>
+    ${c.in_short ? `<div class="fc-short"><b>In short:</b> ${escapeHtml(c.in_short)}</div>` : ''}
+    <div class="fc-boxes">${(c.boxes || []).map((b, i) => fcBox(b, c.ticker + '-' + n + '-' + i)).join('')}</div>
+    ${list('What big investors are doing', c.big_investors)}
+    ${list('Before you trade', c.before_you_trade)}
+    <div class="fc-model">Our model: ${sig ? `<span class="fc-sig" style="color:${sigTone(sig)};border-color:${sigTone(sig)}">${escapeHtml(sig)}</span>` : ''}
+      <span>${escapeHtml((c.model && c.model.text) || '')}</span>
+      <button type="button" class="fc-open" onclick="openFS('${escapeHtml(c.ticker)}')">Open ${escapeHtml(c.ticker)} › full details</button></div>
+  </div>`;
+}
+const FC_NOTE = '<div class="fc-nfa">⚠️ Model-based estimates, not financial advice. The decision is yours.</div>';
+
 async function runAI() {
   const query = document.getElementById('ai-query').value.trim();
   if (!query) { alert('Please type what you are looking for'); return; }
+  const tries = aiTries();
+  if (tries && tries.left <= 0) {                        // no free questions left today: say so without asking the server
+    document.getElementById('ai-result-text').innerHTML = aiTriesUsed({message: `You've used your ${tries.a_day} free AI questions today. They come back at ${tries.resets}, or the Pro plan gives you unlimited questions.`});
+    ['ai-cards','ai-meta','ai-stocks-grid'].forEach(id => { const el = document.getElementById(id); if(el) el.innerHTML = ''; });
+    document.getElementById('ai-explorer').style.display = 'none';
+    document.getElementById('ai-result').classList.add('show');
+    return;
+  }
 
   aiLastQuery = query;
   if(aiSuggest) aiSuggest.reset();
@@ -7859,27 +7953,43 @@ async function runAI() {
     const res = await fetch(`${API}/agent/recommend`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query })
+      body: JSON.stringify({ query, simple: true })
     });
     const data = await res.json();
+    aiTriesFrom(res);
     if (seq !== aiSeq) return;                         // cleared, or a newer question was asked
 
+    if (res.status === 403 && data.code === 'daily_limit') {
+      document.getElementById('ai-result-text').innerHTML = aiTriesUsed(data);
+      ['ai-cards','ai-meta','ai-stocks-grid'].forEach(id => { const el = document.getElementById(id); if(el) el.innerHTML = ''; });
+      document.getElementById('ai-explorer').style.display = 'none';
+      result.classList.add('show');
+      btn.disabled = false; loading.classList.remove('show');
+      return;
+    }
     if (!res.ok || data.status === 'error') throw new Error(data.message || 'Please try again with a shorter question.');
 
-    document.getElementById('ai-result-text').innerHTML = renderMarkdown(data.recommendation);
+    const cards = data.cards || [];
+    document.getElementById('ai-result-text').innerHTML = cards.length ? `<p>${escapeHtml(data.recommendation || '')}</p>` : renderMarkdown(data.recommendation);
+    document.getElementById('ai-cards').innerHTML = cards.length ? cards.map(fcCard).join('') + FC_NOTE + (data.note ? `<div class="fc-nfa">${escapeHtml(data.note)}</div>` : '') : '';
 
-    // Meta info
-    const meta = document.getElementById('ai-meta');
-    meta.innerHTML = `
-      <span class="ai-meta-item">${data.stocks_found} stocks matched</span>
-      <span class="ai-meta-item">${data.intent ? 'Intent: ' + data.intent.replace('_',' ') : 'broad search'}</span>
-    `;
-
-    // Top 10 stock cards
+    // Meta info: how many matched (the short cards show the best few; the rest are listed below them)
     aiMatchedStocks = data.all_stocks || data.top_stocks || [];
+    const carded = new Set(cards.map(c => c.ticker)), seen = new Set();
+    // the other matched stocks (the ones without a card), each once, only those we have a price for
+    const others = (data.top_stocks || []).concat(data.all_stocks || [])
+      .filter(s => s && s.ticker && !carded.has(s.ticker) && !seen.has(s.ticker) && seen.add(s.ticker) && s.current_price)
+      .slice(0, cards.length ? 6 : 10);
+    const meta = document.getElementById('ai-meta');
+    const found = data.stocks_found || 0;
+    meta.innerHTML = !cards.length ? ''
+      : others.length ? `<span class="ai-meta-item">${found} stocks matched · other matches:</span>`
+      : found > cards.length ? `<span class="ai-meta-item">${found} stocks matched · the best ${cards.length} are shown above</span>` : '';
+
+    // The other matched stocks as small tiles
     const grid = document.getElementById('ai-stocks-grid');
     grid.innerHTML = '';
-    (data.top_stocks || []).slice(0, 10).forEach(s => {
+    others.forEach(s => {
       const chg = s.price_change_pct || 0;
       const signal = s.buy_signal || 'N/A';
       const signalColor = sigTone(signal);
@@ -7906,9 +8016,9 @@ async function runAI() {
       select.appendChild(opt);
     });
 
-    // Show explorer dropdown
+    // Show explorer dropdown (only when there are stocks without a card)
     const explorer = document.getElementById('ai-explorer');
-    if (aiMatchedStocks.length > 0) explorer.style.display = 'block';
+    explorer.style.display = aiMatchedStocks.some(s => !carded.has(s.ticker)) ? 'block' : 'none';
 
     // Reset previous explanation
     document.getElementById('explain-result').style.display = 'none';
@@ -7919,6 +8029,7 @@ async function runAI() {
     if (seq !== aiSeq) return;
     document.getElementById('ai-result-text').textContent = 'Error: ' + e.message;
     document.getElementById('ai-meta').innerHTML = '';
+    document.getElementById('ai-cards').innerHTML = '';
     document.getElementById('ai-stocks-grid').innerHTML = '';
     result.classList.add('show');
   }
@@ -7936,7 +8047,7 @@ function clearAIFinder(){
   document.getElementById('ai-result')?.classList.remove('show');
   document.getElementById('ai-loading')?.classList.remove('show');
   document.getElementById('explain-loading')?.classList.remove('show');
-  ['ai-result-text','ai-meta','ai-stocks-grid','explain-result-text'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML='';});
+  ['ai-result-text','ai-cards','ai-meta','ai-stocks-grid','explain-result-text'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML='';});
   const ex = document.getElementById('ai-explorer'); if(ex) ex.style.display = 'none';
   const er = document.getElementById('explain-result'); if(er) er.style.display = 'none';
   const sel = document.getElementById('ai-stock-select'); if(sel) sel.innerHTML = '<option value="">Select a company...</option>';
@@ -7962,12 +8073,14 @@ async function explainSelectedStock() {
     const res = await fetch(`${API}/agent/explain-stock`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ticker, query: aiLastQuery })
+      body: JSON.stringify({ ticker, query: aiLastQuery, simple: true })
     });
     const data = await res.json();
+    aiTriesFrom(res);
     if (seq !== aiSeq) return;
+    if (res.status === 403 && data.code === 'daily_limit') { resultText.innerHTML = aiTriesUsed(data); result.style.display = 'block'; loading.classList.remove('show'); return; }
     if (!res.ok || data.status === 'error') throw new Error(data.message || 'Please try again with a shorter question.');
-    resultText.innerHTML = renderMarkdown(data.explanation);
+    resultText.innerHTML = data.card ? fcCard(data.card, 'x') + FC_NOTE : renderMarkdown(data.explanation);
     result.style.display = 'block';
   } catch (e) {
     if (seq !== aiSeq) return;

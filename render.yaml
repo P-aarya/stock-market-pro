@@ -5,7 +5,8 @@
 #   aymetrix-prices       live prices every 60 seconds (scheduler.py), runs non-stop
 #   aymetrix-earnings     earnings dates, every Monday 05:00 UTC
 #   aymetrix-fundamentals company numbers, every weekday 06:00 UTC (before the US market opens)
-#   aymetrix-predictions  3-month predictions, every Monday 08:00 UTC (after the other two)
+#   aymetrix-predictions  predictions, every night 00:30 UTC Tuesday-Saturday: after each US trading day's close (21:00 UTC
+#                         in winter, 20:00 in summer) and the price worker's 21:15 history download; done by about 02:00
 # Secrets (marked sync: false) are typed into Render when the Blueprint is created; they are never stored here.
 # The code needs Python 3.12 or newer (it uses newer f-string syntax), so PYTHON_VERSION is set to 3.13.
 # Every service gets the database settings from the database service itself, so no password is written in this file.
@@ -155,7 +156,7 @@ services:
     runtime: python
     region: virginia
     branch: master
-    schedule: "0 8 * * 1"
+    schedule: "30 0 * * 2-6"     # 00:30 UTC Tue-Sat: after every trading day (Mon-Fri), about 1.5 hours
     plan: 1c-2g                  # the forecasting models need more memory than the smallest size (billed per minute)
     buildCommand: pip install -r requirements.txt
     startCommand: python -u predict_aarya.py

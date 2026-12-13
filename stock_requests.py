@@ -6,18 +6,19 @@ How it works
      "Stock" box (there is no separate Request button). The server finds the real
      company on Yahoo's search (by ticker or by name: "lucid motors" finds LCID), notes that this person wants it, and starts
      checking it straight away in the background, so the search itself stays fast.
-  2. The checks (CHECKS below) look at Yahoo and Nasdaq: is it a normal US stock, is the price and the company big enough, does
-     it trade enough, is there enough price history, news and financial results for every part of the dashboard, and is
-     there enough clean history for the prediction model. Within about half a minute the Admin Center shows it as
-     "Passed: ready to add" or "Failed", with the reason.
+  2. The checks (run_checks) look at Yahoo and Nasdaq. To be added a stock must be on a US exchange, cost at least MIN_PRICE,
+     be worth at least MIN_MARKET_CAP (an unknown value doesn't stop it), trade now, have prices that look right and be a real
+     company (not a SPAC or shell): MUST_PASS. How much it trades, its years of prices and results, its news and whether there
+     is enough history for a forecast are shown too, but only for the administrator to see. Within about half a minute the
+     Admin Center shows it as "Passed: ready to add" or "Failed", with the reason.
   3. An administrator clicks Add. The stock is loaded into the database the same way every other stock is (prices, company
      details, fundamentals, dividends, analyst numbers, technical indicators, earnings dates, yearly results and news), and
-     from then on the price worker and the weekly jobs keep it up to date. Its first forecast comes with the Monday
-     prediction run.
+     from then on the price worker and the daily jobs keep it up to date. Its first forecast comes with the next nightly
+     prediction run, once it has enough price history.
   4. Everyone who searched for it or requested it gets a bell notification, with an "Add to Watchlist" button. Nothing is
      added to anyone's Watchlist unless they click it.
 
-New listings (IPOs) get lighter checks: they can't have two years of prices or results yet (NEW_LISTINGS_DAYS and run_checks).
+New listings (IPOs) pass the same way: they can't have years of prices or results yet, and those don't stop a stock.
 The Admin Center also lists the IPOs of the last two months that aren't on Aymetrix (new_listings), so an administrator can
 check and add them even if nobody asked. Nothing is ever added without an administrator clicking Add.
 
@@ -56,7 +57,7 @@ MAX_QUERY = 60
 
 # what a stock must have
 MIN_PRICE = 1.0
-MIN_MARKET_CAP = 300_000_000
+MIN_MARKET_CAP = 100_000_000
 MIN_AVG_VOLUME = 100_000
 MIN_HISTORY_DAYS = 730             # two years of daily prices...
 MIN_HISTORY_ROWS = 480             # ...with real trading days in them
@@ -73,8 +74,11 @@ MAX_GAP = 0.60                     # today's price this far from the last close 
 NEW_LISTINGS_DAYS = 60             # the Admin Center lists IPOs from this many days back that aren't on Aymetrix yet
 SPAC_NAME = re.compile(r"\b(acquisition|merger|blank check|spac)\b|\b(corp|corporation|inc|ltd|co)\.?\s+[IVX]+$", re.I)
 SHELL_INDUSTRY = "shell companies"         # Yahoo's industry for SPACs and other blank-check companies
-# A new listing must pass these; the others may stay unknown ("?"), since a new company has less data about it.
-NEW_LISTING_MUST = ("exchange", "price", "volume", "history", "type")
+# The checks a stock must pass to be added (run_checks): a US exchange, a price of at least MIN_PRICE, a company value of at
+# least MIN_MARKET_CAP (an unknown value doesn't stop it), trading now, prices that look right, and a real company (not a
+# SPAC or shell). The others (daily trading, years of prices and results, news, enough history for a forecast) are shown
+# so the administrator can see them, but don't stop a stock: they are marked "info" and verdict() leaves them out.
+MUST_PASS = ("exchange", "price", "market_cap", "trading", "data", "type")
 
 US_EXCHANGES = {"NMS": "NASDAQ", "NGM": "NASDAQ", "NCM": "NASDAQ", "NAS": "NASDAQ", "NASDAQ": "NASDAQ",
                 "NYQ": "NYSE", "NYS": "NYSE", "NYSE": "NYSE", "ASE": "NYSE American", "AMEX": "NYSE American",
@@ -382,74 +386,83 @@ def run_checks(info, src=None, now=None):
         vol = _num(recent.mean()) if len(recent) else None
     vol = vol if vol is not None else _num((quote or {}).get("averageDailyVolume3Month"))
     if vol is None:
-        add("volume", "Trading", None if hist is False else False, "Unknown")
+        add("volume", "Daily trading", None, "Trading unknown")
     else:
-        add("volume", "Trading", vol >= MIN_AVG_VOLUME, f"{shares(vol)}/day")
+        add("volume", "Daily trading", vol >= MIN_AVG_VOLUME, f"{shares(vol)}/day")
+
+    # trading now: a price in the last FRESH_DAYS days
+    fresh = bool(last_day) and (now.date() - last_day).days <= FRESH_DAYS
+    if hist is False:
+        add("trading", "Trading now", None, "Couldn't check")
+    else:
+        add("trading", "Trading now", fresh, f"Last traded {last_day:%d %b %Y}" if last_day else "No trades found")
 
     span = (last_day - first_day).days if rows else 0
     new = bool(rows) and span < MIN_HISTORY_DAYS and (now.date() - first_day).days < MIN_HISTORY_DAYS
     if hist is False:
         add("history", "Price history", None, "Couldn't check")
     elif new:
-        fresh = (now.date() - last_day).days <= FRESH_DAYS
-        add("history", "Price history", fresh, f"New listing · trading since {first_day:%d %b %Y}"
-            + ("" if fresh else f", last {last_day:%d %b %Y}"))
+        add("history", "Price history", True, f"New listing · trading since {first_day:%d %b %Y}")
         out[-1].update(new=True, since=first_day.isoformat())
     else:
-        fresh = bool(last_day) and (now.date() - last_day).days <= FRESH_DAYS
         years = span / 365.25
         text = "No prices" if not rows else ("5+ yrs prices" if years >= 4.9 else f"{years:.1f} yrs prices".replace(".0 yrs", " yrs"))
-        if rows and not fresh:
-            text += f", last {last_day:%d %b %Y}"
-        add("history", "Price history", span >= MIN_HISTORY_DAYS and rows >= MIN_HISTORY_ROWS and fresh, text)
+        add("history", "Price history", span >= MIN_HISTORY_DAYS and rows >= MIN_HISTORY_ROWS, text)
 
     try:
         cutoff = now - timedelta(days=NEWS_DAYS)
         n = sum(1 for ts in (src.news_times(t) or []) if ts and ts >= cutoff)
-        add("news", "News", True if n >= MIN_NEWS else (None if new else False), f"{n} news in {NEWS_DAYS} days")   # new: not a blocker
+        add("news", "News", n >= MIN_NEWS, f"{n} news in {NEWS_DAYS} days")
     except Exception:
-        add("news", "News", None, "Couldn't check")
+        add("news", "News", None, "News unknown")
 
     try:
         years = src.result_years(t)
     except Exception:
         years = None
-    if new:                                                 # a new listing publishes its yearly results later
+    if years is None:
+        add("results", "Results", None, "Results unknown")
+    elif new and years < MIN_RESULT_YEARS:
         add("results", "Results", True, f"{years} yrs results (new listing)" if years else "Results come later (new listing)")
-    elif years is None:
-        add("results", "Results", None, "Couldn't check")
     else:
         add("results", "Results", years >= MIN_RESULT_YEARS, f"{years} yrs results")
 
+    # prices that look right: today's price not wildly off the last close, and no zero or negative closes
     if hist is False:
-        add("prediction", "Prediction", None, "Couldn't check")
+        add("data", "Price data", None, "Couldn't check")
     else:
         clean = closes[closes > 0] if rows else []
-        fresh = bool(last_day) and (now.date() - last_day).days <= FRESH_DAYS
-        sane = not (price and last_close) or abs(price / last_close - 1) <= MAX_GAP
-        ok = rows >= MODEL_ROWS and len(clean) == rows and fresh and sane
-        if new and not ok and sane and fresh and rows < MODEL_ROWS:   # not a fault: the forecast starts when there is enough
-            weeks = math.ceil((MODEL_ROWS - rows) / 5)
-            add("prediction", "Prediction", True, f"Forecast in about {weeks} weeks (new listing)")
+        sane = (not (price and last_close) or abs(price / last_close - 1) <= MAX_GAP) and len(clean) == rows
+        add("data", "Price data", sane, "Prices look right" if sane else "Price data looks wrong")
+        if rows >= MODEL_ROWS:
+            add("prediction", "Forecast", True, "Enough history for a forecast")
         else:
-            add("prediction", "Prediction", ok, "Enough history" if ok else ("Price data looks wrong" if not sane else "Too little clean history"))
-    if new:
-        spac = bool(SPAC_NAME.search(str(info.get("name") or ""))) or str(info.get("industry") or "").strip().lower() == SHELL_INDUSTRY
-        add("type", "Company type", not spac, "SPAC or shell company" if spac else "Operating company")
+            weeks = math.ceil((MODEL_ROWS - rows) / 5)
+            add("prediction", "Forecast", False, f"Forecast in about {weeks} weeks")
+
+    spac = bool(SPAC_NAME.search(str(info.get("name") or ""))) or str(info.get("industry") or "").strip().lower() == SHELL_INDUSTRY
+    share = is_share(t, info.get("name"))
+    add("type", "Company type", not spac and share,
+        "SPAC or shell company" if spac else "Warrant, unit or right, not a share" if not share else "Operating company")
+    for c in out:                                           # shown for the administrator, but never what stops a stock
+        if c["key"] not in MUST_PASS:
+            c["info"] = True
     return out
 
 
 def verdict(checks):
-    if any(c["ok"] is False for c in checks):
+    """failed: a must-pass check failed. unchecked: a must-pass check couldn't be done (an unknown company value is
+    fine). ready: the administrator can add it. The other checks (marked "info") never decide."""
+    must = [c for c in checks if c["key"] in MUST_PASS]
+    if any(c["ok"] is False for c in must):
         return "failed"
-    new = any(c["key"] == "history" and c.get("new") for c in checks)
-    if any(c["ok"] is None and (not new or c["key"] in NEW_LISTING_MUST) for c in checks):
+    if any(c["ok"] is None and c["key"] != "market_cap" for c in must):
         return "unchecked"
     return "ready"
 
 
 def some_unknown(checks):
-    """A new listing that passed with a detail we couldn't find (Passed · some details unknown)."""
+    """A stock that passed with a detail we couldn't find (Passed · some details unknown)."""
     return any(c.get("ok") is None for c in checks)
 
 
@@ -933,7 +946,8 @@ def admin_list(now=None):
         events = []
     rules = {"daily_limit": DAILY_LIMIT, "min_price": MIN_PRICE, "min_market_cap": MIN_MARKET_CAP, "min_volume": MIN_AVG_VOLUME,
              "min_history_years": MIN_HISTORY_DAYS // 365, "min_news": MIN_NEWS, "news_days": NEWS_DAYS,
-             "min_result_years": MIN_RESULT_YEARS, "model_rows": MODEL_ROWS, "new_listings_days": NEW_LISTINGS_DAYS}
+             "min_result_years": MIN_RESULT_YEARS, "model_rows": MODEL_ROWS, "new_listings_days": NEW_LISTINGS_DAYS,
+             "must_pass": list(MUST_PASS)}
     return {"requests": items, "counts": counts, "events": events, "sectors": SECTORS, "rules": rules}
 
 
