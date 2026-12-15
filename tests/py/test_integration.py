@@ -142,7 +142,6 @@ ONLY_STOCK_REQUESTS = ["POST /api/stock-requests/search", "POST /api/stock-reque
                        "GET /api/admin/new-listings", "POST /api/admin/new-listings/{ticker}/check",
                        "GET /api/stocks/{ticker}/statements"]   # asking for new stocks (stock_requests.py)
 ONLY_REFERRALS = ["GET /join/{code}", "GET /api/referrals", "GET /api/admin/referrals",
-                  "POST /api/admin/referrals/{referral_id}/used",
                   "POST /api/referrals/use"]                  # invite friends (referrals.py)
 SHARED_ROUTES = 51      # routes both of you had (market data, stocks, news, login ...), plus one Aarya added after the merge
 

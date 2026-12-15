@@ -44,7 +44,6 @@ h1{font-size:22px;letter-spacing:-.4px}
 .rr-pill{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:20px;border:1px solid var(--b2);color:var(--t2);display:inline-block;white-space:nowrap}
 .rr-pill.ok{border-color:rgba(79,142,247,.6);color:#8fb6ff}.rr-pill.hot{border-color:var(--yellow);color:var(--yellow)}
 .sub.inv{color:#8fb6ff}
-.btn.rr-give{color:#fff;background:var(--blue);border-color:var(--blue)}.btn.rr-give:hover:not(:disabled){background:#3d7de0;border-color:#3d7de0}
 @media (max-width:760px){.rr-row{grid-template-columns:1fr 1fr}.rr-head{display:none}}
 .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--b1)}
 .tabs{display:flex;gap:3px;background:var(--bg3);border:1px solid var(--b1);border-radius:9px;padding:3px;overflow-x:auto;scrollbar-width:none}
@@ -430,7 +429,7 @@ h1,h2,h3,th,.head,.thead,.pv-sub,.tile .l{font-weight:700!important;}
 
   <section class="view" id="view-referrals" aria-label="Referrals">
     <h1>Referrals</h1>
-    <p class="lead" id="rr-lead">People who joined with a member's invite link. A new member gets a $10 reward when they join, used when they buy at least 3 months of any plan ($10 off). Their inviter then gets a $10 reward, used the same way. Rewards are marked used by themselves when the purchase is paid; <b>Mark as used</b> is only for a purchase made another way.</p>
+    <p class="lead" id="rr-lead">People who joined with a member's invite link. A new member's $10 reward is <b>Ready</b> as soon as they join, and becomes <b>Used</b> when they buy at least 3 months of any plan ($10 off). Their inviter's reward is <b>Waiting</b> until then, and is used the same way.</p>
     <div class="rr-sum" id="rr-sum"></div>
     <section class="panel"><div id="rr-list"><div class="empty">Loading…</div></div></section>
   </section>
@@ -1017,9 +1016,7 @@ const RR_INVITER = { waiting: 'Waiting', ready: 'Ready', used: 'Used', over_limi
 function rrReward(r, who){
   const st = who === 'friend' ? r.friend_reward : r.referrer_reward, words = (who === 'friend' ? RR_FRIEND : RR_INVITER)[st] || st;
   const at = who === 'friend' ? r.friend_used_at : r.referrer_used_at;
-  const pill = `<span class="rr-pill${st === 'used' ? ' ok' : st === 'ready' ? ' hot' : ''}" ${at ? `title="Used ${escapeHtml(exact(at))}"` : ''}>${escapeHtml(words)}</span>`;
-  const owner = who === 'friend' ? r.friend : r.referrer;
-  return st === 'ready' && owner.status === 'approved' ? `${pill} <button class="btn small rr-give" type="button" data-rr="${r.id}" data-who="${who}">Mark as used</button>` : pill;
+  return `<span class="rr-pill${st === 'used' ? ' ok' : st === 'ready' ? ' hot' : ''}" ${at ? `title="Used ${escapeHtml(exact(at))}"` : ''}>${escapeHtml(words)}</span>`;
 }
 function rrPerson(p){
   return `<div class="email" title="${escapeHtml(p.email)}">${escapeHtml(p.email)}</div><div class="sub">${p.name ? escapeHtml(p.name) + ' · ' : ''}${escapeHtml(p.status)}</div>`;
@@ -1038,13 +1035,6 @@ async function loadReferrals(){
   try { renderReferrals(await call('/api/admin/referrals')); }
   catch(e){ document.getElementById('rr-list').innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; }
 }
-document.getElementById('rr-list').addEventListener('click', async e => {
-  const b = e.target.closest('button[data-rr]'); if(!b) return;
-  if(!confirm('Mark this $10 reward as used? Only do this for a 3-month purchase made outside the reward checkout.')) return;
-  b.disabled = true; b.textContent = 'Saving…';
-  try { renderReferrals(await call(`/api/admin/referrals/${b.dataset.rr}/used`, { method: 'POST', body: JSON.stringify({ who: b.dataset.who }) })); }
-  catch(err){ b.disabled = false; b.textContent = 'Mark as used'; alert(err.message); }
-});
 
 async function loadActivity(){
   try {

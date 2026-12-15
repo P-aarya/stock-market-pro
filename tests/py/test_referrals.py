@@ -144,27 +144,6 @@ class Rewards(Base):
         _, row = self.buy(sneha)
         self.assertEqual((row["friend_reward"], row["referrer_reward"]), ("used", "cancelled"))
 
-    def test_an_admin_marks_a_reward_used_only_when_it_is_ready(self):
-        sneha = self.friend()
-        rid = referrals.store.of_friend(sneha)["id"]
-        self.assertFalse(referrals.mark_used(rid, "referrer", self.aarya))         # the inviter's is still waiting
-        self.assertTrue(referrals.mark_used(rid, "friend", self.aarya))
-        self.assertFalse(referrals.mark_used(rid, "friend", self.aarya))           # already used
-        self.assertEqual(referrals.store.get(rid)["referrer_reward"], "ready")     # as a purchase would
-        self.assertTrue(referrals.mark_used(rid, "referrer", self.aarya))
-        with self.assertRaises(ValueError):
-            referrals.mark_used(rid, "someone", self.aarya)
-
-    def test_an_account_waiting_for_approval_cant_be_marked_as_having_bought(self):
-        priya = self.friend("p@example.com", "Priya", status="pending")
-        rid = referrals.store.of_friend(priya)["id"]
-        self.assertFalse(referrals.mark_used(rid, "friend", self.aarya))
-        row = referrals.store.get(rid)
-        self.assertEqual((row["friend_reward"], row["referrer_reward"]), ("ready", "waiting"))     # Aarya earns nothing from it
-        auth.store.users[priya]["status"] = "approved"
-        self.assertTrue(referrals.mark_used(rid, "friend", self.aarya))
-
-
 class WhatPagesShow(Base):
     def test_settings_shows_friends_by_short_name_never_email(self):
         sneha = self.friend()
@@ -234,15 +213,6 @@ class TheSite(Base):
         self.assertEqual(free.get("/api/admin/referrals").status_code, 403)
         admin = signed_in_client(60, is_admin=True)
         self.assertEqual(admin.get("/api/admin/referrals").json()["status"], "success")
-
-    def test_an_admin_marks_a_reward_used(self):
-        sneha = self.friend()
-        rid = referrals.store.of_friend(sneha)["id"]
-        admin = signed_in_client(60, is_admin=True)
-        self.assertEqual(admin.post(f"/api/admin/referrals/{rid}/used", json={"who": "referrer"}, headers=FETCH).status_code, 409)
-        d = admin.post(f"/api/admin/referrals/{rid}/used", json={"who": "friend"}, headers=FETCH).json()
-        self.assertEqual((d["status"], d["referrals"][0]["friend_reward"], d["ready"]), ("success", "used", 1))
-        self.assertEqual(admin.post(f"/api/admin/referrals/{rid}/used", json={"who": "x"}, headers=FETCH).status_code, 400)
 
     def test_using_a_reward_waits_for_the_stripe_purchase_to_be_set_up(self):
         sneha = self.friend()

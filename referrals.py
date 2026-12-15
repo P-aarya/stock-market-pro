@@ -12,7 +12,7 @@ referral, and both can earn a reward:
 
 The 3-month purchase with the reward is made in Stripe (billing.start_reward_checkout, for whoever looks after payments). When
 Stripe says it was paid (a bill covering 3 months or more, see bill_paid), the reward is marked used here and the inviter's
-reward becomes ready. Until that checkout exists, an administrator can mark a reward used by hand in the Admin Center.
+reward becomes ready. The Admin Center only shows each reward: ready, used, or (an inviter's) waiting.
 
 Nothing about a friend is stored before they sign up themselves; the link is shared by the member, never sent by us.
 """
@@ -227,39 +227,6 @@ class MySQLStore:
             return who, self._row(cur.fetchone())
         return self._retrying(work)
 
-    def mark_used(self, referral_id, who, referrer_ok, limit, now):
-        """An administrator marks one reward used by hand. Using the friend's reward makes the inviter's ready, as a purchase would.
-        True if that reward was ready and is now used."""
-        def work(conn):
-            cur = conn.cursor(dictionary=True)
-            cur.execute("SELECT referrer_id FROM referrals WHERE id = %s", (referral_id,))
-            found = cur.fetchone()
-            if not found:
-                conn.commit()
-                return False
-            cur.execute("SELECT user_id FROM referral_codes WHERE user_id = %s FOR UPDATE", (found["referrer_id"],))
-            cur.fetchall()
-            cur.execute("SELECT * FROM referrals WHERE id = %s FOR UPDATE", (referral_id,))
-            row = cur.fetchone()
-            if who == "friend":
-                if row["friend_reward"] != "ready":
-                    conn.commit()
-                    return False
-                cur.execute("SELECT COUNT(*) AS n FROM referrals WHERE referrer_id = %s AND referrer_reward IN ('ready', 'used') FOR UPDATE",
-                            (row["referrer_id"],))
-                nxt = _next_referrer(row["referrer_reward"], int(cur.fetchone()["n"]), referrer_ok, limit)
-                cur.execute("UPDATE referrals SET friend_reward = 'used', friend_given_at = %s, unlocked_at = %s, referrer_reward = %s WHERE id = %s",
-                            (now, now, nxt, referral_id))
-            else:
-                if row["referrer_reward"] != "ready":
-                    conn.commit()
-                    return False
-                cur.execute("UPDATE referrals SET referrer_reward = 'used', referrer_given_at = %s WHERE id = %s", (now, referral_id))
-            conn.commit()
-            return True
-        return self._retrying(work)
-
-
 class MemoryStore:
     """For tests: the same behaviour as MySQLStore, in memory."""
     def __init__(self):
@@ -317,22 +284,6 @@ class MemoryStore:
             return None
         ready[0].update(referrer_reward="used", referrer_given_at=now)
         return "referrer", dict(ready[0])
-
-    def mark_used(self, referral_id, who, referrer_ok, limit, now):
-        row = self.rows.get(referral_id)
-        if not row:
-            return False
-        if who == "friend":
-            if row["friend_reward"] != "ready":
-                return False
-            nxt = _next_referrer(row["referrer_reward"], self._rewarded(row["referrer_id"]), referrer_ok, limit)
-            row.update(friend_reward="used", friend_given_at=now, unlocked_at=now, referrer_reward=nxt)
-            return True
-        if row["referrer_reward"] != "ready":
-            return False
-        row.update(referrer_reward="used", referrer_given_at=now)
-        return True
-
 
 store = MySQLStore()
 
@@ -444,21 +395,6 @@ def ready_rewards(user_id):
     """How many $REWARD rewards this account can use now (its own from joining, plus those it earned by inviting)."""
     own = store.of_friend(user_id)
     return (1 if own and own["friend_reward"] == "ready" else 0) + sum(1 for r in store.by_referrer(user_id) if r["referrer_reward"] == "ready")
-
-
-def mark_used(referral_id, who, admin_id, now=None):
-    """An administrator marks a reward used by hand (for a 3-month purchase made outside the reward checkout)."""
-    if who not in ("friend", "referrer"):
-        raise ValueError(who)
-    row = store.get(int(referral_id))
-    if not row or not _open(_account(row["friend_id"] if who == "friend" else row["referrer_id"])):
-        return False                                     # only an open (approved) account can have bought 3 months
-    done = store.mark_used(int(referral_id), who, _open(_account(row["referrer_id"])), MAX_REWARDED, int(now or time.time()))
-    if done:
-        import auth
-        auth.log_event("referral_used", row["friend_id"] if who == "friend" else row["referrer_id"], admin_id,
-                       f"${REWARD} reward marked used ({'new member' if who == 'friend' else 'inviter'})")
-    return done
 
 
 # ── what the pages show ──

@@ -3192,24 +3192,6 @@ def admin_referrals(admin_id: int = Depends(require_admin)):
         return agent_error(500, "Something went wrong loading the referrals.")
 
 
-class ReferralUsed(BaseModel):
-    who: str
-
-
-@app.post("/api/admin/referrals/{referral_id}/used")
-def admin_referral_used(referral_id: int, body: ReferralUsed, admin_id: int = Depends(require_admin)):
-    """For a 3-month purchase made outside the reward checkout: mark the reward used by hand."""
-    if body.who not in ("friend", "referrer"):
-        return agent_error(400, "Say whose reward was used: the new member's or the inviter's.")
-    try:
-        if not referrals.mark_used(referral_id, body.who, admin_id):
-            return agent_error(409, "That reward can't be marked used: it isn't ready yet, it was already used, or the account isn't approved.")
-        return {"status": "success", **referrals.admin_list()}
-    except Exception:
-        log.exception("Marking a referral reward failed")
-        return agent_error(500, "Something went wrong saving that.")
-
-
 class UseReward(BaseModel):
     plan: int
 
