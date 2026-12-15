@@ -475,6 +475,11 @@ def process_event(event):
     if not customer:
         return "no customer"
     result = sync_customer(customer)
+    if kind == "invoice.paid":                                   # a paid plan bill counts towards an invite reward (referrals.py)
+        row = auth.store.find_subscription_by_customer(customer)
+        if row:
+            import referrals
+            referrals.bill_paid(row["user_id"], obj)
     if kind == "invoice.payment_failed":
         row = auth.store.find_subscription_by_customer(customer)
         if row:

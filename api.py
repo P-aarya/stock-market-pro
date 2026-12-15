@@ -41,6 +41,7 @@ from concurrent.futures import ThreadPoolExecutor
 import support
 import tiers
 import ai_quota
+import referrals
 import asyncio
 
 app = FastAPI(title="Aymetrix API")
@@ -106,6 +107,7 @@ _OPEN_PATHS = {"/login", "/register", "/restore", "/logout", "/forgot-password",
 # The Free tier is a visitor with no account (tiers.py). They may load "/", which shows them only the public page (the price
 # list), and that list's own feed. Everything else still needs a sign-in.
 _ANONYMOUS_PATHS = {"/", "/api/public/stocks"}
+_JOIN_PATH = re.compile(r"/join/[A-Za-z0-9]{1,12}")    # a member's invite link (referrals.py): anyone may open it
 _public_hits = auth.RateLimiter(120, 60)            # price-list requests per visitor per minute
 
 
@@ -184,7 +186,7 @@ async def _free_try(request: Request, call_next, user_id, level, feature, limit)
 async def require_login(request: Request, call_next):
     request.state.user_id, request.state.is_admin, request.state.preview = None, False, None
     request.state.tier, request.state.features = tiers.visitor_plan().level, tiers.visitor_features()
-    if request.method == "OPTIONS" or request.url.path in _OPEN_PATHS:
+    if request.method == "OPTIONS" or request.url.path in _OPEN_PATHS or _JOIN_PATH.fullmatch(request.url.path):
         return await call_next(request)
     try:
         user = await _approved_user(request)
@@ -348,11 +350,40 @@ def _signup_details(form: dict, lists: dict) -> dict:
                               form.get("invest_range"), picked["purposes"], follows, picked["sectors"], picked["commodities"], others)
 
 
+# ── Invite links (referrals.py): /join/CODE remembers who invited the visitor and opens the sign-up page ──
+REF_COOKIE = "aym_ref"
+REF_COOKIE_DAYS = 30
+
+
+def _invited_by(request: Request, form=None):
+    """The inviter of this sign-up ({"id", "first_name", "code"}), from the form, the link's ?ref= or the cookie /join set."""
+    for raw in ((form or {}).get("ref"), request.query_params.get("ref"), request.cookies.get(REF_COOKIE)):
+        if raw:
+            try:
+                who = referrals.inviter(raw)
+            except Exception:                                              # noqa: BLE001 - an invite never stands in the way of signing up
+                log.exception("Could not look up an invite code")
+                return None
+            if who:
+                return who
+    return None
+
+
+@app.get("/join/{code}")
+def join_link(code: str, request: Request):
+    code = referrals.clean_code(code)
+    response = RedirectResponse(f"/register?ref={code}" if code else "/register", status_code=302)
+    if code:
+        response.set_cookie(REF_COOKIE, code, max_age=REF_COOKIE_DAYS * 86400, httponly=True, samesite="lax", secure=_is_https(request))
+    return response
+
+
 @app.get("/register", response_class=HTMLResponse)
 def register_page(request: Request):
     if not ALLOW_SIGNUP:
         return HTMLResponse(auth_pages.register_page(closed=True), status_code=403)
-    return HTMLResponse(auth_pages.register_page(needs_code=bool(SIGNUP_CODE)))
+    return HTMLResponse(auth_pages.register_page(needs_code=bool(SIGNUP_CODE), invite=_invited_by(request), reward=referrals.REWARD,
+                                                 months=referrals.PAID_MONTHS))
 
 
 @app.post("/register")
@@ -365,8 +396,11 @@ async def register(request: Request):
     client = _client_id(request)
     answers = {**form, **{k: lists.get(k, []) for k in ("markets", "purposes", "sectors", "commodities")}}     # shown again if the page has to be redone
 
+    invite = await run_in_threadpool(_invited_by, request, form)
+
     def again(message, status):
-        return HTMLResponse(auth_pages.register_page(message, email, bool(SIGNUP_CODE), answers=answers), status_code=status)
+        return HTMLResponse(auth_pages.register_page(message, email, bool(SIGNUP_CODE), answers=answers, invite=invite, reward=referrals.REWARD,
+                                                     months=referrals.PAID_MONTHS), status_code=status)
 
     if _signups.blocked(client):
         return again("Too many sign-up attempts from your network. Please try again later.", 429)
@@ -391,13 +425,22 @@ async def register(request: Request):
         return HTMLResponse(auth_pages.notice_page("Accounts aren't set up yet", "The site owner needs to run: python manage_users.py migrate"), status_code=503)
     auth.record_signup(user)
     auth.record_terms_accepted(user, auth_pages.TERMS_VERSION)
+    if invite:
+        try:                                                               # the account exists; a failed link to the inviter must not undo it
+            await run_in_threadpool(referrals.joined, user, invite["code"])
+        except Exception:
+            log.exception("Could not record the invite of account %s", user["id"])
     try:
         await run_in_threadpool(auth.save_signup_profile, user["id"], details, investor)
     except Exception:                                                      # the account exists; a failed save must not undo or block the sign-up (Settings can take the answers later)
         log.exception("Could not save the answers given at sign-up for account %s", user["id"])
     if user["status"] == "pending":
-        return HTMLResponse(auth_pages.pending_page(user["email"]), status_code=200)      # no session until an administrator approves
-    return _start_session(request, user["id"])
+        response = HTMLResponse(auth_pages.pending_page(user["email"]), status_code=200)      # no session until an administrator approves
+    else:
+        response = _start_session(request, user["id"])
+    if request.cookies.get(REF_COOKIE):                                    # the invite was used: forget it
+        response.delete_cookie(REF_COOKIE)
+    return response
 
 
 @app.get("/logout")
@@ -3116,11 +3159,54 @@ class StatusBody(BaseModel):
 @app.get("/api/admin/users")
 def admin_list_users(admin_id: int = Depends(require_admin)):
     try:
-        return {"status": "success", "you": admin_id, "grace_days": auth.DELETION_GRACE_DAYS, **auth.list_users(),
+        listing = auth.list_users()
+        try:                                                              # who invited each account (never needed for the list to load)
+            invited = referrals.invited_by([u["id"] for u in listing["users"]])
+            listing["users"] = [{**u, "invited_by": invited.get(u["id"], "")} for u in listing["users"]]
+        except Exception:                                                 # noqa: BLE001
+            log.exception("Could not load who invited each account")
+        return {"status": "success", "you": admin_id, "grace_days": auth.DELETION_GRACE_DAYS, **listing,
                 "plans": {str(n): {"name": t.name, "price": t.price} for n, t in tiers.TIERS.items() if n >= tiers.account_tier()}}
     except Exception:
         log.exception("Listing users failed")
         return agent_error(500, "Something went wrong loading the accounts.")
+
+
+# ── Invite friends (referrals.py) ──
+
+@app.get("/api/referrals")
+def my_referrals(request: Request):
+    try:
+        return {"status": "success", **referrals.mine(request.state.user_id, _email_base(request))}
+    except Exception:
+        log.exception("Loading invites failed")
+        return agent_error(500, "We couldn't load your invite link just now. Please try again.")
+
+
+@app.get("/api/admin/referrals")
+def admin_referrals(admin_id: int = Depends(require_admin)):
+    try:
+        return {"status": "success", **referrals.admin_list()}
+    except Exception:
+        log.exception("Loading referrals failed")
+        return agent_error(500, "Something went wrong loading the referrals.")
+
+
+class ReferralGiven(BaseModel):
+    who: str
+
+
+@app.post("/api/admin/referrals/{referral_id}/given")
+def admin_referral_given(referral_id: int, body: ReferralGiven, admin_id: int = Depends(require_admin)):
+    if body.who not in ("friend", "referrer"):
+        return agent_error(400, "Say whose reward was given: the friend's or the inviter's.")
+    try:
+        if not referrals.mark_given(referral_id, body.who, admin_id):
+            return agent_error(409, "That reward isn't waiting to be given (it may be locked still, or already given).")
+        return {"status": "success", **referrals.admin_list()}
+    except Exception:
+        log.exception("Marking a referral reward failed")
+        return agent_error(500, "Something went wrong saving that.")
 
 
 @app.get("/api/admin/summary")

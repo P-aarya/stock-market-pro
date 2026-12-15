@@ -34,6 +34,7 @@ input:focus{outline:2px solid var(--blue);outline-offset:1px;border-color:var(--
 .show input{width:16px;height:16px;margin:0}
 button{margin-top:20px;width:100%;min-height:46px;border:0;border-radius:9px;background:var(--blue);color:#fff;font-weight:800;font-size:15px;font-family:inherit;cursor:pointer}
 button:hover{background:#3d7de0}
+.note.invite{margin:0 0 16px;font-weight:500;line-height:1.5}
 .note{margin:0 0 4px;padding:10px 12px;border:1px solid rgba(0,212,255,.3);background:rgba(0,212,255,.07);border-radius:9px;color:#bfeeff;font-weight:600;font-size:13px}
 .err{margin:0 0 4px;padding:10px 12px;border:1px solid rgba(255,92,92,.35);background:rgba(255,92,92,.08);border-radius:9px;color:var(--red);font-weight:600;font-size:13px}
 .hint{margin:6px 0 0;color:var(--muted);font-size:12px}
@@ -335,7 +336,18 @@ def _terms_page(number: int, answers=None) -> str:
             '<div class="nav"><button type="button" class="stepbtn back">Back</button><button type="submit">Create account</button></div></section>')
 
 
-def register_page(error: str = "", email: str = "", needs_code: bool = False, closed: bool = False, answers=None) -> str:
+def _invite_note(invite, reward, months) -> str:
+    """The line on top of the sign-up page for someone who came through a member's invite link (referrals.py)."""
+    if not invite:
+        return ""
+    who = html.escape(invite.get("first_name") or "A friend")
+    return (f'<p class="note invite">🎁 <b>{who}</b> invited you. Create your account and you get a <b>${reward} reward</b>: it unlocks '
+            f'once you have paid for {months} months of any plan, and comes off your next bill.</p>'
+            f'<input type="hidden" name="ref" value="{html.escape(invite.get("code") or "", quote=True)}">')
+
+
+def register_page(error: str = "", email: str = "", needs_code: bool = False, closed: bool = False, answers=None, invite=None,
+                  reward: int = 10, months: int = 3) -> str:
     if closed:
         return _page("Create account", """<h1>Sign-ups are closed</h1><p class="sub">New accounts can't be created right now. Ask the owner of this app for access.</p>
 <p class="alt"><a href="/login">Back to sign in</a></p>""", backdrop="register")
@@ -351,6 +363,7 @@ def register_page(error: str = "", email: str = "", needs_code: bool = False, cl
     return _page("Create account", f"""<h1>Create your account</h1><p class="sub intro">Your portfolio, transactions and watchlist stay private to you. New accounts start on the free plan, which opens the Home tab.</p>
 {_error(error)}
 <form method="post" action="/register">
+{_invite_note(invite, reward, months)}
 <div class="progress" aria-live="polite"><span id="step-label">Step 1 of {len(pages) + 2}</span><div class="track"><i id="step-bar"></i></div></div>
 <div class="step on" data-step="1">
 <label for="email">Email</label>

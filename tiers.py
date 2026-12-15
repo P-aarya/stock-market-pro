@@ -269,6 +269,9 @@ _RULES = [
     # asking for a stock that isn't on Aymetrix yet (from the search bar), and seeing your own requests in Settings
     ("POST", r"/api/stock-requests(/search)?", "stock_requests"),
     ("GET",  r"/api/stock-requests/mine", NO_FEATURE),
+    # Invite friends in Settings: every account has its own invite link
+    ("GET",  r"/api/referrals", NO_FEATURE),
+    ("GET",  r"/join/[^/]+", NO_FEATURE),                      # an invite link: open to anyone (api._JOIN_PATH), listed here for completeness
     # the parts the plan table puts on a plan of their own
     ("GET",  r"/api/support/(tickets(/[^/]+)?|updates)", "raise_ticket"),                   # the Help Desk
     ("POST", r"/api/support/(tickets(/[^/]+/messages)?|updates/seen)", "raise_ticket"),

@@ -141,6 +141,8 @@ ONLY_STOCK_REQUESTS = ["POST /api/stock-requests/search", "POST /api/stock-reque
                        "POST /api/admin/stock-requests-activity/{event_id}/delete", "POST /api/admin/stock-requests-activity/clear",
                        "GET /api/admin/new-listings", "POST /api/admin/new-listings/{ticker}/check",
                        "GET /api/stocks/{ticker}/statements"]   # asking for new stocks (stock_requests.py)
+ONLY_REFERRALS = ["GET /join/{code}", "GET /api/referrals", "GET /api/admin/referrals",
+                  "POST /api/admin/referrals/{referral_id}/given"]                  # invite friends (referrals.py)
 SHARED_ROUTES = 51      # routes both of you had (market data, stocks, news, login ...), plus one Aarya added after the merge
 
 
@@ -156,7 +158,7 @@ class NothingIsLost(unittest.TestCase):
     def test_every_endpoint_either_of_you_built_is_there_exactly_once(self):
         actual = self.routes()
         self.assertEqual(len(actual), len(set(actual)), f"registered twice (the second would never run): {sorted({r for r in actual if actual.count(r) > 1})}")
-        want = {r for r in ONLY_ABHEEK + ONLY_AARYA + ONLY_AARYA_LATER + ONLY_TIERS + ONLY_BILLING + ONLY_STOCK_REQUESTS if r}
+        want = {r for r in ONLY_ABHEEK + ONLY_AARYA + ONLY_AARYA_LATER + ONLY_TIERS + ONLY_BILLING + ONLY_STOCK_REQUESTS + ONLY_REFERRALS if r}
         self.assertFalse(want - set(actual), f"missing: {sorted(want - set(actual))}")
         self.assertEqual(len(set(actual)), SHARED_ROUTES + len(want), "the number of endpoints changed: something was added or lost")
 

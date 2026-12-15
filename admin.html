@@ -37,6 +37,15 @@ h1{font-size:22px;letter-spacing:-.4px}
 .tile .v{font:900 26px/1 var(--mono);letter-spacing:-1px}
 
 .panel{background:var(--bg2);border:1px solid var(--b1);border-radius:12px;overflow:hidden}
+.rr-sum{display:flex;gap:22px;flex-wrap:wrap;margin:0 0 14px;color:var(--t3);font-size:13px}.rr-sum b{color:var(--t1);font-size:16px;margin-right:4px}
+.rr-row{display:grid;grid-template-columns:1.3fr 1.3fr .7fr 1.1fr 1.1fr;gap:12px;padding:12px 16px;border-top:1px solid var(--b1);align-items:center;font-size:13px}
+.rr-row:first-child{border-top:0}.rr-row .email{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rr-head{color:var(--t3);font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;background:rgba(255,255,255,.02)}
+.rr-pill{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:20px;border:1px solid var(--b2);color:var(--t2);display:inline-block;white-space:nowrap}
+.rr-pill.ok{border-color:rgba(79,142,247,.6);color:#8fb6ff}.rr-pill.hot{border-color:var(--yellow);color:var(--yellow)}
+.sub.inv{color:#8fb6ff}
+.btn.rr-give{color:#fff;background:var(--blue);border-color:var(--blue)}.btn.rr-give:hover:not(:disabled){background:#3d7de0;border-color:#3d7de0}
+@media (max-width:760px){.rr-row{grid-template-columns:1fr 1fr}.rr-head{display:none}}
 .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--b1)}
 .tabs{display:flex;gap:3px;background:var(--bg3);border:1px solid var(--b1);border-radius:9px;padding:3px;overflow-x:auto;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
@@ -264,6 +273,7 @@ h1,h2,h3,th,.head,.thead,.pv-sub,.tile .l{font-weight:700!important;}
     <button class="view-btn" type="button" data-view="users">Users<span class="vn" id="vn-users"></span></button>
     <button class="view-btn" type="button" data-view="help">Help Desk<span class="vn" id="vn-help"></span></button>
     <button class="view-btn" type="button" data-view="stocks">Stock requests<span class="vn" id="vn-stocks"></span></button>
+    <button class="view-btn" type="button" data-view="referrals">Referrals<span class="vn" id="vn-referrals"></span></button>
     <button class="view-btn" type="button" data-view="activity">Activity</button>
     <button class="view-btn" type="button" data-view="learn">Learn</button>
     <button class="view-btn" type="button" data-view="plan">View plan</button>
@@ -418,6 +428,12 @@ h1,h2,h3,th,.head,.thead,.pv-sub,.tile .l{font-weight:700!important;}
     </section>
   </section>
 
+  <section class="view" id="view-referrals" aria-label="Referrals">
+    <h1>Referrals</h1>
+    <p class="lead" id="rr-lead">People who joined with a member's invite link. When the new member has paid for 3 months of any plan, both rewards unlock. Give each one as credit on that person's Stripe customer (Stripe › Customers › the person › Adjust invoice balance, credit $10), then press <b>Mark as given</b>.</p>
+    <div class="rr-sum" id="rr-sum"></div>
+    <section class="panel"><div id="rr-list"><div class="empty">Loading…</div></div></section>
+  </section>
   <section class="view" id="view-activity" aria-label="Activity">
     <h1>Activity</h1>
     <p class="lead">The latest account and Help Desk events, newest first.</p>
@@ -491,7 +507,7 @@ function planOf(u){
 function rowHtml(u){
   const reg = ago(u.created_at), last = ago(u.last_login_at);
   return `<div class="row" data-row="${u.id}">
-    <div class="who"><div class="email" title="${escapeHtml(u.email)}">${escapeHtml(u.email)}${u.is_admin ? '<span class="badge b-admin">Admin</span>' : ''}</div>${u.full_name ? `<div class="sub">${escapeHtml(u.full_name)}</div>` : ''}<div class="sub">${escapeHtml(planOf(u))}</div></div>
+    <div class="who"><div class="email" title="${escapeHtml(u.email)}">${escapeHtml(u.email)}${u.is_admin ? '<span class="badge b-admin">Admin</span>' : ''}</div>${u.full_name ? `<div class="sub">${escapeHtml(u.full_name)}</div>` : ''}<div class="sub">${escapeHtml(planOf(u))}</div>${u.invited_by ? `<div class="sub inv">🎁 Invited by ${escapeHtml(u.invited_by)}</div>` : ''}</div>
     <div class="st"><span class="badge b-${escapeHtml(u.status)}">${escapeHtml(u.status)}</span></div>
     <div class="when" title="${escapeHtml(exact(u.created_at))}"><span class="lbl">Registered</span>${reg ? escapeHtml(reg) : '—'}</div>
     <div class="when" title="${escapeHtml(exact(u.last_login_at))}"><span class="lbl">Last sign-in</span>${last ? escapeHtml(last) : '<span class="sub">never</span>'}</div>
@@ -579,7 +595,7 @@ function viewFromHash(){
   const h = (location.hash || '').slice(1);
   const m = h.match(/^ticket-(\d+)$/);
   if(m) return { view: 'help', ticket: Number(m[1]) };
-  return { view: ['overview', 'users', 'help', 'stocks', 'activity', 'learn', 'plan'].includes(h) ? h : 'overview', ticket: null };
+  return { view: ['overview', 'users', 'help', 'stocks', 'referrals', 'activity', 'learn', 'plan'].includes(h) ? h : 'overview', ticket: null };
 }
 function route(){
   const { view, ticket } = viewFromHash();
@@ -592,6 +608,7 @@ function route(){
   else if(view === 'users') load(true);
   else if(view === 'help'){ if(ticket) openStaffTicket(ticket); else loadTickets(); }
   else if(view === 'stocks'){ loadStockRequests(); loadNewListings(); }
+  else if(view === 'referrals') loadReferrals();
   else if(view === 'activity') loadActivity();
   else if(view === 'learn') loadLearnAdmin();
   else if(view === 'plan') loadPreview();
@@ -994,6 +1011,42 @@ async function rqPost(path, ask){
   await loadStockRequests(true); renderStockRequests();
 }
 
+// ── Referrals: who joined with whose invite link, and the rewards to give ──
+const RR_FRIEND = { locked: 'Locked', unlocked: 'To give', given: 'Given', cancelled: 'Not given (account closed)' };
+const RR_INVITER = { waiting: 'Waiting', unlocked: 'To give', given: 'Given', over_limit: 'No reward (10 already)', cancelled: 'Not given (account closed)' };
+function rrReward(r, who){
+  const st = who === 'friend' ? r.friend_reward : r.referrer_reward, words = (who === 'friend' ? RR_FRIEND : RR_INVITER)[st] || st;
+  const at = who === 'friend' ? r.friend_given_at : r.referrer_given_at;
+  if(st === 'unlocked') return `<span class="rr-pill hot">$${rr.reward} to give</span> <button class="btn small rr-give" type="button" data-rr="${r.id}" data-who="${who}">Mark as given</button>`;
+  return `<span class="rr-pill${st === 'given' ? ' ok' : ''}" ${at ? `title="${escapeHtml(exact(at))}"` : ''}>${escapeHtml(words)}</span>`;
+}
+function rrPerson(p){
+  return `<div class="email" title="${escapeHtml(p.email)}">${escapeHtml(p.email)}</div><div class="sub">${p.name ? escapeHtml(p.name) + ' · ' : ''}${escapeHtml(p.status)}</div>`;
+}
+const rr = { reward: 10, months: 3 };
+function renderReferrals(d){
+  rr.reward = d.reward; rr.months = d.paid_months_needed;
+  const vn = document.getElementById('vn-referrals'); vn.textContent = d.to_give || 0; vn.className = 'vn' + (d.to_give ? ' show' : '');
+  const rows = d.referrals;
+  const unlocked = rows.filter(r => r.unlocked_at).length;
+  document.getElementById('rr-sum').innerHTML = `<span><b>${rows.length}</b> joined with a link</span><span><b>${unlocked}</b> reached ${d.paid_months_needed} paid months</span><span><b>${d.to_give}</b> reward${d.to_give === 1 ? '' : 's'} to give</span>`;
+  document.getElementById('rr-list').innerHTML = rows.length
+    ? '<div class="rr-row rr-head"><span>New member</span><span>Invited by</span><span>Paid months</span><span>New member\'s reward</span><span>Inviter\'s reward</span></div>'
+      + rows.map(r => `<div class="rr-row"><div>${rrPerson(r.friend)}<div class="sub">joined ${escapeHtml(ago(r.joined_at) || '')}</div></div><div>${rrPerson(r.referrer)}</div>`
+        + `<div><b>${r.paid_months}</b> of ${d.paid_months_needed}</div><div>${rrReward(r, 'friend')}</div><div>${rrReward(r, 'referrer')}</div></div>`).join('')
+    : '<div class="empty">Nobody has joined with an invite link yet.</div>';
+}
+async function loadReferrals(){
+  try { renderReferrals(await call('/api/admin/referrals')); }
+  catch(e){ document.getElementById('rr-list').innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; }
+}
+document.getElementById('rr-list').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-rr]'); if(!b) return;
+  b.disabled = true; b.textContent = 'Saving…';
+  try { renderReferrals(await call(`/api/admin/referrals/${b.dataset.rr}/given`, { method: 'POST', body: JSON.stringify({ who: b.dataset.who }) })); }
+  catch(err){ b.disabled = false; b.textContent = 'Mark as given'; alert(err.message); }
+});
+
 async function loadActivity(){
   try {
     const d = await call('/api/admin/activity');
@@ -1133,6 +1186,7 @@ setInterval(() => { if(!document.hidden) load(true); }, 30000);
 load(false);
 loadTickets(true);
 loadStockRequests(true);
+loadReferrals();                 // the menu's "rewards to give" count
 route();
 </script>
 </body>
