@@ -1148,8 +1148,7 @@ EVENT_KINDS = {
     "stock_declined": "Decided not to add a requested stock",
     "email_change_sent": "Asked to change their email",
     "email_changed": "Email changed",
-    "referral_unlocked": "Invite rewards unlocked (3 paid months)",
-    "referral_given": "Invite reward marked as given",
+    "referral_used": "Used a $10 invite reward",
 }
 
 

@@ -279,6 +279,29 @@ def _replace_customer(sdk, user, gone) -> str:
         return customer
 
 
+# ── Invite rewards (referrals.py): 3 months of a plan, paid at once, with $10 off ──
+# TO DO (payments): someone with a ready invite reward can buy MONTHS_TO_BUY (3) months of any paid plan in one payment, with
+# referrals.REWARD ($10) off: Basic 3 x $9.99 = $29.97 -> $19.97. Only people with a reward see this option (Settings > Invite
+# friends > "Use my reward"). To switch it on:
+#   1. In Stripe, give each paid plan a price billed every 3 months (recurring interval "month", interval_count 3, amount
+#      3 x the monthly price), and make a coupon: $10 off, duration "once".
+#   2. In start_reward_checkout below, check referrals.ready_rewards(user_id) > 0, then open a Checkout Session like
+#      start_checkout does, with that 3-month price and discounts=[{"coupon": <the $10 coupon>}], and return its URL. (To go
+#      back to monthly billing after the 3 months, use a subscription schedule: 3-month phase first, then the monthly price.)
+#   3. Make reward_checkout_ready() return True.
+# Nothing else is needed: when Stripe says that bill was paid (invoice.paid, a period of 80+ days), process_event passes it to
+# referrals.bill_paid, which marks the reward used and makes the inviter's reward ready.
+
+def reward_checkout_ready() -> bool:
+    """Whether the "Use my reward" purchase is set up (see above). Until then Settings says it is coming soon."""
+    return False
+
+
+def start_reward_checkout(user_id, level, base_url) -> str:
+    """The Stripe page for buying 3 months of plan `level` with an invite reward. Not set up yet (see above)."""
+    raise BillingError("Buying 3 months with your reward isn't available just yet. It will be soon: your reward is kept for you.", 503)
+
+
 def start_checkout(user_id, level, base_url) -> str:
     """The address of Stripe's payment page for this plan. Raises BillingError with something to tell the person."""
     user = _account(user_id)

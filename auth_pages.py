@@ -341,8 +341,8 @@ def _invite_note(invite, reward, months) -> str:
     if not invite:
         return ""
     who = html.escape(invite.get("first_name") or "A friend")
-    return (f'<p class="note invite">🎁 <b>{who}</b> invited you. Create your account and you get a <b>${reward} reward</b>: it unlocks '
-            f'once you have paid for {months} months of any plan, and comes off your next bill.</p>'
+    return (f'<p class="note invite">🎁 <b>{who}</b> invited you. You get a <b>${reward} reward</b>. Unlock it when you buy at least '
+            f'{months} months of any plan.</p>'
             f'<input type="hidden" name="ref" value="{html.escape(invite.get("code") or "", quote=True)}">')
 
 

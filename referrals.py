@@ -2,16 +2,17 @@
 Invite friends: every member has a personal link (/join/CODE). Someone who creates an account through it is that member's
 referral, and both can earn a reward:
 
-  * The new member gets REWARD ($10) at once, shown as locked. It unlocks when they have paid for PAID_MONTHS (3) months of any
-    plan: each paid monthly bill counts once (Stripe's "invoice paid" message for a subscription's first or monthly bill).
-  * The member who invited them gets REWARD at that same moment, for up to MAX_REWARDED (10) friends. Later friends still show
-    in their list, without a reward.
-  * Only new accounts count: an address that was already invited once (or invited itself) earns nothing again, and an account
-    has to be approved and still open when its reward unlocks.
+  * The new member gets a REWARD ($10) reward as soon as they join. It can only be used on a purchase of at least
+    MONTHS_TO_BUY (3) months of any plan, paid in one go: $10 off that price (Basic: 3 x $9.99 = $29.97, with the reward
+    $19.97). One reward per 3-month purchase.
+  * The member who invited them gets REWARD when the new member makes that purchase, for up to MAX_REWARDED (10) friends, and
+    uses it the same way. Later friends still show in their list, without a reward.
+  * Only new accounts count: an address that was already invited once (or invites itself) earns nothing again, and an account
+    has to be open (approved) when a reward is earned.
 
-An unlocked reward is not yet money off anyone's bill. Until taking it off the next bill is done in Stripe (give_credit below,
-for whoever looks after payments), an administrator gives it by hand in Stripe and then presses "Mark as given" in the Admin
-Center, so it shows as given.
+The 3-month purchase with the reward is made in Stripe (billing.start_reward_checkout, for whoever looks after payments). When
+Stripe says it was paid (a bill covering 3 months or more, see bill_paid), the reward is marked used here and the inviter's
+reward becomes ready. Until that checkout exists, an administrator can mark a reward used by hand in the Admin Center.
 
 Nothing about a friend is stored before they sign up themselves; the link is shared by the member, never sent by us.
 """
@@ -23,14 +24,16 @@ import time
 log = logging.getLogger("referrals")
 
 REWARD = 10                      # US dollars, for each of the two people
-PAID_MONTHS = 3                  # monthly bills the new member pays before the rewards unlock
+MONTHS_TO_BUY = 3                # a reward is used on a purchase of at least this many months of a plan, paid at once
 MAX_REWARDED = 10                # friends a member can be rewarded for
-CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"      # no 0/O or 1/I/L, which get mixed up when typed
+CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"       # no 0/O or 1/I/L, which get mixed up when typed
 CODE_LENGTH = 6
-COUNTED_BILLS = frozenset({"subscription_create", "subscription_cycle"})   # a plan's first bill and its monthly ones (not a mid-month change)
+THREE_MONTH_DAYS = 80            # a bill whose period is at least this long covers 3 months (Stripe's 3-month periods are 89-92 days)
 
-# friend_reward:   locked -> unlocked -> given          (cancelled: the account was closed before it unlocked)
-# referrer_reward: waiting -> unlocked -> given          (over_limit: the member already had MAX_REWARDED; cancelled: account closed)
+# friend_reward:   ready -> used                        (cancelled: the account was closed before it was used)
+# referrer_reward: waiting -> ready -> used              (over_limit: the member already had MAX_REWARDED; cancelled: account closed)
+# The columns paid_months and unlocked_at come from the first version: unlocked_at is now when the friend used their reward,
+# friend_given_at / referrer_given_at when each reward was used. referral_payments holds the bills that used a reward.
 TABLES = (
     """CREATE TABLE IF NOT EXISTS referral_codes (
         user_id INT NOT NULL PRIMARY KEY,
@@ -46,7 +49,7 @@ TABLES = (
         joined_at INT NOT NULL,
         paid_months INT NOT NULL DEFAULT 0,
         unlocked_at INT NULL,
-        friend_reward VARCHAR(12) NOT NULL DEFAULT 'locked',
+        friend_reward VARCHAR(12) NOT NULL DEFAULT 'ready',
         referrer_reward VARCHAR(12) NOT NULL DEFAULT 'waiting',
         friend_given_at INT NULL,
         referrer_given_at INT NULL,
@@ -58,8 +61,13 @@ TABLES = (
         paid_at INT NOT NULL,
         INDEX (friend_id)
     )""",
+    # rows saved by the first version (rewards that unlocked after 3 monthly bills) in this version's words; harmless when run again
+    "UPDATE referrals SET friend_reward = 'ready' WHERE friend_reward = 'locked'",
+    "UPDATE referrals SET friend_reward = 'used' WHERE friend_reward IN ('unlocked', 'given')",
+    "UPDATE referrals SET referrer_reward = 'ready' WHERE referrer_reward = 'unlocked'",
+    "UPDATE referrals SET referrer_reward = 'used' WHERE referrer_reward = 'given'",
 )
-FIELDS = ("id", "referrer_id", "friend_id", "friend_email", "code", "joined_at", "paid_months", "unlocked_at",
+FIELDS = ("id", "referrer_id", "friend_id", "friend_email", "code", "joined_at", "unlocked_at",
           "friend_reward", "referrer_reward", "friend_given_at", "referrer_given_at")
 
 
@@ -71,6 +79,13 @@ def clean_code(raw):
     """The code as typed or carried in a link, or "" if it can't be one."""
     code = str(raw or "").strip().upper()[:CODE_LENGTH + 2]
     return code if len(code) == CODE_LENGTH and all(c in CODE_LETTERS for c in code) else ""
+
+
+def _next_referrer(current, rewarded, referrer_ok, limit):
+    """What the inviter's reward becomes when their friend uses theirs."""
+    if current != "waiting":
+        return current
+    return "cancelled" if not referrer_ok else "over_limit" if rewarded >= limit else "ready"
 
 
 class MySQLStore:
@@ -94,6 +109,16 @@ class MySQLStore:
             except Exception:
                 conn.rollback()
                 raise
+
+    def _retrying(self, work):
+        """Run a transaction that locks rows; if the database picks it to give way to another one (a deadlock), run it again."""
+        for attempt in range(4):
+            try:
+                return self._run(work)
+            except Exception as e:                   # noqa: BLE001
+                if getattr(e, "errno", None) != 1213 or attempt == 3:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
 
     @staticmethod
     def _row(row):
@@ -128,8 +153,8 @@ class MySQLStore:
         """True if this friend became a referral; False if the account or the address was already one."""
         def work(conn):
             cur = conn.cursor()
-            cur.execute("INSERT IGNORE INTO referrals (referrer_id, friend_id, friend_email, code, joined_at) VALUES (%s, %s, %s, %s, %s)",
-                        (referrer_id, friend_id, friend_email, code, now))
+            cur.execute("INSERT IGNORE INTO referrals (referrer_id, friend_id, friend_email, code, joined_at, friend_reward, referrer_reward) "
+                        "VALUES (%s, %s, %s, %s, %s, 'ready', 'waiting')", (referrer_id, friend_id, friend_email, code, now))
             conn.commit()
             return cur.rowcount == 1
         return self._run(work)
@@ -162,64 +187,77 @@ class MySQLStore:
             return [self._row(r) for r in cur.fetchall()]
         return self._run(work)
 
-    def add_payment(self, invoice_id, friend_id, now):
-        """Count one paid bill (once, however often Stripe tells us). Returns how many bills this friend has paid."""
-        def work(conn):
-            cur = conn.cursor()
-            cur.execute("INSERT IGNORE INTO referral_payments (invoice_id, friend_id, paid_at) VALUES (%s, %s, %s)", (invoice_id, friend_id, now))
-            cur.execute("SELECT COUNT(*) FROM referral_payments WHERE friend_id = %s", (friend_id,))
-            months = int(cur.fetchone()[0])
-            cur.execute("UPDATE referrals SET paid_months = %s WHERE friend_id = %s", (months, friend_id))
-            conn.commit()
-            return months
-        return self._run(work)
-
-    def unlock(self, friend_id, friend_ok, referrer_ok, limit, now):
-        """Unlock both rewards of a friend whose reward is still locked. The member's code row is locked first, so unlocks for one
-        member happen one after another and two friends finishing at the same moment can't take the member past `limit`.
-        Returns the row, or None."""
+    def use(self, user_id, invoice_id, friend_ok, referrer_ok, limit, now):
+        """`user_id` paid a 3-month bill (`invoice_id`, counted once however often Stripe tells us). Uses one of their ready
+        rewards: their own from joining first, otherwise the oldest one they earned by inviting. When their own is used, their
+        inviter's reward becomes ready. The inviter's code row is locked first, so rewards for one inviter are decided one after
+        another and can't pass `limit`. Returns ("friend" | "referrer", row) or None."""
         def work(conn):
             cur = conn.cursor(dictionary=True)
-            cur.execute("SELECT referrer_id FROM referrals WHERE friend_id = %s", (friend_id,))
+            cur.execute("SELECT referrer_id FROM referrals WHERE friend_id = %s", (user_id,))
+            own = cur.fetchone()
+            if own:
+                cur.execute("SELECT user_id FROM referral_codes WHERE user_id = %s FOR UPDATE", (own["referrer_id"],))
+                cur.fetchall()
+            cur.execute("INSERT IGNORE INTO referral_payments (invoice_id, friend_id, paid_at) VALUES (%s, %s, %s)", (invoice_id, user_id, now))
+            if cur.rowcount != 1:                    # this bill was already counted
+                conn.commit()
+                return None
+            cur.execute("SELECT * FROM referrals WHERE friend_id = %s AND friend_reward = 'ready' FOR UPDATE", (user_id,))
+            row = cur.fetchone()
+            if row:
+                cur.execute("SELECT COUNT(*) AS n FROM referrals WHERE referrer_id = %s AND referrer_reward IN ('ready', 'used') FOR UPDATE",
+                            (row["referrer_id"],))     # a locking read sees what earlier decisions just saved, not an older snapshot
+                rewarded = int(cur.fetchone()["n"])
+                nxt = _next_referrer(row["referrer_reward"], rewarded, friend_ok and referrer_ok, limit)
+                cur.execute("UPDATE referrals SET friend_reward = 'used', friend_given_at = %s, unlocked_at = %s, referrer_reward = %s WHERE id = %s",
+                            (now, now, nxt, row["id"]))
+                who, rid = "friend", row["id"]
+            else:
+                cur.execute("SELECT * FROM referrals WHERE referrer_id = %s AND referrer_reward = 'ready' ORDER BY unlocked_at, id LIMIT 1 FOR UPDATE",
+                            (user_id,))
+                row = cur.fetchone()
+                if not row:
+                    conn.commit()
+                    return None
+                cur.execute("UPDATE referrals SET referrer_reward = 'used', referrer_given_at = %s WHERE id = %s", (now, row["id"]))
+                who, rid = "referrer", row["id"]
+            conn.commit()
+            cur.execute("SELECT * FROM referrals WHERE id = %s", (rid,))
+            return who, self._row(cur.fetchone())
+        return self._retrying(work)
+
+    def mark_used(self, referral_id, who, referrer_ok, limit, now):
+        """An administrator marks one reward used by hand. Using the friend's reward makes the inviter's ready, as a purchase would.
+        True if that reward was ready and is now used."""
+        def work(conn):
+            cur = conn.cursor(dictionary=True)
+            cur.execute("SELECT referrer_id FROM referrals WHERE id = %s", (referral_id,))
             found = cur.fetchone()
             if not found:
                 conn.commit()
-                return None
+                return False
             cur.execute("SELECT user_id FROM referral_codes WHERE user_id = %s FOR UPDATE", (found["referrer_id"],))
             cur.fetchall()
-            cur.execute("SELECT * FROM referrals WHERE friend_id = %s FOR UPDATE", (friend_id,))
+            cur.execute("SELECT * FROM referrals WHERE id = %s FOR UPDATE", (referral_id,))
             row = cur.fetchone()
-            if not row or row["friend_reward"] != "locked":
-                conn.commit()
-                return None
-            cur.execute("SELECT COUNT(*) AS n FROM referrals WHERE referrer_id = %s AND referrer_reward IN ('unlocked', 'given') FOR UPDATE",
-                        (row["referrer_id"],))      # a locking read sees what the member's earlier unlocks just saved, not an older snapshot
-            rewarded = int(cur.fetchone()["n"])
-            friend = "unlocked" if friend_ok else "cancelled"
-            referrer = ("cancelled" if not friend_ok or not referrer_ok else "over_limit" if rewarded >= limit else "unlocked")
-            cur.execute("UPDATE referrals SET friend_reward = %s, referrer_reward = %s, unlocked_at = %s WHERE id = %s",
-                        (friend, referrer, now, row["id"]))
+            if who == "friend":
+                if row["friend_reward"] != "ready":
+                    conn.commit()
+                    return False
+                cur.execute("SELECT COUNT(*) AS n FROM referrals WHERE referrer_id = %s AND referrer_reward IN ('ready', 'used') FOR UPDATE",
+                            (row["referrer_id"],))
+                nxt = _next_referrer(row["referrer_reward"], int(cur.fetchone()["n"]), referrer_ok, limit)
+                cur.execute("UPDATE referrals SET friend_reward = 'used', friend_given_at = %s, unlocked_at = %s, referrer_reward = %s WHERE id = %s",
+                            (now, now, nxt, referral_id))
+            else:
+                if row["referrer_reward"] != "ready":
+                    conn.commit()
+                    return False
+                cur.execute("UPDATE referrals SET referrer_reward = 'used', referrer_given_at = %s WHERE id = %s", (now, referral_id))
             conn.commit()
-            cur.execute("SELECT * FROM referrals WHERE id = %s", (row["id"],))
-            return self._row(cur.fetchone())
-        for attempt in range(4):                         # the database may still pick one of two waiting payments to retry
-            try:
-                return self._run(work)
-            except Exception as e:                       # noqa: BLE001
-                if getattr(e, "errno", None) != 1213 or attempt == 3:
-                    raise
-                time.sleep(0.05 * (attempt + 1))
-
-    def mark_given(self, referral_id, who, now):
-        """who: "friend" or "referrer". True if that reward was unlocked and is now given."""
-        column, at = (("friend_reward", "friend_given_at") if who == "friend" else ("referrer_reward", "referrer_given_at"))
-
-        def work(conn):
-            cur = conn.cursor()
-            cur.execute(f"UPDATE referrals SET {column} = 'given', {at} = %s WHERE id = %s AND {column} = 'unlocked'", (now, referral_id))
-            conn.commit()
-            return cur.rowcount == 1
-        return self._run(work)
+            return True
+        return self._retrying(work)
 
 
 class MemoryStore:
@@ -243,7 +281,7 @@ class MemoryStore:
         if any(r["friend_id"] == friend_id or r["friend_email"] == friend_email for r in self.rows.values()):
             return False
         self.rows[self._next] = {"id": self._next, "referrer_id": referrer_id, "friend_id": friend_id, "friend_email": friend_email,
-                                 "code": code, "joined_at": now, "paid_months": 0, "unlocked_at": None, "friend_reward": "locked",
+                                 "code": code, "joined_at": now, "unlocked_at": None, "friend_reward": "ready",
                                  "referrer_reward": "waiting", "friend_given_at": None, "referrer_given_at": None}
         self._next += 1
         return True
@@ -261,30 +299,38 @@ class MemoryStore:
     def everything(self):
         return [dict(r) for r in sorted(self.rows.values(), key=lambda r: (-r["joined_at"], -r["id"]))]
 
-    def add_payment(self, invoice_id, friend_id, now):
-        self.payments.setdefault(invoice_id, friend_id)
-        months = sum(1 for f in self.payments.values() if f == friend_id)
-        for r in self.rows.values():
-            if r["friend_id"] == friend_id:
-                r["paid_months"] = months
-        return months
+    def _rewarded(self, referrer_id):
+        return sum(1 for r in self.rows.values() if r["referrer_id"] == referrer_id and r["referrer_reward"] in ("ready", "used"))
 
-    def unlock(self, friend_id, friend_ok, referrer_ok, limit, now):
-        row = next((r for r in self.rows.values() if r["friend_id"] == friend_id), None)
-        if not row or row["friend_reward"] != "locked":
+    def use(self, user_id, invoice_id, friend_ok, referrer_ok, limit, now):
+        if invoice_id in self.payments:
             return None
-        rewarded = sum(1 for r in self.rows.values() if r["referrer_id"] == row["referrer_id"] and r["referrer_reward"] in ("unlocked", "given"))
-        row["friend_reward"] = "unlocked" if friend_ok else "cancelled"
-        row["referrer_reward"] = "cancelled" if not friend_ok or not referrer_ok else "over_limit" if rewarded >= limit else "unlocked"
-        row["unlocked_at"] = now
-        return dict(row)
+        self.payments[invoice_id] = user_id
+        row = next((r for r in self.rows.values() if r["friend_id"] == user_id and r["friend_reward"] == "ready"), None)
+        if row:
+            nxt = _next_referrer(row["referrer_reward"], self._rewarded(row["referrer_id"]), friend_ok and referrer_ok, limit)
+            row.update(friend_reward="used", friend_given_at=now, unlocked_at=now, referrer_reward=nxt)
+            return "friend", dict(row)
+        ready = sorted((r for r in self.rows.values() if r["referrer_id"] == user_id and r["referrer_reward"] == "ready"),
+                       key=lambda r: (r["unlocked_at"] or 0, r["id"]))
+        if not ready:
+            return None
+        ready[0].update(referrer_reward="used", referrer_given_at=now)
+        return "referrer", dict(ready[0])
 
-    def mark_given(self, referral_id, who, now):
+    def mark_used(self, referral_id, who, referrer_ok, limit, now):
         row = self.rows.get(referral_id)
-        column, at = (("friend_reward", "friend_given_at") if who == "friend" else ("referrer_reward", "referrer_given_at"))
-        if not row or row[column] != "unlocked":
+        if not row:
             return False
-        row[column], row[at] = "given", now
+        if who == "friend":
+            if row["friend_reward"] != "ready":
+                return False
+            nxt = _next_referrer(row["referrer_reward"], self._rewarded(row["referrer_id"]), referrer_ok, limit)
+            row.update(friend_reward="used", friend_given_at=now, unlocked_at=now, referrer_reward=nxt)
+            return True
+        if row["referrer_reward"] != "ready":
+            return False
+        row.update(referrer_reward="used", referrer_given_at=now)
         return True
 
 
@@ -342,7 +388,7 @@ def message(url):
 
 
 def inviter(code):
-    """Who a code belongs to, if they can still invite: {"id", "first_name"} or None."""
+    """Who a code belongs to, if they can still invite: {"id", "first_name", "code"} or None."""
     code = clean_code(code)
     if not code:
         return None
@@ -353,7 +399,7 @@ def inviter(code):
     return {"id": owner, "first_name": first_name(account.get("name")), "code": code}
 
 
-# ── signing up and paying ──
+# ── signing up and buying ──
 
 def joined(friend, code, now=None):
     """A new account was created with `code` (from the link). Returns True if it became a referral."""
@@ -363,52 +409,69 @@ def joined(friend, code, now=None):
     return store.add(who["id"], friend["id"], str(friend["email"]).lower(), who["code"], int(now or time.time()))
 
 
+def covers_three_months(invoice):
+    """Whether a paid Stripe bill is a purchase of at least MONTHS_TO_BUY months: one of its lines covers 80+ days."""
+    lines = ((invoice.get("lines") or {}).get("data") or []) if isinstance(invoice.get("lines"), dict) else []
+    for line in lines:
+        period = (line or {}).get("period") or {}
+        try:
+            if int(period.get("end") or 0) - int(period.get("start") or 0) >= THREE_MONTH_DAYS * 86400:
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
+
+
 def bill_paid(user_id, invoice, now=None):
-    """Stripe says a bill was paid. If it was a referred member's first or monthly plan bill, count it, and unlock both rewards on
-    the PAID_MONTHS-th. Returns the unlocked row, or None."""
-    if not isinstance(invoice, dict) or not invoice.get("id"):
+    """Stripe says a bill was paid. If it was a purchase of 3+ months by someone with a ready reward, that reward is used (and,
+    for a new member's own reward, their inviter's becomes ready). Returns ("friend" | "referrer", row) or None."""
+    if not isinstance(invoice, dict) or not invoice.get("id") or int(invoice.get("amount_paid") or 0) <= 0:
         return None
-    if invoice.get("billing_reason") not in COUNTED_BILLS or int(invoice.get("amount_paid") or 0) <= 0:
+    if not covers_three_months(invoice):
         return None
-    row = store.of_friend(user_id)
-    if not row or row["friend_reward"] != "locked":
-        return None
-    now = int(now or time.time())
-    months = store.add_payment(str(invoice["id"]), user_id, now)
-    if months < PAID_MONTHS:
-        return None
-    done = store.unlock(user_id, _open(_account(user_id)), _open(_account(row["referrer_id"])), MAX_REWARDED, now)
+    own = store.of_friend(user_id)
+    referrer_ok = _open(_account(own["referrer_id"])) if own else False
+    done = store.use(user_id, str(invoice["id"]), _open(_account(user_id)), referrer_ok, MAX_REWARDED, int(now or time.time()))
     if done:
         import auth
-        auth.log_event("referral_unlocked", user_id, row["referrer_id"], f"friend {done['friend_reward']}, inviter {done['referrer_reward']}")
+        who, row = done
+        detail = f"used own ${REWARD} reward; inviter's reward {row['referrer_reward']}" if who == "friend" else f"used a ${REWARD} invite reward"
+        auth.log_event("referral_used", user_id, user_id, detail)
     return done
 
 
-def give_credit(user_id, dollars, note):
-    """Take `dollars` off this account's next bill in Stripe. Not done yet: for now an administrator gives the credit in Stripe by
-    hand and presses "Mark as given" in the Admin Center. To automate it later, add a negative customer balance transaction
-    (stripe.Customer.create_balance_transaction) on the account's Stripe customer here and call mark_given afterwards."""
-    raise NotImplementedError
+def ready_rewards(user_id):
+    """How many $REWARD rewards this account can use now (its own from joining, plus those it earned by inviting)."""
+    own = store.of_friend(user_id)
+    return (1 if own and own["friend_reward"] == "ready" else 0) + sum(1 for r in store.by_referrer(user_id) if r["referrer_reward"] == "ready")
 
 
-def mark_given(referral_id, who, admin_id, now=None):
+def mark_used(referral_id, who, admin_id, now=None):
+    """An administrator marks a reward used by hand (for a 3-month purchase made outside the reward checkout)."""
     if who not in ("friend", "referrer"):
         raise ValueError(who)
-    done = store.mark_given(int(referral_id), who, int(now or time.time()))
+    row = store.get(int(referral_id))
+    if not row or not _open(_account(row["friend_id"] if who == "friend" else row["referrer_id"])):
+        return False                                     # only an open (approved) account can have bought 3 months
+    done = store.mark_used(int(referral_id), who, _open(_account(row["referrer_id"])), MAX_REWARDED, int(now or time.time()))
     if done:
         import auth
-        row = store.get(int(referral_id))
-        auth.log_event("referral_given", row["friend_id"] if who == "friend" else row["referrer_id"], admin_id, f"${REWARD} reward ({who})")
+        auth.log_event("referral_used", row["friend_id"] if who == "friend" else row["referrer_id"], admin_id,
+                       f"${REWARD} reward marked used ({'new member' if who == 'friend' else 'inviter'})")
     return done
 
 
 # ── what the pages show ──
 
-FRIEND_STATUS = {"locked": "Locked", "unlocked": "Unlocked", "given": "Given", "cancelled": "Not given (account closed)"}
-
-
-def _months(row):
-    return min(int(row["paid_months"] or 0), PAID_MONTHS)
+def offers():
+    """What a reward buys: every paid plan for MONTHS_TO_BUY months, with and without the reward."""
+    import tiers
+    out = []
+    for level, t in sorted(tiers.TIERS.items()):                 # the same plans billing.paid_plans() sells
+        if t.price and t.price > 0:
+            full = round(t.price * MONTHS_TO_BUY, 2)
+            out.append({"level": level, "name": t.name, "full": full, "with_reward": round(full - REWARD, 2)})
+    return out
 
 
 def mine(user_id, base):
@@ -419,37 +482,42 @@ def mine(user_id, base):
     for r in store.by_referrer(user_id):
         account = _account(r["friend_id"])
         status = (account or {}).get("status")
-        if r["referrer_reward"] in ("unlocked", "given"):
+        if r["referrer_reward"] in ("ready", "used"):
             rewarded += 1
-        if r["referrer_reward"] == "given":
-            stage, reward = "Reward given", f"+${REWARD}"
-        elif r["referrer_reward"] == "unlocked":
-            stage, reward = "Reward unlocked", f"+${REWARD}"
+        if r["referrer_reward"] == "used":
+            stage, reward = "Bought 3 months · you used this reward", f"${REWARD}"
+        elif r["referrer_reward"] == "ready":
+            stage, reward = "Bought 3 months · your reward is ready", f"${REWARD}"
         elif r["referrer_reward"] == "over_limit":
-            stage, reward = "Joined (reward limit reached)", "–"
+            stage, reward = "Bought 3 months (reward limit reached)", "–"
         elif r["referrer_reward"] == "cancelled" or status in (None, "deleted", "blocked"):
             stage, reward = "Account closed", "–"
         elif status == "pending":
             stage, reward = "Waiting for approval", "–"
         else:
-            stage, reward = f"Paid {_months(r)} of {PAID_MONTHS} months", "–"
+            stage, reward = "Joined · not bought 3 months yet", "–"
         friends.append({"name": short_name((account or {}).get("name")) or "A friend", "joined_at": r["joined_at"], "stage": stage,
-                        "reward": reward, "done": r["referrer_reward"] in ("unlocked", "given")})
+                        "reward": reward, "done": r["referrer_reward"] in ("ready", "used")})
     own = store.of_friend(user_id)
     my_reward = None
     if own:
         who = _account(own["referrer_id"])
-        my_reward = {"from": first_name((who or {}).get("name")) or "a friend", "status": own["friend_reward"],
-                     "label": FRIEND_STATUS.get(own["friend_reward"], own["friend_reward"]), "paid_months": _months(own)}
-    return {"code": code, "link": url, "message": message(url), "reward": REWARD, "paid_months_needed": PAID_MONTHS,
+        my_reward = {"from": first_name((who or {}).get("name")) or "a friend", "status": own["friend_reward"]}
+    ready = ready_rewards(user_id)
+    try:
+        import billing
+        can_buy = bool(billing.reward_checkout_ready())
+    except Exception:                                    # noqa: BLE001
+        can_buy = False
+    return {"code": code, "link": url, "message": message(url), "reward": REWARD, "months": MONTHS_TO_BUY,
             "max_rewarded": MAX_REWARDED, "friends": friends, "signed_up": len(friends), "rewarded": rewarded,
-            "earned": rewarded * REWARD + (REWARD if own and own["friend_reward"] in ("unlocked", "given") else 0), "my_reward": my_reward}
+            "ready": ready, "ready_dollars": ready * REWARD, "my_reward": my_reward,
+            "offers": offers() if ready else [], "can_buy": can_buy and ready > 0}
 
 
 def admin_list():
     """The Admin Center: every referral with both people and both rewards."""
-    out = []
-    names = {}
+    out, names = [], {}
 
     def person(uid):
         if uid not in names:
@@ -459,10 +527,11 @@ def admin_list():
         return names[uid]
     for r in store.everything():
         out.append({"id": r["id"], "friend": person(r["friend_id"]), "referrer": person(r["referrer_id"]), "joined_at": r["joined_at"],
-                    "paid_months": _months(r), "unlocked_at": r["unlocked_at"], "friend_reward": r["friend_reward"],
-                    "referrer_reward": r["referrer_reward"], "friend_given_at": r["friend_given_at"], "referrer_given_at": r["referrer_given_at"]})
-    to_give = sum((r["friend_reward"] == "unlocked") + (r["referrer_reward"] == "unlocked") for r in out)
-    return {"referrals": out, "to_give": to_give, "reward": REWARD, "paid_months_needed": PAID_MONTHS, "max_rewarded": MAX_REWARDED}
+                    "bought_at": r["unlocked_at"], "friend_reward": r["friend_reward"], "referrer_reward": r["referrer_reward"],
+                    "friend_used_at": r["friend_given_at"], "referrer_used_at": r["referrer_given_at"]})
+    bought = sum(1 for r in out if r["bought_at"])
+    ready = sum((r["friend_reward"] == "ready") + (r["referrer_reward"] == "ready") for r in out)
+    return {"referrals": out, "bought": bought, "ready": ready, "reward": REWARD, "months": MONTHS_TO_BUY, "max_rewarded": MAX_REWARDED}
 
 
 def invited_by(user_ids):

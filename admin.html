@@ -430,7 +430,7 @@ h1,h2,h3,th,.head,.thead,.pv-sub,.tile .l{font-weight:700!important;}
 
   <section class="view" id="view-referrals" aria-label="Referrals">
     <h1>Referrals</h1>
-    <p class="lead" id="rr-lead">People who joined with a member's invite link. When the new member has paid for 3 months of any plan, both rewards unlock. Give each one as credit on that person's Stripe customer (Stripe › Customers › the person › Adjust invoice balance, credit $10), then press <b>Mark as given</b>.</p>
+    <p class="lead" id="rr-lead">People who joined with a member's invite link. A new member gets a $10 reward when they join, used when they buy at least 3 months of any plan ($10 off). Their inviter then gets a $10 reward, used the same way. Rewards are marked used by themselves when the purchase is paid; <b>Mark as used</b> is only for a purchase made another way.</p>
     <div class="rr-sum" id="rr-sum"></div>
     <section class="panel"><div id="rr-list"><div class="empty">Loading…</div></div></section>
   </section>
@@ -1012,28 +1012,26 @@ async function rqPost(path, ask){
 }
 
 // ── Referrals: who joined with whose invite link, and the rewards to give ──
-const RR_FRIEND = { locked: 'Locked', unlocked: 'To give', given: 'Given', cancelled: 'Not given (account closed)' };
-const RR_INVITER = { waiting: 'Waiting', unlocked: 'To give', given: 'Given', over_limit: 'No reward (10 already)', cancelled: 'Not given (account closed)' };
+const RR_FRIEND = { ready: 'Ready', used: 'Used', cancelled: 'Not given (account closed)' };
+const RR_INVITER = { waiting: 'Waiting', ready: 'Ready', used: 'Used', over_limit: 'No reward (10 already)', cancelled: 'Not given (account closed)' };
 function rrReward(r, who){
   const st = who === 'friend' ? r.friend_reward : r.referrer_reward, words = (who === 'friend' ? RR_FRIEND : RR_INVITER)[st] || st;
-  const at = who === 'friend' ? r.friend_given_at : r.referrer_given_at;
-  if(st === 'unlocked') return `<span class="rr-pill hot">$${rr.reward} to give</span> <button class="btn small rr-give" type="button" data-rr="${r.id}" data-who="${who}">Mark as given</button>`;
-  return `<span class="rr-pill${st === 'given' ? ' ok' : ''}" ${at ? `title="${escapeHtml(exact(at))}"` : ''}>${escapeHtml(words)}</span>`;
+  const at = who === 'friend' ? r.friend_used_at : r.referrer_used_at;
+  const pill = `<span class="rr-pill${st === 'used' ? ' ok' : st === 'ready' ? ' hot' : ''}" ${at ? `title="Used ${escapeHtml(exact(at))}"` : ''}>${escapeHtml(words)}</span>`;
+  const owner = who === 'friend' ? r.friend : r.referrer;
+  return st === 'ready' && owner.status === 'approved' ? `${pill} <button class="btn small rr-give" type="button" data-rr="${r.id}" data-who="${who}">Mark as used</button>` : pill;
 }
 function rrPerson(p){
   return `<div class="email" title="${escapeHtml(p.email)}">${escapeHtml(p.email)}</div><div class="sub">${p.name ? escapeHtml(p.name) + ' · ' : ''}${escapeHtml(p.status)}</div>`;
 }
-const rr = { reward: 10, months: 3 };
 function renderReferrals(d){
-  rr.reward = d.reward; rr.months = d.paid_months_needed;
-  const vn = document.getElementById('vn-referrals'); vn.textContent = d.to_give || 0; vn.className = 'vn' + (d.to_give ? ' show' : '');
+  const vn = document.getElementById('vn-referrals'); vn.textContent = d.referrals.length || 0; vn.className = 'vn' + (d.referrals.length ? ' show' : '');
   const rows = d.referrals;
-  const unlocked = rows.filter(r => r.unlocked_at).length;
-  document.getElementById('rr-sum').innerHTML = `<span><b>${rows.length}</b> joined with a link</span><span><b>${unlocked}</b> reached ${d.paid_months_needed} paid months</span><span><b>${d.to_give}</b> reward${d.to_give === 1 ? '' : 's'} to give</span>`;
+  document.getElementById('rr-sum').innerHTML = `<span><b>${rows.length}</b> joined with a link</span><span><b>${d.bought}</b> bought ${d.months} months with their reward</span><span><b>${d.ready}</b> reward${d.ready === 1 ? '' : 's'} ready to use</span>`;
   document.getElementById('rr-list').innerHTML = rows.length
-    ? '<div class="rr-row rr-head"><span>New member</span><span>Invited by</span><span>Paid months</span><span>New member\'s reward</span><span>Inviter\'s reward</span></div>'
+    ? '<div class="rr-row rr-head"><span>New member</span><span>Invited by</span><span>Bought 3 months</span><span>New member\'s reward</span><span>Inviter\'s reward</span></div>'
       + rows.map(r => `<div class="rr-row"><div>${rrPerson(r.friend)}<div class="sub">joined ${escapeHtml(ago(r.joined_at) || '')}</div></div><div>${rrPerson(r.referrer)}</div>`
-        + `<div><b>${r.paid_months}</b> of ${d.paid_months_needed}</div><div>${rrReward(r, 'friend')}</div><div>${rrReward(r, 'referrer')}</div></div>`).join('')
+        + `<div>${r.bought_at ? escapeHtml(ago(r.bought_at) || 'yes') : '<span class="sub">not yet</span>'}</div><div>${rrReward(r, 'friend')}</div><div>${rrReward(r, 'referrer')}</div></div>`).join('')
     : '<div class="empty">Nobody has joined with an invite link yet.</div>';
 }
 async function loadReferrals(){
@@ -1042,9 +1040,10 @@ async function loadReferrals(){
 }
 document.getElementById('rr-list').addEventListener('click', async e => {
   const b = e.target.closest('button[data-rr]'); if(!b) return;
+  if(!confirm('Mark this $10 reward as used? Only do this for a 3-month purchase made outside the reward checkout.')) return;
   b.disabled = true; b.textContent = 'Saving…';
-  try { renderReferrals(await call(`/api/admin/referrals/${b.dataset.rr}/given`, { method: 'POST', body: JSON.stringify({ who: b.dataset.who }) })); }
-  catch(err){ b.disabled = false; b.textContent = 'Mark as given'; alert(err.message); }
+  try { renderReferrals(await call(`/api/admin/referrals/${b.dataset.rr}/used`, { method: 'POST', body: JSON.stringify({ who: b.dataset.who }) })); }
+  catch(err){ b.disabled = false; b.textContent = 'Mark as used'; alert(err.message); }
 });
 
 async function loadActivity(){
@@ -1186,7 +1185,7 @@ setInterval(() => { if(!document.hidden) load(true); }, 30000);
 load(false);
 loadTickets(true);
 loadStockRequests(true);
-loadReferrals();                 // the menu's "rewards to give" count
+loadReferrals();                 // the menu's count
 route();
 </script>
 </body>

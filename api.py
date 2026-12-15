@@ -383,7 +383,7 @@ def register_page(request: Request):
     if not ALLOW_SIGNUP:
         return HTMLResponse(auth_pages.register_page(closed=True), status_code=403)
     return HTMLResponse(auth_pages.register_page(needs_code=bool(SIGNUP_CODE), invite=_invited_by(request), reward=referrals.REWARD,
-                                                 months=referrals.PAID_MONTHS))
+                                                 months=referrals.MONTHS_TO_BUY))
 
 
 @app.post("/register")
@@ -400,7 +400,7 @@ async def register(request: Request):
 
     def again(message, status):
         return HTMLResponse(auth_pages.register_page(message, email, bool(SIGNUP_CODE), answers=answers, invite=invite, reward=referrals.REWARD,
-                                                     months=referrals.PAID_MONTHS), status_code=status)
+                                                     months=referrals.MONTHS_TO_BUY), status_code=status)
 
     if _signups.blocked(client):
         return again("Too many sign-up attempts from your network. Please try again later.", 429)
@@ -3192,21 +3192,42 @@ def admin_referrals(admin_id: int = Depends(require_admin)):
         return agent_error(500, "Something went wrong loading the referrals.")
 
 
-class ReferralGiven(BaseModel):
+class ReferralUsed(BaseModel):
     who: str
 
 
-@app.post("/api/admin/referrals/{referral_id}/given")
-def admin_referral_given(referral_id: int, body: ReferralGiven, admin_id: int = Depends(require_admin)):
+@app.post("/api/admin/referrals/{referral_id}/used")
+def admin_referral_used(referral_id: int, body: ReferralUsed, admin_id: int = Depends(require_admin)):
+    """For a 3-month purchase made outside the reward checkout: mark the reward used by hand."""
     if body.who not in ("friend", "referrer"):
-        return agent_error(400, "Say whose reward was given: the friend's or the inviter's.")
+        return agent_error(400, "Say whose reward was used: the new member's or the inviter's.")
     try:
-        if not referrals.mark_given(referral_id, body.who, admin_id):
-            return agent_error(409, "That reward isn't waiting to be given (it may be locked still, or already given).")
+        if not referrals.mark_used(referral_id, body.who, admin_id):
+            return agent_error(409, "That reward can't be marked used: it isn't ready yet, it was already used, or the account isn't approved.")
         return {"status": "success", **referrals.admin_list()}
     except Exception:
         log.exception("Marking a referral reward failed")
         return agent_error(500, "Something went wrong saving that.")
+
+
+class UseReward(BaseModel):
+    plan: int
+
+
+@app.post("/api/referrals/use")
+def use_reward(body: UseReward, request: Request):
+    """Buy 3 months of a plan with an invite reward: answers with the Stripe page to go to (billing.start_reward_checkout)."""
+    if not any(o["level"] == body.plan for o in referrals.offers()):
+        return agent_error(400, "Pick one of the plans.")
+    try:
+        if referrals.ready_rewards(request.state.user_id) < 1:
+            return agent_error(409, "You don't have a reward to use right now.")
+        return {"status": "success", "url": billing.start_reward_checkout(request.state.user_id, body.plan, _email_base(request))}
+    except billing.BillingError as e:
+        return agent_error(e.status, e.message)
+    except Exception:
+        log.exception("Starting a reward purchase failed")
+        return agent_error(500, "Something went wrong. Please try again.")
 
 
 @app.get("/api/admin/summary")

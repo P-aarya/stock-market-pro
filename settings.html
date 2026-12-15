@@ -95,7 +95,12 @@ textarea{min-height:120px;resize:vertical;line-height:1.5}
 .rf-hero b.big .rf-amt{font-size:inherit;color:#8fb6ff;line-height:inherit}
 .rf-own{border:1px solid rgba(79,142,247,.45);border-radius:12px;padding:14px 16px;margin-bottom:16px;background:rgba(79,142,247,.07);color:var(--t2);font-size:13.5px;line-height:1.5}
 .rf-own b{color:#fff}.rf-own-line{margin-top:4px}
-.rf-bar{height:6px;border-radius:4px;background:var(--bg3);margin-top:10px;overflow:hidden}.rf-bar i{display:block;height:100%;background:var(--blue);border-radius:4px}
+.rf-offers{display:grid;gap:6px;margin-top:12px}
+.rf-offer{display:flex;align-items:center;gap:12px;padding:9px 12px;border:1px solid var(--b1);border-radius:9px;background:var(--bg2)}
+.rf-offer .nm{flex:1;color:var(--t1);font-weight:600}
+.rf-offer .pr s{color:var(--t3);margin-right:4px}.rf-offer .pr b{color:#fff;font-size:15px}
+.rf-offer .btn{min-height:32px;padding:6px 12px;font-size:12px}
+.rf-soon{margin-top:10px;color:var(--t3);font-size:12.5px}
 .rf-box{border:1px solid var(--b1);border-radius:12px;padding:16px;background:var(--bg2);margin-bottom:16px}
 .rf-box h3{margin:0 0 4px;font-size:14px;color:#fff}
 .rf-box p{margin:0 0 12px;color:var(--t3);font-size:12.5px;line-height:1.5}
@@ -400,7 +405,7 @@ h1,h2,h3,th,.subhead{font-weight:700!important;}
         <h2>Invite friends</h2>
         <div class="rf-hero">
           <div class="rf-gift" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#8fb6ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg></div>
-          <div><b class="big">You both get <span class="rf-amt">$10</span></b><span id="rf-how">Send your link to a friend. They create an account with it, and once they have paid for <span class="rf-months">3</span> months of any plan, you each get a <span class="rf-amt">$10</span> reward, taken off your next bill.</span></div>
+          <div><b class="big">You both get <span class="rf-amt">$10</span></b><span id="rf-how">Send your link to a friend. They get a <span class="rf-amt">$10</span> reward when they join. When they buy at least <span class="rf-months">3</span> months of any plan with it, you get a <span class="rf-amt">$10</span> reward too.</span></div>
         </div>
         <div class="rf-own" id="rf-own" hidden></div>
         <div class="rf-box">
@@ -417,7 +422,7 @@ h1,h2,h3,th,.subhead{font-weight:700!important;}
         <div class="rf-stats">
           <div class="rf-stat"><small>Signed up</small><b id="rf-n-signed">0</b></div>
           <div class="rf-stat"><small>Rewards earned</small><b id="rf-n-rewarded">0</b><em id="rf-n-limit"></em></div>
-          <div class="rf-stat"><small>Earned</small><b id="rf-earned">$0</b></div>
+          <div class="rf-stat"><small>Ready to use</small><b id="rf-ready">$0</b></div>
         </div>
         <div class="rf-list" id="rf-list" aria-live="polite"><div class="empty">Loading…</div></div>
         <p class="rf-small" id="rf-rules"></p>
@@ -828,10 +833,11 @@ async function copyText(text, btn, done){
   if(!ok){ const i = document.getElementById('rf-link'); i.focus(); i.select(); }
   setTimeout(() => { btn.textContent = was; }, 2200);
 }
+function rfMoney(n){ return '$' + Number(n).toFixed(2); }
 function renderInvites(d){
   const money = '$' + d.reward;
   document.querySelectorAll('#sec-invite .rf-amt').forEach(e => { e.textContent = money; });
-  document.querySelectorAll('#sec-invite .rf-months').forEach(e => { e.textContent = d.paid_months_needed; });
+  document.querySelectorAll('#sec-invite .rf-months').forEach(e => { e.textContent = d.months; });
   document.getElementById('rf-link').value = d.link;
   document.getElementById('rf-msg').textContent = '"' + d.message + '"';
   document.getElementById('rf-wa').href = 'https://wa.me/?text=' + encodeURIComponent(d.message);
@@ -840,16 +846,20 @@ function renderInvites(d){
   document.getElementById('rf-n-signed').textContent = d.signed_up;
   document.getElementById('rf-n-rewarded').textContent = d.rewarded;
   document.getElementById('rf-n-limit').textContent = `of ${d.max_rewarded}`;
-  document.getElementById('rf-earned').textContent = '$' + d.earned;
+  document.getElementById('rf-ready').textContent = '$' + d.ready_dollars;
+  // Your rewards: how to use them, and the plans they buy
   const own = document.getElementById('rf-own'), r = d.my_reward;
-  own.hidden = !r;
-  if(r){
-    const pct = Math.round(100 * r.paid_months / d.paid_months_needed);
-    const line = r.status === 'locked' ? `🔒 Locked: unlocks once you have paid for ${d.paid_months_needed} months of any plan. Paid so far: <b>${r.paid_months} of ${d.paid_months_needed}</b>.`
-      : r.status === 'unlocked' ? `🔓 Unlocked: it will be taken off your next bill.`
-      : r.status === 'given' ? `✓ Given: it was taken off your bill.` : escapeHtml(r.label);
-    own.innerHTML = `<div><b>Your ${money} reward</b> from ${escapeHtml(r.from)}'s invite</div><div class="rf-own-line">${line}</div>`
-      + (r.status === 'locked' ? `<div class="rf-bar"><i style="width:${pct}%"></i></div>` : '');
+  const mineLine = r ? (r.status === 'ready' ? `<div><b>Your ${money} reward</b> from ${escapeHtml(r.from)}'s invite</div>`
+                     : r.status === 'used' ? `<div class="rf-own-line">✓ You used your ${money} reward from ${escapeHtml(r.from)}'s invite.</div>` : '') : '';
+  own.hidden = !d.ready && !mineLine;
+  if(!own.hidden){
+    const count = d.ready > 1 ? `You have <b>${d.ready} rewards</b> (${'$' + d.ready_dollars}). ` : '';
+    const how = d.ready ? `<div class="rf-own-line">${count}To use a reward, buy at least ${d.months} months of any plan, and ${money} comes off the price. One reward per purchase.</div>` : '';
+    const plans = d.ready && d.offers.length ? `<div class="rf-offers">${d.offers.map(o => `<div class="rf-offer"><span class="nm">${escapeHtml(o.name)} · ${d.months} months</span>`
+        + `<span class="pr"><s>${rfMoney(o.full)}</s> <b>${rfMoney(o.with_reward)}</b></span>`
+        + (d.can_buy ? `<button class="btn primary" type="button" data-use="${o.level}">Use my reward</button>` : '') + '</div>').join('')}</div>`
+        + (d.can_buy ? '' : '<div class="rf-soon">Buying 3 months with your reward will be available here soon. Your reward is kept for you.</div>') : '';
+    own.innerHTML = (r && r.status === 'ready' ? mineLine : (d.ready ? `<div><b>Your rewards</b></div>` : mineLine)) + how + plans;
   }
   const list = document.getElementById('rf-list');
   list.innerHTML = d.friends.length
@@ -857,10 +867,16 @@ function renderInvites(d){
       + d.friends.map(f => `<div class="rf-item"><span>${escapeHtml(f.name)}</span><span>${rfDate(f.joined_at)}</span>`
         + `<span><span class="rf-pill${f.done ? ' ok' : ''}">${escapeHtml(f.stage)}</span></span><span>${escapeHtml(f.reward)}</span></div>`).join('')
     : '<div class="empty">Nobody has signed up with your link yet. Copy it above and send it to a friend.</div>';
-  document.getElementById('rf-rules').textContent = `You get the reward for up to ${d.max_rewarded} friends. Your friend must be new to Aymetrix, `
-    + `approved by our team, and pay for ${d.paid_months_needed} months of any plan. The reward is taken off your next bill; on the Free plan it waits `
-    + `until you choose a paid plan. It can't be swapped for cash.`;
+  document.getElementById('rf-rules').textContent = `Your friend must be new to Aymetrix and approved by our team. You get a reward for up to `
+    + `${d.max_rewarded} friends. A reward is used when you buy at least ${d.months} months of any plan in one go (${money} off), one reward per `
+    + `purchase. It can't be swapped for cash.`;
 }
+document.getElementById('rf-own').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-use]'); if(!b) return;
+  b.disabled = true; b.textContent = 'Opening…';
+  try { location.href = (await call('/api/referrals/use', { method: 'POST', body: JSON.stringify({ plan: Number(b.dataset.use) }) })).url; }
+  catch(err){ b.disabled = false; b.textContent = 'Use my reward'; alert(err.message); }
+});
 async function loadInvites(){
   try { renderInvites(await call('/api/referrals')); }
   catch(e){ document.getElementById('rf-list').innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; document.getElementById('rf-link').value = ''; }
