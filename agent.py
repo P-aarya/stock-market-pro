@@ -916,7 +916,8 @@ def finder_cards(user_query: str, tickers: list) -> dict:
             return cur.fetchall()
         finally:
             conn.close()
-    return fc.build(user_query, tickers, query_db, lambda prompt: llm_text(prompt, temperature=0.2), nasdaq=company_profile)
+    return fc.build(user_query, tickers, query_db, lambda prompt: llm_text(prompt, temperature=0.2), nasdaq=company_profile,
+                    quarter=fc.latest_quarter_profit)
 
 
 def run_agent(user_query: str, portfolio_tickers: list = None, chat_history: list = None, reply_to: str = "", simple: bool = False):

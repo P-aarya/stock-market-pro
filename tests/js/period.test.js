@@ -89,11 +89,10 @@ const lastPeriod = (e) => e.requests.filter(u => u.includes('/period?')).pop(); 
     const cfg = e.charts['period-c'].cfg; assert.equal(cfg.data.datasets.length, 1); assert.equal(cfg.data.datasets[0].borderColor, '#ff4444');
   });
 
-  await t('Quick buttons highlight the active one; Back restores the forecast and clears everything', async () => {
-    const e = env(std); await open(e); await e.run("periodQuick('5Y')");
-    assert(lastPeriod(e).includes('/period?start=')); assert(e.quick.find(b => b.dataset.quick === '5Y').classList.s.has('on') && !e.quick.find(b => b.dataset.quick === '1Y').classList.s.has('on'));
+  await t('Back restores the forecast and clears everything', async () => {
+    const e = env(std); await open(e); await e.run("applyPeriod({start:'2021-01-01',end:'2026-10-13',partial:false,label:'2021 to 2026'})");
+    assert(lastPeriod(e).includes('/period?start=')); assert.equal(e.els['period-back'].style.display, 'inline');
     e.run('backToForecast()'); assert.equal(e.els['pred-wrap'].style.display, ''); assert.equal(e.els['pred-period-view'].style.display, 'none'); assert.equal(e.els['pred-period-view'].innerHTML, ''); assert.equal(e.els['period-back'].style.display, 'none'); assert(!e.charts['period-c']);
-    assert(e.quick.every(b => !b.classList.s.has('on')));
   });
 
   await t('Custom dates: both are required and the start must be earlier; valid dates are sent unchanged', async () => {

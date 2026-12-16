@@ -461,19 +461,20 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
 .fc-nm{font-size:13px;color:var(--t2);flex:1;min-width:180px;}
 .fc-px{font:800 16px var(--mono);color:var(--t1);white-space:nowrap;}
 .fc-px span{font-size:12px;font-weight:700;}
-.fc-short{font-size:14px;line-height:1.55;color:var(--t1);margin-bottom:12px;}
+.fc-does{font-size:14px;line-height:1.5;color:var(--t1);margin:-2px 0 12px;}
+.fc-lines{display:flex;flex-direction:column;gap:6px;margin-top:12px;font-size:13.5px;line-height:1.55;color:var(--t1);}
+.fc-line b{color:var(--blue);font-weight:800;margin-right:2px;}
 .fc-boxes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:4px;}
 .fc-box{position:relative;border:1px solid var(--b1);border-radius:10px;padding:9px 11px;background:var(--bg3);}
 .fc-bl{display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--t3);}
 .fc-q{width:16px;height:16px;border-radius:50%;border:1px solid var(--b3);background:none;color:var(--t3);font:700 10px var(--sans);cursor:pointer;padding:0;line-height:14px;}
 .fc-q:hover{color:var(--blue);border-color:var(--blue);}
-.fc-bv{font:800 14px var(--sans);color:var(--t1);margin-top:4px;}
-.fc-bs{font-size:11.5px;color:var(--t2);margin-top:2px;line-height:1.35;}
+.fc-bv{font:800 17px var(--sans);color:var(--t1);margin-top:4px;}
+.fc-bs{font-size:12px;color:var(--t2);margin-top:3px;line-height:1.4;}
 .fc-tip{position:absolute;z-index:5;left:8px;right:8px;top:calc(100% + 6px);background:var(--bg4);border:1px solid var(--b3);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--t1);line-height:1.45;box-shadow:0 8px 20px rgba(0,0,0,.45);}
 .fc-sec{font-size:10px;font-weight:800;letter-spacing:1.1px;text-transform:uppercase;color:var(--blue);margin:12px 0 4px;}
 .fc-ul{margin:0;padding-left:18px;font-size:13px;line-height:1.6;color:var(--t2);}
-.fc-model{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;padding:9px 12px;border-radius:10px;background:var(--bg3);border:1px solid var(--b1);font-size:13px;color:var(--t2);}
-.fc-sig{font-weight:800;font-size:11px;border:1px solid;border-radius:6px;padding:2px 8px;}
+.fc-foot{display:flex;margin-top:10px;}
 .fc-open{margin-left:auto;background:none;border:0;color:var(--blue);font:700 12px var(--sans);cursor:pointer;}
 .fc-nfa{font-size:11px;color:var(--t3);margin-top:2px;}
 @media (max-width:760px){.fc-boxes{grid-template-columns:repeat(2,minmax(0,1fr));}}
@@ -1790,15 +1791,6 @@ tbody td{padding:10px 12px;white-space:nowrap;font-weight:500;}
             <span class="period-or">to</span>
             <input type="date" class="srch" id="period-to" aria-label="To date" oninput="periodDatesChanged()"/>
             <button class="fbtn" id="period-apply" onclick="periodApplyCustom()" disabled>Apply</button>
-          </div>
-          <div class="period-row">
-            <span class="period-lbl">Quick</span>
-            <button class="fbtn" data-quick="YTD" onclick="periodQuick('YTD')">YTD</button>
-            <button class="fbtn" data-quick="1Y" onclick="periodQuick('1Y')">1Y</button>
-            <button class="fbtn" data-quick="3Y" onclick="periodQuick('3Y')">3Y</button>
-            <button class="fbtn" data-quick="5Y" onclick="periodQuick('5Y')">5Y</button>
-            <button class="fbtn" data-quick="10Y" onclick="periodQuick('10Y')">10Y</button>
-            <button class="fbtn" data-quick="MAX" onclick="periodQuick('MAX')">Max</button>
             <button class="linkbtn" id="period-back" style="display:none" onclick="backToForecast(true)">↩ Back to forecast</button>
           </div>
           <div id="period-msg" style="font-size:12px;font-weight:700;color:var(--red);min-height:0"></div>
@@ -3464,7 +3456,7 @@ function resetPeriodBar(){
   dc('period-c');showForecastParts(true);
   const wrap=document.getElementById('pred-wrap');if(wrap)wrap.style.display='';     // a new stock always starts on its forecast
   const back=document.getElementById('period-back');if(back)back.style.display='none';
-  markPeriodButton(null);clearPeriodInputs();
+  clearPeriodInputs();
 }
 /** Only one way of picking a period is shown at a time: picking one clears the others. */
 function clearPeriodInputs(keep){
@@ -3527,9 +3519,6 @@ function periodApplyCustom(){
   clearPeriodInputs('dates');
   applyPeriod({start:from,end:to,partial:false,label:`${from} to ${to}`});
 }
-function periodQuick(kind){
-  const r=quickRange(kind,todayIso(),periodState.first);if(r){clearPeriodInputs();applyPeriod(r,kind);}
-}
 /** The request helper that keeps the server's own wording when something is wrong. */
 async function periodFetch(path){
   try{
@@ -3540,12 +3529,9 @@ async function periodFetch(path){
     return{ok:true,data};
   }catch(e){return{ok:false,data:null,message:"Couldn't reach the server. Please try again."};}
 }
-function markPeriodButton(kind){
-  document.querySelectorAll('#period-bar [data-quick]').forEach(b=>b.classList.toggle('on',b.dataset.quick===kind));
-}
-async function applyPeriod(range,quickKind){
+async function applyPeriod(range){
   if(!range||!periodState.ticker){setPeriodMsg("That period hasn't started yet.");return;}
-  setPeriodMsg('');markPeriodButton(quickKind||null);
+  setPeriodMsg('');
   const seq=++periodState.seq,ticker=periodState.ticker;
   const view=document.getElementById('pred-period-view'),wrap=document.getElementById('pred-wrap');
   wrap.style.display='none';view.style.display='block';periodState.active=true;showForecastParts(false);
@@ -3558,7 +3544,7 @@ async function applyPeriod(range,quickKind){
   loadPeriodSpikes(ticker,range,res.data,seq);                         // markers for the big moves arrive a moment later
 }
 function backToForecast(clear){
-  periodState.seq++;periodState.active=false;markPeriodButton(null);setPeriodMsg('');if(clear)clearPeriodInputs();
+  periodState.seq++;periodState.active=false;setPeriodMsg('');if(clear)clearPeriodInputs();
   const view=document.getElementById('pred-period-view');view.style.display='none';view.innerHTML='';dc('period-c');
   document.getElementById('pred-wrap').style.display='';showForecastParts(true);
   document.getElementById('period-back').style.display='none';
@@ -7897,7 +7883,7 @@ const FC_TIPS = {};
 function fcBox(b, id){
   FC_TIPS[id] = b.tip || '';
   return `<div class="fc-box"><div class="fc-bl">${escapeHtml(b.label)}${b.tip ? `<button type="button" class="fc-q" aria-label="What is ${escapeHtml(b.label)}?" onclick="fcTip(event,'${id}')">?</button>` : ''}</div>`
-    + `<div class="fc-bv">${escapeHtml(b.value)}</div><div class="fc-bs">${escapeHtml(b.line || '')}</div></div>`;
+    + `<div class="fc-bv"${b.key === 'analysts' ? ` style="color:${sigTone(b.value)}"` : ''}>${escapeHtml(b.value)}</div><div class="fc-bs">${escapeHtml(b.line || '')}</div></div>`;
 }
 function fcTip(ev, id){
   ev.stopPropagation();
@@ -7910,21 +7896,20 @@ document.addEventListener('click', e => { if(!e.target.closest('.fc-q')) documen
 function fcCard(c, n){
   const chg = c.change_pct, up = chg == null || chg >= 0;
   const list = (title, items) => items && items.length ? `<div class="fc-sec">${title}</div><ul class="fc-ul">${items.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>` : '';
-  const sig = c.model && c.model.signal;
+  const line = (title, text) => text ? `<div class="fc-line"><b>${title}</b> ${escapeHtml(text)}</div>` : '';
   return `<div class="fc">
     <div class="fc-top"><button type="button" class="fc-tk" onclick="openFS('${escapeHtml(c.ticker)}')">${escapeHtml(c.ticker)}</button>
-      <span class="fc-nm">${escapeHtml(c.company_name)}${c.does ? ' · ' + escapeHtml(c.does) : ''}</span>
+      <span class="fc-nm">${escapeHtml(c.company_name)}</span>
       ${c.price != null ? `<span class="fc-px">$${Number(c.price).toFixed(2)}${chg != null ? `<span class="${up ? 'g' : 'r'}"> ${up ? '▲ +' : '▼ '}${Math.abs(chg).toFixed(2)}% today</span>` : ''}</span>` : ''}</div>
-    ${c.in_short ? `<div class="fc-short"><b>In short:</b> ${escapeHtml(c.in_short)}</div>` : ''}
+    ${c.does ? `<div class="fc-does">${escapeHtml(c.does)}</div>` : ''}
     <div class="fc-boxes">${(c.boxes || []).map((b, i) => fcBox(b, c.ticker + '-' + n + '-' + i)).join('')}</div>
+    <div class="fc-lines">${line('Past year:', c.past_year)}${line('Why it moves:', c.why_moves)}${line('In short:', c.in_short)}</div>
     ${list('What big investors are doing', c.big_investors)}
     ${list('Before you trade', c.before_you_trade)}
-    <div class="fc-model">Our model: ${sig ? `<span class="fc-sig" style="color:${sigTone(sig)};border-color:${sigTone(sig)}">${escapeHtml(sig)}</span>` : ''}
-      <span>${escapeHtml((c.model && c.model.text) || '')}</span>
-      <button type="button" class="fc-open" onclick="openFS('${escapeHtml(c.ticker)}')">Open ${escapeHtml(c.ticker)} › full details</button></div>
+    <div class="fc-foot"><button type="button" class="fc-open" onclick="openFS('${escapeHtml(c.ticker)}')">Open ${escapeHtml(c.ticker)} › full details</button></div>
   </div>`;
 }
-const FC_NOTE = '<div class="fc-nfa">⚠️ Model-based estimates, not financial advice. The decision is yours.</div>';
+const FC_NOTE = '<div class="fc-nfa">⚠️ Not financial advice. The decision is yours.</div>';
 
 async function runAI() {
   const query = document.getElementById('ai-query').value.trim();
@@ -8611,7 +8596,7 @@ html{scroll-padding-top:calc(var(--navh,62px) + var(--srchh,0px) + 10px);}   /* 
 .eco-facts{display:flex;gap:18px;flex-wrap:wrap;}
 .eco-facts>div{display:flex;flex-direction:column;gap:2px;}
 @media(max-width:400px){.eco-row{grid-template-columns:58px minmax(0,1fr) 60px;}.eco-row .eco-num:last-child{display:none;}}
-/* ── Performance period (one bar above the prediction chart: dates on the left, quick ranges on the right) ── */
+/* ── Performance period (one bar above the prediction chart: a year or quarter, or two dates) ── */
 .period-bar{margin:10px 0 12px;padding:10px 12px;background:var(--bg3);border:1px solid var(--b1);border-radius:10px;display:flex;flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 18px;}
 .period-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
 .period-lbl{font-size:11px;font-weight:800;color:var(--t2);text-transform:uppercase;letter-spacing:1px;}
