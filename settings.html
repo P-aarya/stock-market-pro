@@ -89,42 +89,48 @@ textarea{min-height:120px;resize:vertical;line-height:1.5}
 .empty{padding:28px 10px;text-align:center;color:var(--t3);font-weight:600}
 /* invite friends */
 .rf-hero{display:flex;gap:18px;align-items:center;padding:18px;border:1px solid var(--b2);border-radius:12px;background:linear-gradient(135deg,rgba(79,142,247,.16),rgba(0,212,255,.06));margin:4px 0 16px}
-.rf-gift{width:54px;height:54px;border-radius:14px;background:rgba(79,142,247,.22);display:grid;place-items:center;flex:none}
+.rf-gift{width:54px;height:54px;border-radius:14px;background:rgba(79,142,247,.22);display:grid;place-items:center;flex:none;font-size:26px}
 .rf-hero b.big{font-size:20px;color:#fff;display:block;margin-bottom:4px}
-.rf-hero span{color:var(--t2);font-size:13.5px;line-height:1.5}
-.rf-hero b.big .rf-amt{font-size:inherit;color:#8fb6ff;line-height:inherit}
-.rf-own{border:1px solid rgba(79,142,247,.45);border-radius:12px;padding:14px 16px;margin-bottom:16px;background:rgba(79,142,247,.07);color:var(--t2);font-size:13.5px;line-height:1.5}
-.rf-own b{color:#fff}.rf-own-line{margin-top:4px}
-.rf-offers{display:grid;gap:6px;margin-top:12px}
-.rf-offer{display:flex;align-items:center;gap:12px;padding:9px 12px;border:1px solid var(--b1);border-radius:9px;background:var(--bg2)}
-.rf-offer .nm{flex:1;color:var(--t1);font-weight:600}
-.rf-offer .pr s{color:var(--t3);margin-right:4px}.rf-offer .pr b{color:#fff;font-size:15px}
-.rf-offer .btn{min-height:32px;padding:6px 12px;font-size:12px}
-.rf-soon{margin-top:10px;color:var(--t3);font-size:12.5px}
-.rf-box{border:1px solid var(--b1);border-radius:12px;padding:16px;background:var(--bg2);margin-bottom:16px}
-.rf-box h3{margin:0 0 4px;font-size:14px;color:#fff}
+.rf-hero span{color:var(--t2);font-size:13.5px;line-height:1.5}.rf-hero span b{color:#fff}
+.rf-welcome{border:1px solid rgba(79,142,247,.45);border-radius:12px;padding:13px 16px;margin-bottom:16px;background:rgba(79,142,247,.07);color:var(--t1);font-size:13.5px;line-height:1.5}
+.rf-welcome .rf-plans{color:#8fb6ff;font-weight:700;margin-left:6px}
+.rf-two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px}
+.rf-box{border:1px solid var(--b1);border-radius:12px;padding:16px;background:var(--bg2)}
+.rf-box h3,.rf-buy h3,.rf-h{margin:0 0 6px;font-size:14px;color:#fff}
+.rf-h{margin:18px 0 8px}
 .rf-box p{margin:0 0 12px;color:var(--t3);font-size:12.5px;line-height:1.5}
-.rf-box p.rf-msg{margin:12px 0 0}
 .rf-link{display:flex;gap:8px}
 .rf-link input{font-family:ui-monospace,Menlo,monospace;font-size:13px}
 .rf-link .btn{flex:none;min-width:110px}
 .rf-share{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .rf-share .btn{min-height:34px;padding:7px 12px;font-size:12px;display:inline-flex;gap:7px;align-items:center;text-decoration:none}
-.rf-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.rf-bal{display:flex;align-items:baseline;gap:10px;margin:6px 0 4px}.rf-bal b{font-size:30px;color:#fff}.rf-bal span{color:#fff;font-weight:700}
+.rf-useby{color:var(--t3);font-size:13px}.rf-useby b{color:#fff}
+.rf-buy{border:1px solid rgba(79,142,247,.45);border-radius:12px;padding:16px;margin-bottom:16px;background:var(--bg2)}
+.rf-buy-row{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:10px;align-items:center;margin:8px 0 12px}
+.rf-buy-row label{margin:0;color:var(--t2);font-size:12.5px;font-weight:700}
+.rf-n{display:flex;gap:8px}.rf-n input{text-align:right}.rf-n .btn{flex:none}
+.rf-sum table,.rf-list table{width:100%;border-collapse:collapse;font-size:13px}
+.rf-sum{border:1px solid var(--b1);border-radius:10px;overflow:hidden}
+.rf-sum td{padding:10px 14px;border-top:1px solid var(--b1);color:var(--t2)}.rf-sum tr:first-child td{border-top:0}
+.rf-sum td:last-child{text-align:right}.rf-sum tr.pay td{color:#fff;font-weight:800;font-size:15px}
+.rf-buy-act{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:12px}.rf-buy-act .msg{margin-right:auto;color:var(--t2);font-size:13px}
+.rf-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:4px}
 .rf-stat{border:1px solid var(--b1);border-radius:10px;padding:12px 14px;background:var(--bg2)}
 .rf-stat small{display:block;color:var(--t3);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-bottom:5px}
-.rf-stat b{font-size:20px;color:#fff}.rf-stat em{font-style:normal;color:var(--t3);font-size:12px;margin-left:6px}
+.rf-stat b{font-size:20px;color:#fff}
 .rf-list{border:1px solid var(--b1);border-radius:10px;overflow:hidden}
-.rf-item{display:grid;grid-template-columns:1.4fr 1fr 1.4fr .8fr;gap:10px;padding:11px 14px;border-top:1px solid var(--b1);font-size:13px;color:var(--t2);align-items:center}
-.rf-item:first-child{border-top:0}
-.rf-head{color:var(--t3);font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;background:rgba(255,255,255,.02)}
+.rf-list th{text-align:left;color:var(--t3);font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:9px 14px;background:rgba(255,255,255,.02);border-bottom:1px solid var(--b1)}
+.rf-list td{padding:10px 14px;border-top:1px solid var(--b1);color:var(--t2)}.rf-list tbody tr:first-child td{border-top:0}
+.rf-list td.w{color:#fff;font-weight:700}.rf-list .plus,.rf-sum .plus{color:#8fb6ff;font-weight:800}.rf-list .minus{color:var(--t1);font-weight:800}.rf-list .mut{color:var(--t3)}
 .rf-pill{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:20px;border:1px solid var(--b2);color:var(--t2);display:inline-block}
-.rf-pill.ok{border-color:rgba(79,142,247,.6);color:#8fb6ff}
 .rf-small{color:var(--t3);font-size:12px;margin:12px 0 0;line-height:1.55}
 @media (max-width:640px){
   .rf-hero{flex-direction:column;align-items:flex-start}
   .rf-stats{grid-template-columns:1fr 1fr 1fr;gap:6px}.rf-stat{padding:10px}.rf-stat b{font-size:17px}.rf-stat em{display:block;margin:2px 0 0}
-  .rf-item{grid-template-columns:1fr 1fr;row-gap:6px}.rf-head{display:none}
+  .rf-two{grid-template-columns:1fr}
+  .rf-buy-row{grid-template-columns:1fr}
+  .rf-list{overflow-x:auto}.rf-list table{min-width:520px}
   .rf-link{flex-direction:column}
 }
 
@@ -399,32 +405,52 @@ h1,h2,h3,th,.subhead{font-weight:700!important;}
         <div class="tickets" id="sr-list" aria-live="polite"><div class="empty">Loading…</div></div>
       </div>
     </section>
-    <!-- INVITE FRIENDS (referrals.py) -->
+    <!-- INVITE FRIENDS (referrals.py, rewards.py) -->
     <section class="section" id="sec-invite" aria-label="Invite friends">
       <div class="card">
         <h2>Invite friends</h2>
         <div class="rf-hero">
-          <div class="rf-gift" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#8fb6ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg></div>
-          <div><b class="big">You both get <span class="rf-amt">$10</span></b><span id="rf-how">Send your link to a friend. They get a <span class="rf-amt">$10</span> reward when they join. When they buy at least <span class="rf-months">3</span> months of any plan with it, you get a <span class="rf-amt">$10</span> reward too.</span></div>
+          <div class="rf-gift" aria-hidden="true">🎁</div>
+          <div><b class="big" id="rf-title">Give 10%, get 10%</b><span id="rf-how">When a friend joins with your link and buys their first plan, you <b>both</b> get <b>10% of what they paid</b> as points. <b>1 point = $1 off</b> your next plan.</span></div>
         </div>
-        <div class="rf-own" id="rf-own" hidden></div>
-        <div class="rf-box">
-          <h3>Your invite link</h3>
-          <p>Copy it and send it to friends yourself, on WhatsApp, text, email or anywhere. Anyone who creates an account with it counts as your invite.</p>
-          <div class="rf-link"><input type="text" id="rf-link" readonly value="Loading…" aria-label="Your invite link"><button class="btn primary" type="button" id="rf-copy">Copy link</button></div>
-          <div class="rf-share">
-            <a class="btn" id="rf-wa" href="#" target="_blank" rel="noopener"><svg width="14" height="14" viewBox="0 0 24 24" fill="#25D366" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/></svg>Share on WhatsApp</a>
-            <button class="btn" type="button" id="rf-copymsg">Copy link with a message</button>
-            <button class="btn" type="button" id="rf-share" hidden>Share…</button>
+        <div class="rf-welcome" id="rf-welcome" hidden></div>
+        <div class="rf-two">
+          <div class="rf-box">
+            <h3>Your invite link</h3>
+            <p>Send it to friends yourself, on WhatsApp, text or anywhere.</p>
+            <div class="rf-link"><input type="text" id="rf-link" readonly value="Loading…" aria-label="Your invite link"><button class="btn primary" type="button" id="rf-copy">Copy link</button></div>
+            <div class="rf-share">
+              <a class="btn" id="rf-wa" href="#" target="_blank" rel="noopener"><svg width="14" height="14" viewBox="0 0 24 24" fill="#25D366" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/></svg>Share on WhatsApp</a>
+              <button class="btn" type="button" id="rf-copymsg">Copy link with a message</button>
+              <button class="btn" type="button" id="rf-share" hidden>Share…</button>
+            </div>
           </div>
-          <p class="rf-msg">The message: <i id="rf-msg"></i></p>
+          <div class="rf-box">
+            <h3>Your points</h3>
+            <div class="rf-bal"><b id="rf-points">0.00</b><span id="rf-worth">= $0.00 off your next plan</span></div>
+            <div class="rf-useby" id="rf-useby"></div>
+            <div style="margin-top:12px"><button class="btn primary" type="button" id="rf-use" disabled>Use my points on a plan</button></div>
+          </div>
+        </div>
+        <div class="rf-buy" id="rf-buy" hidden>
+          <h3>Use your points</h3>
+          <div class="rf-buy-row">
+            <label for="rf-plan">Plan</label><select id="rf-plan"></select>
+            <label for="rf-n">Points to use</label>
+            <div class="rf-n"><input type="number" id="rf-n" min="0" step="0.01" inputmode="decimal"><button class="btn" type="button" id="rf-all">Use all</button></div>
+          </div>
+          <div class="rf-sum" id="rf-sum"></div>
+          <div class="rf-buy-act"><span class="msg" id="rf-msgline" role="status"></span><button class="btn" type="button" id="rf-cancel">Cancel</button><button class="btn primary" type="button" id="rf-go">Continue to payment</button></div>
         </div>
         <div class="rf-stats">
-          <div class="rf-stat"><small>Signed up</small><b id="rf-n-signed">0</b></div>
-          <div class="rf-stat"><small>Rewards earned</small><b id="rf-n-rewarded">0</b><em id="rf-n-limit"></em></div>
-          <div class="rf-stat"><small>Ready to use</small><b id="rf-ready">$0</b></div>
+          <div class="rf-stat"><small>Friends joined</small><b id="rf-n-joined">0</b></div>
+          <div class="rf-stat"><small>Made a first purchase</small><b id="rf-n-bought">0</b></div>
+          <div class="rf-stat"><small>Points earned in total</small><b id="rf-earned">0.00</b></div>
         </div>
+        <h3 class="rf-h">Your friends</h3>
         <div class="rf-list" id="rf-list" aria-live="polite"><div class="empty">Loading…</div></div>
+        <h3 class="rf-h">Points history</h3>
+        <div class="rf-list" id="rf-hist"><div class="empty">Loading…</div></div>
         <p class="rf-small" id="rf-rules"></p>
       </div>
     </section>
@@ -816,9 +842,11 @@ document.getElementById('sr-list').addEventListener('click', async e => {
   } catch(err){ b.disabled = false; b.textContent = '☆ Add to Watchlist'; alert(err.message); }
 });
 
-// ── invite friends ──
-let rfMessage = '';
+// ── invite friends: link, points, friends' first purchases, points history (referrals.py, rewards.py) ──
+let rfMessage = '', rf = null;
 function rfDate(t){ return new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
+function rfMoney(cents){ return '$' + (cents / 100).toFixed(2); }
+function rfPct(n){ return (Math.round(n * 100) / 100) + '%'; }
 async function copyText(text, btn, done){
   let ok = false;
   try { await navigator.clipboard.writeText(text); ok = true; }
@@ -833,49 +861,89 @@ async function copyText(text, btn, done){
   if(!ok){ const i = document.getElementById('rf-link'); i.focus(); i.select(); }
   setTimeout(() => { btn.textContent = was; }, 2200);
 }
-function rfMoney(n){ return '$' + Number(n).toFixed(2); }
+function rfTable(head, rows, empty){
+  return rows.length ? `<table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>` : `<div class="empty">${empty}</div>`;
+}
 function renderInvites(d){
-  const money = '$' + d.reward;
-  document.querySelectorAll('#sec-invite .rf-amt').forEach(e => { e.textContent = money; });
-  document.querySelectorAll('#sec-invite .rf-months').forEach(e => { e.textContent = d.months; });
+  rf = d;
+  const r = d.rule || { inviter_pct: 10, friend_pct: 10, first_months: 3, later_months: 1, point_value: 1 };
+  const same = r.inviter_pct === r.friend_pct, months = n => n + (n === 1 ? ' month' : ' months');
+  document.getElementById('rf-title').textContent = same ? `Give ${rfPct(r.friend_pct)}, get ${rfPct(r.inviter_pct)}` : `Your friend gets ${rfPct(r.friend_pct)}, you get ${rfPct(r.inviter_pct)}`;
+  document.getElementById('rf-how').innerHTML = same
+    ? `When a friend joins with your link and buys their first plan, you <b>both</b> get <b>${rfPct(r.friend_pct)} of what they paid</b> as points. <b>1 point = $${r.point_value} off</b> your next plan.`
+    : `When a friend joins with your link and buys their first plan, they get <b>${rfPct(r.friend_pct)}</b> and you get <b>${rfPct(r.inviter_pct)} of what they paid</b> as points. <b>1 point = $${r.point_value} off</b> your next plan.`;
   document.getElementById('rf-link').value = d.link;
-  document.getElementById('rf-msg').textContent = '"' + d.message + '"';
   document.getElementById('rf-wa').href = 'https://wa.me/?text=' + encodeURIComponent(d.message);
   rfMessage = d.message;
   document.getElementById('rf-share').hidden = !navigator.share;
-  document.getElementById('rf-n-signed').textContent = d.signed_up;
-  document.getElementById('rf-n-rewarded').textContent = d.rewarded;
-  document.getElementById('rf-n-limit').textContent = `of ${d.max_rewarded}`;
-  document.getElementById('rf-ready').textContent = '$' + d.ready_dollars;
-  // Your rewards: how to use them, and the plans they buy
-  const own = document.getElementById('rf-own'), r = d.my_reward;
-  const mineLine = r ? (r.status === 'ready' ? `<div><b>Your ${money} reward</b> from ${escapeHtml(r.from)}'s invite</div>`
-                     : r.status === 'used' ? `<div class="rf-own-line">✓ You used your ${money} reward from ${escapeHtml(r.from)}'s invite.</div>` : '') : '';
-  own.hidden = !d.ready && !mineLine;
-  if(!own.hidden){
-    const count = d.ready > 1 ? `You have <b>${d.ready} rewards</b> (${'$' + d.ready_dollars}). ` : '';
-    const how = d.ready ? `<div class="rf-own-line">${count}To use a reward, buy at least ${d.months} months of any plan, and ${money} comes off the price. One reward per purchase.</div>` : '';
-    const plans = d.ready && d.offers.length ? `<div class="rf-offers">${d.offers.map(o => `<div class="rf-offer"><span class="nm">${escapeHtml(o.name)} · ${d.months} months</span>`
-        + `<span class="pr"><s>${rfMoney(o.full)}</s> <b>${rfMoney(o.with_reward)}</b></span>`
-        + (d.can_buy ? `<button class="btn primary" type="button" data-use="${o.level}">Use my reward</button>` : '') + '</div>').join('')}</div>`
-        + (d.can_buy ? '' : '<div class="rf-soon">Buying 3 months with your reward will be available here soon. Your reward is kept for you.</div>') : '';
-    own.innerHTML = (r && r.status === 'ready' ? mineLine : (d.ready ? `<div><b>Your rewards</b></div>` : mineLine)) + how + plans;
+  // points
+  const has = d.points_hundredths > 0;
+  document.getElementById('rf-points').textContent = d.points;
+  document.getElementById('rf-worth').textContent = `= $${(d.points_hundredths * r.point_value / 100).toFixed(2)} off your next plan`;
+  document.getElementById('rf-useby').innerHTML = has ? `Use them by <b>${escapeHtml(d.use_by)}</b>.` : 'No points yet.';
+  document.getElementById('rf-use').disabled = !has;
+  if(!has) document.getElementById('rf-buy').hidden = true;
+  // an invited person's welcome reward
+  const w = document.getElementById('rf-welcome'), inv = d.invited;
+  w.hidden = !inv;
+  if(inv){
+    w.innerHTML = inv.bought
+      ? (inv.points ? `🎁 Your welcome reward from ${escapeHtml(inv.by)}'s invite: <b>${escapeHtml(inv.points)} points</b> from your first plan (${escapeHtml(inv.plan)}, ${escapeHtml(inv.paid)}).` : `🎁 You joined with ${escapeHtml(inv.by)}'s invite.`)
+      : `🎁 <b>${escapeHtml(inv.by)} invited you.</b> Buy your first plan and get <b>${rfPct(r.friend_pct)} of the price back</b> as points, to use on your next plan.`
+        + ` <a class="rf-plans" href="/?plans=1">See plans</a>`;
   }
-  const list = document.getElementById('rf-list');
-  list.innerHTML = d.friends.length
-    ? '<div class="rf-item rf-head"><span>Friend</span><span>Signed up</span><span>Status</span><span>Your reward</span></div>'
-      + d.friends.map(f => `<div class="rf-item"><span>${escapeHtml(f.name)}</span><span>${rfDate(f.joined_at)}</span>`
-        + `<span><span class="rf-pill${f.done ? ' ok' : ''}">${escapeHtml(f.stage)}</span></span><span>${escapeHtml(f.reward)}</span></div>`).join('')
-    : '<div class="empty">Nobody has signed up with your link yet. Copy it above and send it to a friend.</div>';
-  document.getElementById('rf-rules').textContent = `Your friend must be new to Aymetrix and approved by our team. You get a reward for up to `
-    + `${d.max_rewarded} friends. A reward is used when you buy at least ${d.months} months of any plan in one go (${money} off), one reward per `
-    + `purchase. It can't be swapped for cash.`;
+  // stats, friends, history
+  document.getElementById('rf-n-joined').textContent = d.joined;
+  document.getElementById('rf-n-bought').textContent = d.bought;
+  document.getElementById('rf-earned').textContent = d.earned;
+  document.getElementById('rf-list').innerHTML = rfTable(['Friend', 'Joined', 'First purchase', 'Your points'],
+    d.friends.map(f => `<tr><td class="w">${escapeHtml(f.name)}</td><td>${rfDate(f.joined_at)}</td>`
+      + `<td>${f.bought ? escapeHtml(f.stage) : `<span class="rf-pill">${escapeHtml(f.stage)}</span>`}</td><td class="${f.points !== '–' ? 'plus' : 'mut'}">${escapeHtml(f.points)}</td></tr>`),
+    'Nobody has joined with your link yet. Copy it above and send it to a friend.');
+  document.getElementById('rf-hist').innerHTML = rfTable(['Date', 'What happened', 'Points', 'Balance'],
+    d.history.map(h => `<tr><td>${rfDate(h.at)}</td><td>${escapeHtml(h.what)}</td><td class="${h.plus ? 'plus' : 'minus'}">${h.plus ? '+' : ''}${escapeHtml(h.points)}</td><td class="w">${escapeHtml(h.balance)}</td></tr>`),
+    'No points yet.');
+  document.getElementById('rf-rules').textContent = `Only a friend's first purchase gives points. Your first points can be used for ${months(r.first_months)}; `
+    + `points you get later always give you at least ${months(r.later_months)}. Points left unused by the date shown expire. You choose how many to use when `
+    + `you buy a plan. Points can't be swapped for cash. People who sign up without an invite link don't get points.`;
+  // the plans the points can go on
+  const sel = document.getElementById('rf-plan'), was = sel.value;
+  sel.innerHTML = d.plans.map(p => `<option value="${p.level}">${escapeHtml(p.name)} · ${rfMoney(p.price_cents)} a month</option>`).join('');
+  if(was) sel.value = was;
+  rfSum();
 }
-document.getElementById('rf-own').addEventListener('click', async e => {
-  const b = e.target.closest('button[data-use]'); if(!b) return;
-  b.disabled = true; b.textContent = 'Opening…';
-  try { location.href = (await call('/api/referrals/use', { method: 'POST', body: JSON.stringify({ plan: Number(b.dataset.use) }) })).url; }
-  catch(err){ b.disabled = false; b.textContent = 'Use my reward'; alert(err.message); }
+function rfSum(){
+  if(!rf) return;
+  const plan = rf.plans.find(p => String(p.level) === document.getElementById('rf-plan').value) || rf.plans[0];
+  if(!plan) return;
+  const box = document.getElementById('rf-n'), value = (rf.rule || {}).point_value || 1;
+  const most = Math.min(rf.points_hundredths, Math.floor(plan.price_cents / value));
+  let want = Math.round(Number(box.value || 0) * 100);
+  const msg = document.getElementById('rf-msgline');
+  msg.textContent = '';
+  if(!(want >= 0)) want = 0;
+  if(want > rf.points_hundredths){ msg.textContent = `You have ${rf.points} points.`; want = rf.points_hundredths; }
+  const use = Math.min(want, most), off = use * value;
+  document.getElementById('rf-sum').innerHTML = `<table><tr><td>${escapeHtml(plan.name)}, 1 month</td><td>${rfMoney(plan.price_cents)}</td></tr>`
+    + `<tr><td>Points used (${(use / 100).toFixed(2)})</td><td class="plus">−${rfMoney(off)}</td></tr>`
+    + `<tr class="pay"><td>You pay</td><td>${rfMoney(plan.price_cents - off)}</td></tr></table>`;
+}
+document.getElementById('rf-use').addEventListener('click', () => {
+  const b = document.getElementById('rf-buy'); b.hidden = false;
+  document.getElementById('rf-n').value = (rf.points_hundredths / 100).toFixed(2); rfSum(); b.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+});
+document.getElementById('rf-cancel').addEventListener('click', () => { document.getElementById('rf-buy').hidden = true; });
+document.getElementById('rf-all').addEventListener('click', () => {
+  const plan = rf.plans.find(p => String(p.level) === document.getElementById('rf-plan').value) || rf.plans[0];
+  document.getElementById('rf-n').value = (Math.min(rf.points_hundredths, plan.price_cents) / 100).toFixed(2); rfSum();
+});
+document.getElementById('rf-plan').addEventListener('change', rfSum);
+document.getElementById('rf-n').addEventListener('input', rfSum);
+document.getElementById('rf-go').addEventListener('click', async e => {
+  const b = e.currentTarget, msg = document.getElementById('rf-msgline');
+  b.disabled = true; b.textContent = 'Opening…'; msg.textContent = '';
+  try { location.href = (await call('/api/rewards/checkout', { method: 'POST', body: JSON.stringify({ plan: Number(document.getElementById('rf-plan').value), points: document.getElementById('rf-n').value || '0' }) })).url; }
+  catch(err){ msg.textContent = err.message; b.disabled = false; b.textContent = 'Continue to payment'; }
 });
 async function loadInvites(){
   try { renderInvites(await call('/api/referrals')); }

@@ -10394,6 +10394,12 @@ document.addEventListener('DOMContentLoaded',()=>{try{
   if(!/^[A-Z][A-Z0-9.\-]{0,11}$/.test(t))return;
   setTimeout(()=>act==='tx'?openTxFor(t):openFS(t),600);
 }catch(e){}});
+// Settings → Invite friends links to /?plans=1 ("See plans"): open the profile page on its plans.
+document.addEventListener('DOMContentLoaded',()=>{try{
+  const q=new URLSearchParams(location.search);if(q.get('plans')!=='1')return;
+  q.delete('plans');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q.toString():'')+location.hash);
+  setTimeout(seePlans,400);
+}catch(e){}});
 </script>
 </body>
 </html>

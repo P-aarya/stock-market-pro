@@ -37,14 +37,28 @@ h1{font-size:22px;letter-spacing:-.4px}
 .tile .v{font:900 26px/1 var(--mono);letter-spacing:-1px}
 
 .panel{background:var(--bg2);border:1px solid var(--b1);border-radius:12px;overflow:hidden}
-.rr-sum{display:flex;gap:22px;flex-wrap:wrap;margin:0 0 14px;color:var(--t3);font-size:13px}.rr-sum b{color:var(--t1);font-size:16px;margin-right:4px}
-.rr-row{display:grid;grid-template-columns:1.3fr 1.3fr .7fr 1.1fr 1.1fr;gap:12px;padding:12px 16px;border-top:1px solid var(--b1);align-items:center;font-size:13px}
-.rr-row:first-child{border-top:0}.rr-row .email{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rr-head{color:var(--t3);font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;background:rgba(255,255,255,.02)}
+.rw-grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0 0 14px}
+.rw-stat{background:var(--bg2);border:1px solid var(--b1);border-radius:12px;padding:13px 15px}
+.rw-stat small{display:block;color:var(--t3);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-bottom:5px}
+.rw-stat b{display:block;font-size:20px;color:var(--t1)}.rw-stat em{display:block;font-style:normal;color:var(--t3);font-size:12px;margin-top:3px}
+.rw-next{grid-column:1/-1;color:var(--yellow);font-size:13px;font-weight:600}
+.rw-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.rw-head h2{margin:0}
+.btn.rw-btn{color:#fff;background:var(--blue);border-color:var(--blue)}.btn.rw-btn:hover:not(:disabled){background:#3d7de0;border-color:#3d7de0}
+.rw-form{border:1px solid var(--b2);border-radius:12px;padding:14px;margin:4px 0 6px;background:var(--bg2)}
+.rw-fields{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}.rw-fields label{font-size:12px;color:var(--t2);font-weight:700;display:flex;flex-direction:column;gap:6px}
+.rw-fields input{padding:9px 10px;border-radius:8px;border:1px solid var(--b2);background:var(--bg3);color:var(--t1);font-size:14px;color-scheme:dark}
+.rw-actions{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:12px}.rw-actions .msg{margin-right:auto;color:var(--t2);font-size:13px}
+.rw-tbl{border:1px solid var(--b1);border-radius:10px;overflow:auto}
+.rw-tbl table{width:100%;border-collapse:collapse;font-size:13px}
+.rw-tbl th{text-align:left;color:var(--t3);font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:9px 12px;background:rgba(255,255,255,.02);border-bottom:1px solid var(--b1);white-space:nowrap}
+.rw-tbl td{padding:10px 12px;border-top:1px solid var(--b1);color:var(--t2)}.rw-tbl tbody tr:first-child td{border-top:0}
+.rw-tbl td.w{color:var(--t1);font-weight:700}.rw-tbl td.plus{color:#8fb6ff;font-weight:800}
+.rw-tbl .email{display:inline-block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;color:var(--t1)}
+.rwpart[hidden]{display:none !important}
 .rr-pill{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:20px;border:1px solid var(--b2);color:var(--t2);display:inline-block;white-space:nowrap}
 .rr-pill.ok{border-color:rgba(79,142,247,.6);color:#8fb6ff}.rr-pill.hot{border-color:var(--yellow);color:var(--yellow)}
 .sub.inv{color:#8fb6ff}
-@media (max-width:760px){.rr-row{grid-template-columns:1fr 1fr}.rr-head{display:none}}
+@media (max-width:760px){.rw-grid4{grid-template-columns:1fr 1fr}.rw-fields{grid-template-columns:1fr 1fr}}
 .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--b1)}
 .tabs{display:flex;gap:3px;background:var(--bg3);border:1px solid var(--b1);border-radius:9px;padding:3px;overflow-x:auto;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
@@ -272,7 +286,7 @@ h1,h2,h3,th,.head,.thead,.pv-sub,.tile .l{font-weight:700!important;}
     <button class="view-btn" type="button" data-view="users">Users<span class="vn" id="vn-users"></span></button>
     <button class="view-btn" type="button" data-view="help">Help Desk<span class="vn" id="vn-help"></span></button>
     <button class="view-btn" type="button" data-view="stocks">Stock requests<span class="vn" id="vn-stocks"></span></button>
-    <button class="view-btn" type="button" data-view="referrals">Referrals<span class="vn" id="vn-referrals"></span></button>
+    <button class="view-btn" type="button" data-view="referrals">Rewards<span class="vn" id="vn-referrals"></span></button>
     <button class="view-btn" type="button" data-view="activity">Activity</button>
     <button class="view-btn" type="button" data-view="learn">Learn</button>
     <button class="view-btn" type="button" data-view="plan">View plan</button>
@@ -427,11 +441,37 @@ h1,h2,h3,th,.head,.thead,.pv-sub,.tile .l{font-weight:700!important;}
     </section>
   </section>
 
-  <section class="view" id="view-referrals" aria-label="Referrals">
-    <h1>Referrals</h1>
-    <p class="lead" id="rr-lead">People who joined with a member's invite link. A new member's $10 reward is <b>Ready</b> as soon as they join, and becomes <b>Used</b> when they buy at least 3 months of any plan ($10 off). Their inviter's reward is <b>Waiting</b> until then, and is used the same way.</p>
-    <div class="rr-sum" id="rr-sum"></div>
-    <section class="panel"><div id="rr-list"><div class="empty">Loading…</div></div></section>
+  <section class="view" id="view-referrals" aria-label="Rewards">
+    <h1>Rewards</h1>
+    <p class="lead">Who joined with an invite link, the points each first purchase gave, and the points people used. People who signed up themselves never get points.</p>
+    <div class="rw-grid4" id="rw-totals"></div>
+    <div class="rqsw" id="rw-switch" role="tablist" aria-label="Rewards">
+      <button type="button" role="tab" data-rw="rules" class="on" aria-selected="true">Rules</button>
+      <button type="button" role="tab" data-rw="buys" aria-selected="false">Invite purchases <span class="cnt" id="rw-n-buys"></span></button>
+      <button type="button" role="tab" data-rw="accts" aria-selected="false">Points accounts <span class="cnt" id="rw-n-accts"></span></button>
+      <button type="button" role="tab" data-rw="used" aria-selected="false">Points used <span class="cnt" id="rw-n-used"></span></button>
+    </div>
+    <section class="card rwpart" data-part="rules">
+      <div class="rw-head"><h2>Current rule</h2><button class="btn small rw-btn" type="button" id="rw-edit">Change rule</button></div>
+      <div class="rw-grid4" id="rw-rule"></div>
+      <form class="rw-form" id="rw-form" hidden>
+        <div class="rw-fields">
+          <label>To the inviter (%)<input type="number" id="rw-inv" min="0" max="50" step="0.5" required></label>
+          <label>To the friend (%)<input type="number" id="rw-fr" min="0" max="50" step="0.5" required></label>
+          <label>First points last (months)<input type="number" id="rw-first" min="1" max="24" step="1" required></label>
+          <label>Later points: at least (months)<input type="number" id="rw-later" min="1" max="24" step="1" required></label>
+          <label>Starts on<input type="date" id="rw-starts"></label>
+        </div>
+        <p class="note" style="margin:8px 0 0">Leave the date empty to start straight away. The new rule applies to first purchases from its start date; points already given keep theirs.</p>
+        <div class="rw-actions"><span class="msg" id="rw-msg" role="status"></span><button class="btn small plain" type="button" id="rw-cancel">Cancel</button><button class="btn small rw-btn" type="submit" id="rw-save">Save rule</button></div>
+      </form>
+      <h2 style="margin-top:18px">Rule history</h2>
+      <div class="rw-tbl" id="rw-rules"></div>
+    </section>
+    <section class="card rwpart" data-part="buys" hidden><h2>Invite purchases</h2><div class="rw-tbl" id="rw-buys"></div></section>
+    <section class="card rwpart" data-part="accts" hidden><h2>Points accounts</h2><div class="rw-tbl" id="rw-accts"></div></section>
+    <section class="card rwpart" data-part="used" hidden><h2>Points used</h2><div class="rw-tbl" id="rw-used"></div>
+      <p class="note" style="margin-top:10px">Every change is also in each person's points history (Settings › Invite friends): before, added or used, after, date and time.</p></section>
   </section>
   <section class="view" id="view-activity" aria-label="Activity">
     <h1>Activity</h1>
@@ -1010,31 +1050,74 @@ async function rqPost(path, ask){
   await loadStockRequests(true); renderStockRequests();
 }
 
-// ── Referrals: who joined with whose invite link, and the rewards to give ──
-const RR_FRIEND = { ready: 'Ready', used: 'Used', cancelled: 'Not given (account closed)' };
-const RR_INVITER = { waiting: 'Waiting', ready: 'Ready', used: 'Used', over_limit: 'No reward (10 already)', cancelled: 'Not given (account closed)' };
-function rrReward(r, who){
-  const st = who === 'friend' ? r.friend_reward : r.referrer_reward, words = (who === 'friend' ? RR_FRIEND : RR_INVITER)[st] || st;
-  const at = who === 'friend' ? r.friend_used_at : r.referrer_used_at;
-  return `<span class="rr-pill${st === 'used' ? ' ok' : st === 'ready' ? ' hot' : ''}" ${at ? `title="Used ${escapeHtml(exact(at))}"` : ''}>${escapeHtml(words)}</span>`;
+// ── Rewards: invite purchases, points, the rule (referrals.py, rewards.py) ──
+let rw = null;
+const rwMoney = n => '$' + Number(n).toFixed(2);
+const rwDay = t => t ? new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '–';
+const rwMonths = n => n + (n === 1 ? ' month' : ' months');
+function rwTable(head, rows, empty){
+  return rows.length ? `<table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>` : `<div class="empty">${empty}</div>`;
 }
-function rrPerson(p){
-  return `<div class="email" title="${escapeHtml(p.email)}">${escapeHtml(p.email)}</div><div class="sub">${p.name ? escapeHtml(p.name) + ' · ' : ''}${escapeHtml(p.status)}</div>`;
+function rwWho(p){ return `<span class="email" title="${escapeHtml(p.email)}">${escapeHtml(p.email)}</span>`; }
+function rwStat(label, value, sub){ return `<div class="rw-stat"><small>${label}</small><b>${value}</b>${sub ? `<em>${sub}</em>` : ''}</div>`; }
+function rwShow(part){
+  document.querySelectorAll('#view-referrals .rwpart').forEach(el => { el.hidden = el.dataset.part !== part; });
+  document.querySelectorAll('#rw-switch button').forEach(b => { const on = b.dataset.rw === part; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
 }
-function renderReferrals(d){
-  const vn = document.getElementById('vn-referrals'); vn.textContent = d.referrals.length || 0; vn.className = 'vn' + (d.referrals.length ? ' show' : '');
-  const rows = d.referrals;
-  document.getElementById('rr-sum').innerHTML = `<span><b>${rows.length}</b> joined with a link</span><span><b>${d.bought}</b> bought ${d.months} months with their reward</span><span><b>${d.ready}</b> reward${d.ready === 1 ? '' : 's'} ready to use</span>`;
-  document.getElementById('rr-list').innerHTML = rows.length
-    ? '<div class="rr-row rr-head"><span>New member</span><span>Invited by</span><span>Bought 3 months</span><span>New member\'s reward</span><span>Inviter\'s reward</span></div>'
-      + rows.map(r => `<div class="rr-row"><div>${rrPerson(r.friend)}<div class="sub">joined ${escapeHtml(ago(r.joined_at) || '')}</div></div><div>${rrPerson(r.referrer)}</div>`
-        + `<div>${r.bought_at ? escapeHtml(ago(r.bought_at) || 'yes') : '<span class="sub">not yet</span>'}</div><div>${rrReward(r, 'friend')}</div><div>${rrReward(r, 'referrer')}</div></div>`).join('')
-    : '<div class="empty">Nobody has joined with an invite link yet.</div>';
+function renderRewards(d){
+  rw = d;
+  const t = d.totals;
+  document.getElementById('rw-totals').innerHTML = rwStat('Joined with a link', t.joined, t.accounts != null ? `of ${t.accounts} accounts` : '')
+    + rwStat('First purchases', t.bought, `${rwMoney(t.paid)} paid`)
+    + rwStat('Points given', t.given, `${t.to_inviters} to inviters, ${t.to_friends} to friends`)
+    + rwStat('Points used / expired', `${t.used} / ${t.expired}`, `${t.open} still open`);
+  const now = d.rules.find(r => r.state === 'in use') || d.rules[0], next = d.rules.find(r => r.state === 'coming');
+  if(now) document.getElementById('rw-rule').innerHTML = rwStat('To the inviter', `${now.inviter_pct}%`, "of the friend's first purchase")
+    + rwStat('To the friend', `${now.friend_pct}%`, 'of their first purchase') + rwStat('Point value', '1 point = $1', 'off a plan')
+    + rwStat('Points last', rwMonths(now.first_months), `from a person's first points; later points add at least ${rwMonths(now.later_months)}`)
+    + (next ? `<div class="rw-next">From ${rwDay(next.starts_at)}: inviter ${next.inviter_pct}%, friend ${next.friend_pct}%, ${rwMonths(next.first_months)} then at least ${rwMonths(next.later_months)}.</div>` : '');
+  document.getElementById('rw-rules').innerHTML = rwTable(['Inviter', 'Friend', 'Points last', 'Starts', 'Ends', ''],
+    d.rules.map(r => `<tr><td class="w">${r.inviter_pct}%</td><td class="w">${r.friend_pct}%</td><td>${rwMonths(r.first_months)} from first points; at least ${rwMonths(r.later_months)} for later ones</td>`
+      + `<td>${r.starts_at ? rwDay(r.starts_at) : 'From the start'}</td><td>${r.ends_at ? rwDay(r.ends_at) : '–'}</td><td><span class="rr-pill${r.state === 'in use' ? ' ok' : r.state === 'coming' ? ' hot' : ''}">${r.state === 'in use' ? 'In use' : r.state === 'coming' ? 'Starts later' : 'Ended'}</span></td></tr>`), 'No rule yet.');
+  document.getElementById('rw-buys').innerHTML = rwTable(['Inviter', 'Friend', 'Plan bought', 'Paid', 'To inviter', 'To friend', 'Joined', 'Bought'],
+    d.purchases.map(p => `<tr><td>${rwWho(p.inviter)}</td><td>${rwWho(p.friend)}</td><td>${escapeHtml(p.plan)}</td><td>${rwMoney(p.paid)}</td>`
+      + `<td class="plus">${escapeHtml(p.to_inviter)}</td><td class="plus">${escapeHtml(p.to_friend)}</td><td>${rwDay(p.joined_at)}</td><td>${rwDay(p.bought_at)}</td></tr>`), 'No first purchases by invited people yet.');
+  document.getElementById('rw-accts').innerHTML = rwTable(['Person', 'Balance', 'Earned', 'Used', 'Expired', 'Use by'],
+    d.accounts.map(a => `<tr><td>${rwWho(a.person)}</td><td class="w">${escapeHtml(a.balance)}</td><td>${escapeHtml(a.earned)}</td><td>${escapeHtml(a.used)}</td><td>${escapeHtml(a.expired)}</td><td>${escapeHtml(a.use_by || '–')}</td></tr>`), 'Nobody has points yet.');
+  document.getElementById('rw-used').innerHTML = rwTable(['Person', 'Points used', 'Plan', 'Price', 'Paid', 'Date', ''],
+    d.used.map(u => `<tr><td>${rwWho(u.person)}</td><td class="w">${escapeHtml(u.points)}</td><td>${escapeHtml(u.plan)}</td><td>${rwMoney(u.price)}</td><td class="w">${rwMoney(u.paid)}</td><td>${rwDay(u.at)}</td>`
+      + `<td>${u.status === 'returned' ? '<span class="rr-pill">Given back</span>' : ''}</td></tr>`), 'Nobody has used points yet.');
+  document.getElementById('rw-n-buys').textContent = d.purchases.length || '';
+  document.getElementById('rw-n-accts').textContent = d.accounts.length || '';
+  document.getElementById('rw-n-used').textContent = d.used.length || '';
+  const vn = document.getElementById('vn-referrals'); vn.textContent = t.joined || 0; vn.className = 'vn' + (t.joined ? ' show' : '');
 }
 async function loadReferrals(){
-  try { renderReferrals(await call('/api/admin/referrals')); }
-  catch(e){ document.getElementById('rr-list').innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; }
+  try { renderRewards(await call('/api/admin/rewards')); }
+  catch(e){ document.getElementById('rw-totals').innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; }
 }
+document.getElementById('rw-switch').addEventListener('click', e => { const b = e.target.closest('button[data-rw]'); if(b) rwShow(b.dataset.rw); });
+document.getElementById('rw-edit').addEventListener('click', () => {
+  const r = rw && (rw.rules.find(x => x.state === 'coming') || rw.rules.find(x => x.state === 'in use'));
+  if(r){ document.getElementById('rw-inv').value = r.inviter_pct; document.getElementById('rw-fr').value = r.friend_pct;
+         document.getElementById('rw-first').value = r.first_months; document.getElementById('rw-later').value = r.later_months; }
+  document.getElementById('rw-starts').value = ''; document.getElementById('rw-msg').textContent = '';
+  document.getElementById('rw-form').hidden = false;
+});
+document.getElementById('rw-cancel').addEventListener('click', () => { document.getElementById('rw-form').hidden = true; });
+document.getElementById('rw-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const b = document.getElementById('rw-save'), msg = document.getElementById('rw-msg');
+  b.disabled = true; msg.textContent = 'Saving…';
+  try {
+    await call('/api/admin/rewards/rule', { method: 'POST', body: JSON.stringify({ inviter_pct: Number(document.getElementById('rw-inv').value),
+      friend_pct: Number(document.getElementById('rw-fr').value), first_months: Number(document.getElementById('rw-first').value),
+      later_months: Number(document.getElementById('rw-later').value), starts: document.getElementById('rw-starts').value || '' }) });
+    document.getElementById('rw-form').hidden = true; msg.textContent = '';
+    await loadReferrals();
+  } catch(err){ msg.textContent = err.message; }
+  finally { b.disabled = false; }
+});
 
 async function loadActivity(){
   try {

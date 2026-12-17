@@ -15,6 +15,7 @@ import my_money
 import news_store
 import pandas as pd
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from typing import Optional
 import hashlib
 import hmac
@@ -369,6 +370,17 @@ def _invited_by(request: Request, form=None):
     return None
 
 
+def _friend_pct():
+    """The share of their first plan an invited person gets back as points (rewards.py), for the sign-up page."""
+    try:
+        import rewards
+        rule = rewards.rule_now()
+        return rule["friend_pct"] if rule else None
+    except Exception:                                                      # noqa: BLE001 - the line then says "points"
+        log.exception("Could not read the reward rule")
+        return None
+
+
 @app.get("/join/{code}")
 def join_link(code: str, request: Request):
     code = referrals.clean_code(code)
@@ -382,8 +394,7 @@ def join_link(code: str, request: Request):
 def register_page(request: Request):
     if not ALLOW_SIGNUP:
         return HTMLResponse(auth_pages.register_page(closed=True), status_code=403)
-    return HTMLResponse(auth_pages.register_page(needs_code=bool(SIGNUP_CODE), invite=_invited_by(request), reward=referrals.REWARD,
-                                                 months=referrals.MONTHS_TO_BUY))
+    return HTMLResponse(auth_pages.register_page(needs_code=bool(SIGNUP_CODE), invite=_invited_by(request), pct=_friend_pct()))
 
 
 @app.post("/register")
@@ -399,8 +410,8 @@ async def register(request: Request):
     invite = await run_in_threadpool(_invited_by, request, form)
 
     def again(message, status):
-        return HTMLResponse(auth_pages.register_page(message, email, bool(SIGNUP_CODE), answers=answers, invite=invite, reward=referrals.REWARD,
-                                                     months=referrals.MONTHS_TO_BUY), status_code=status)
+        return HTMLResponse(auth_pages.register_page(message, email, bool(SIGNUP_CODE), answers=answers, invite=invite, pct=_friend_pct()),
+                            status_code=status)
 
     if _signups.blocked(client):
         return again("Too many sign-up attempts from your network. Please try again later.", 429)
@@ -3183,32 +3194,76 @@ def my_referrals(request: Request):
         return agent_error(500, "We couldn't load your invite link just now. Please try again.")
 
 
-@app.get("/api/admin/referrals")
-def admin_referrals(admin_id: int = Depends(require_admin)):
+@app.get("/api/admin/rewards")
+def admin_rewards(admin_id: int = Depends(require_admin)):
+    """Admin Center > Rewards: totals, the rules, invite purchases, points balances and points used."""
     try:
-        return {"status": "success", **referrals.admin_list()}
+        out = referrals.admin_list()
+        try:
+            out["totals"]["accounts"] = len(auth.list_users()["users"])
+        except Exception:                                                 # noqa: BLE001 - only the "of N accounts" line
+            out["totals"]["accounts"] = None
+        return {"status": "success", **out}
     except Exception:
-        log.exception("Loading referrals failed")
-        return agent_error(500, "Something went wrong loading the referrals.")
+        log.exception("Loading rewards failed")
+        return agent_error(500, "Something went wrong loading the rewards.")
 
 
-class UseReward(BaseModel):
+class RewardRule(BaseModel):
+    inviter_pct: float
+    friend_pct: float
+    first_months: int
+    later_months: int
+    starts: str = ""                 # YYYY-MM-DD (UK date); empty: straight away
+
+
+@app.post("/api/admin/rewards/rule")
+def admin_reward_rule(body: RewardRule, admin_id: int = Depends(require_admin)):
+    """A new reward rule from a start date: purchases from then on use it; points already given keep theirs."""
+    try:
+        starts = 0
+        if body.starts.strip():
+            try:
+                day = datetime.strptime(body.starts.strip(), "%Y-%m-%d")
+            except ValueError:
+                return agent_error(400, "Pick the start date from the calendar.")
+            starts = int(day.replace(tzinfo=ZoneInfo("Europe/London")).timestamp())
+        import rewards
+        rules = rewards.set_rule(body.model_dump(), starts, admin_id)
+        auth.log_event("reward_rule", admin_id, admin_id, f"inviter {body.inviter_pct:g}%, friend {body.friend_pct:g}%, "
+                                                          f"{body.first_months} then {body.later_months} months")
+        return {"status": "success", "rules": rules}
+    except ValueError as e:
+        return agent_error(400, str(e))
+    except Exception:
+        log.exception("Saving a reward rule failed")
+        return agent_error(500, "Something went wrong saving the rule.")
+
+
+class UsePoints(BaseModel):
     plan: int
+    points: str
 
 
-@app.post("/api/referrals/use")
-def use_reward(body: UseReward, request: Request):
-    """Buy 3 months of a plan with an invite reward: answers with the Stripe page to go to (billing.start_reward_checkout)."""
-    if not any(o["level"] == body.plan for o in referrals.offers()):
+@app.post("/api/rewards/checkout")
+def use_points(body: UsePoints, request: Request):
+    """Buy a plan with points taken off the price: answers with the Stripe page to go to (billing.start_points_checkout)."""
+    import rewards
+    plan = tiers.TIERS.get(body.plan)
+    if not plan or not plan.price or plan.price <= 0:
         return agent_error(400, "Pick one of the plans.")
     try:
-        if referrals.ready_rewards(request.state.user_id) < 1:
-            return agent_error(409, "You don't have a reward to use right now.")
-        return {"status": "success", "url": billing.start_reward_checkout(request.state.user_id, body.plan, _email_base(request))}
+        acc, _ = rewards.account(request.state.user_id)
+        q = rewards.quote(acc["balance"], int(round(plan.price * 100)), body.points)
+        if q["points"] <= 0:
+            return agent_error(409, "Choose how many points to use (you need some points first).")
+        return {"status": "success", "url": billing.start_points_checkout(request.state.user_id, body.plan, q["points"], _email_base(request))}
+    except rewards.RewardError as e:
+        return agent_error(e.status, e.message)
     except billing.BillingError as e:
         return agent_error(e.status, e.message)
     except Exception:
-        log.exception("Starting a reward purchase failed")
+        log.exception("Starting a points purchase failed")
         return agent_error(500, "Something went wrong. Please try again.")
 
 

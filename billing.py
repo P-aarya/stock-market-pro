@@ -279,27 +279,29 @@ def _replace_customer(sdk, user, gone) -> str:
         return customer
 
 
-# ── Invite rewards (referrals.py): 3 months of a plan, paid at once, with $10 off ──
-# TO DO (payments): someone with a ready invite reward can buy MONTHS_TO_BUY (3) months of any paid plan in one payment, with
-# referrals.REWARD ($10) off: Basic 3 x $9.99 = $29.97 -> $19.97. Only people with a reward see this option (Settings > Invite
-# friends > "Use my reward"). To switch it on:
-#   1. In Stripe, give each paid plan a price billed every 3 months (recurring interval "month", interval_count 3, amount
-#      3 x the monthly price), and make a coupon: $10 off, duration "once".
-#   2. In start_reward_checkout below, check referrals.ready_rewards(user_id) > 0, then open a Checkout Session like
-#      start_checkout does, with that 3-month price and discounts=[{"coupon": <the $10 coupon>}], and return its URL. (To go
-#      back to monthly billing after the 3 months, use a subscription schedule: 3-month phase first, then the monthly price.)
-#   3. Make reward_checkout_ready() return True.
-# Nothing else is needed: when Stripe says that bill was paid (invoice.paid, a period of 80+ days), process_event passes it to
-# referrals.bill_paid, which marks the reward used and makes the inviter's reward ready.
+# ── Invite rewards (rewards.py): using points to take money off a plan ──
+# TO DO (payments): someone with points chooses a plan and how many points to use in Settings > Invite friends > "Use my points
+# on a plan"; the page asks /api/rewards/checkout, which calls start_points_checkout below. 1 point = $1 (rewards.POINT_VALUE).
+# To switch it on:
+#   1. In start_points_checkout: q = rewards.quote(balance, price_cents, points) says how many points can be used and what is
+#      left to pay. Take the points first with rewards.redeem(user_id, q["points"], plan.name, price_cents, ref) (ref: a
+#      unique id you choose for this purchase, e.g. "pts_<user>_<time>"); it refuses if they don't have them.
+#   2. Open a Checkout Session like start_checkout does, with a one-off discount of q["off_cents"] (a coupon with
+#      amount_off=q["off_cents"], currency "usd", duration "once", or `discounts=[{"coupon": ...}]`), and metadata
+#      {"aymetrix_points_ref": ref}. Return its URL. If the points cover the whole price, Stripe still records a $0 first bill.
+#   3. On "checkout.session.expired" for a session with that metadata, call rewards.give_back(ref) so the points come back.
+#   4. Make points_checkout_ready() return True.
+# Points are given automatically: when a referred person's first plan bill is paid, process_event below passes it to
+# referrals.bill_paid, and both people get their points.
 
-def reward_checkout_ready() -> bool:
-    """Whether the "Use my reward" purchase is set up (see above). Until then Settings says it is coming soon."""
+def points_checkout_ready() -> bool:
+    """Whether "Use my points on a plan" is set up (see above). Until then Settings says it is coming soon."""
     return False
 
 
-def start_reward_checkout(user_id, level, base_url) -> str:
-    """The Stripe page for buying 3 months of plan `level` with an invite reward. Not set up yet (see above)."""
-    raise BillingError("Buying 3 months with your reward isn't available just yet. It will be soon: your reward is kept for you.", 503)
+def start_points_checkout(user_id, level, points, base_url) -> str:
+    """The Stripe page for plan `level` with `points` taken off the price. Not set up yet (see above)."""
+    raise BillingError("Using points on a plan isn't available just yet. It will be soon: your points are kept for you until their date.", 503)
 
 
 def start_checkout(user_id, level, base_url) -> str:
@@ -498,11 +500,12 @@ def process_event(event):
     if not customer:
         return "no customer"
     result = sync_customer(customer)
-    if kind == "invoice.paid":                                   # a paid plan bill counts towards an invite reward (referrals.py)
+    if kind == "invoice.paid":                                   # invite points (referrals.py, rewards.py)
         row = auth.store.find_subscription_by_customer(customer)
-        if row:
+        if row:                                                 # a referred person's first plan bill gives both people points
             import referrals
-            referrals.bill_paid(row["user_id"], obj)
+            plan = tiers.TIERS.get(row.get("tier")) if row.get("tier") else None
+            referrals.bill_paid(row["user_id"], obj, plan.name if plan else "")
     if kind == "invoice.payment_failed":
         row = auth.store.find_subscription_by_customer(customer)
         if row:

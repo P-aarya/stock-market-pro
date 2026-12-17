@@ -336,18 +336,18 @@ def _terms_page(number: int, answers=None) -> str:
             '<div class="nav"><button type="button" class="stepbtn back">Back</button><button type="submit">Create account</button></div></section>')
 
 
-def _invite_note(invite, reward, months) -> str:
-    """The line on top of the sign-up page for someone who came through a member's invite link (referrals.py)."""
+def _invite_note(invite, pct=None) -> str:
+    """The line on top of the sign-up page for someone who came through a member's invite link (referrals.py, rewards.py)."""
     if not invite:
         return ""
     who = html.escape(invite.get("first_name") or "A friend")
-    return (f'<p class="note invite">🎁 <b>{who}</b> invited you. You get a <b>${reward} reward</b>. Unlock it when you buy at least '
-            f'{months} months of any plan.</p>'
+    back = f"{pct:g}% back as points" if pct else "points back"
+    return (f'<p class="note invite">🎁 <b>{who}</b> invited you. Buy your first plan and get <b>{back}</b> to use on your next plan.</p>'
             f'<input type="hidden" name="ref" value="{html.escape(invite.get("code") or "", quote=True)}">')
 
 
 def register_page(error: str = "", email: str = "", needs_code: bool = False, closed: bool = False, answers=None, invite=None,
-                  reward: int = 10, months: int = 3) -> str:
+                  pct=None) -> str:
     if closed:
         return _page("Create account", """<h1>Sign-ups are closed</h1><p class="sub">New accounts can't be created right now. Ask the owner of this app for access.</p>
 <p class="alt"><a href="/login">Back to sign in</a></p>""", backdrop="register")
@@ -363,7 +363,7 @@ def register_page(error: str = "", email: str = "", needs_code: bool = False, cl
     return _page("Create account", f"""<h1>Create your account</h1><p class="sub intro">Your portfolio, transactions and watchlist stay private to you. New accounts start on the free plan, which opens the Home tab.</p>
 {_error(error)}
 <form method="post" action="/register">
-{_invite_note(invite, reward, months)}
+{_invite_note(invite, pct)}
 <div class="progress" aria-live="polite"><span id="step-label">Step 1 of {len(pages) + 2}</span><div class="track"><i id="step-bar"></i></div></div>
 <div class="step on" data-step="1">
 <label for="email">Email</label>

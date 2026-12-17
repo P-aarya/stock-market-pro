@@ -270,7 +270,7 @@ _RULES = [
     ("POST", r"/api/stock-requests(/search)?", "stock_requests"),
     ("GET",  r"/api/stock-requests/mine", NO_FEATURE),
     # Invite friends in Settings: every account has its own invite link
-    ("GET",  r"/api/referrals", NO_FEATURE), ("POST", r"/api/referrals/use", NO_FEATURE),
+    ("GET",  r"/api/referrals", NO_FEATURE), ("POST", r"/api/rewards/checkout", NO_FEATURE),
     ("GET",  r"/join/[^/]+", NO_FEATURE),                      # an invite link: open to anyone (api._JOIN_PATH), listed here for completeness
     # the parts the plan table puts on a plan of their own
     ("GET",  r"/api/support/(tickets(/[^/]+)?|updates)", "raise_ticket"),                   # the Help Desk
